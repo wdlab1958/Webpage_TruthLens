@@ -1,0 +1,828 @@
+﻿ 2. 연구개발과제의 목표 및 내용
+
+ 2.1 연구개발과제의 최종 목표
+
+ 2.1.1 최종 목표
+
+생체신호 기반 멀티모달 융합 분석과 설명 가능한 AI를 결합하여, 프라이버시를 보장하면서도 높은 정확도와 법적 신뢰성을 갖춘 차세대 딥페이크 탐지 시스템 개발 및 상용화
+
+ 2.1.2 정량적 목표
+
+| 구분 | 목표 지표 | 목표치 |
+
+| 기술 성능 | 딥페이크 탐지 정확도 | 92% 이상 |
+| | FaceForensics++ 벤치마크 | 90% 이상 |
+| | Celeb-DF 벤치마크 | 88% 이상 |
+| | 실시간 처리 속도 (30초 비디오) | 30초 이내 |
+| AI 기본법 준수 | 설명 가능성 (XAI) 구현율 | 100% |
+| | 감사 추적 로그 자동 생성 | 100% |
+| | 프라이버시 위반 사례 | 0건 |
+| 사업화 | 1차년도 PoC 완료 | 3개 기관 |
+| | 2차년도 파일럿 구축 | 5개 기관 |
+| | 과제 종료 후 1년 내 매출 | 20억원 |
+| 지식재산권 | 특허 출원 | 3건 이상 |
+| | 논문 게재 (SCI급) | 2편 이상 |
+| | 기술이전 | 1건 이상 |
+
+ 2.1.3 정성적 목표
+
+1. 기술적 독창성: 생체신호 기반 탐지 기술을 멀티모달 AI와 결합한 세계 최초 상용 솔루션
+2. 사회적 가치: 딥페이크 범죄 피해 감소 및 디지털 신뢰 사회 구축 기여
+3. 글로벌 경쟁력: 해외 선도 기업 대비 동등 이상의 기술 수준 달성
+4. 법적 신뢰성: AI 기본법, 개인정보보호법 등 모든 규제 완벽 준수
+
+ 2.2 연구개발과제의 단계별 목표
+
+ 2.2.1 1차년도 목표 (9개월, 2026.04~12)
+
+핵심 목표: 멀티모달 딥페이크 탐지 핵심 기술 개발 및 PoC 검증
+
+세부 목표:
+
+1. 생체신호 탐지 엔진 고도화 (3개월)
+   - rPPG 심박 추출 알고리즘 정확도 95% 달성
+   - 눈 깜빡임 패턴 분석 엔진 오탐률 5% 이하
+   - 저해상도 영상(480p)에서도 안정적 동작
+
+2. 멀티모달 AI 통합 프레임워크 구축 (4개월)
+   - LangGraph 기반 워크플로우 오케스트레이션
+   - Visual, Audio, Biological 에이전트 통합
+   - 모달리티 간 일관성 검증 알고리즘 개발
+
+3. 설명 가능 AI(XAI) 모듈 개발 (3개월)
+   - Ollama 로컬 LLM 기반 판정 설명 생성
+   - 증거 체인(Evidence Chain) 자동 구성
+   - 한국어/영어 이중 언어 지원
+
+4. AI 기본법 준수 체계 구축 (2개월)
+   - 감사 로그 자동 생성 시스템
+   - 개인정보 최소 수집 및 로컬 처리 구현
+   - 인간 검토자 개입 인터페이스
+
+5. PoC 구축 및 검증 (2개월)
+   - 금융기관, 공공기관, 미디어 각 1개사 대상
+   - 실제 업무 환경에서 파일럿 테스트
+   - 사용자 피드백 수집 및 개선사항 도출
+
+1차년도 종료 시점 산출물:
+- 딥페이크 탐지 엔진 v1.0
+- PoC 검증 보고서 3건
+- 특허 출원 2건
+- 국내 학술대회 논문 발표 2편
+
+ 2.2.2 2차년도 목표 (12개월, 2027.01~12)
+
+핵심 목표: 파일럿 고도화 및 상용화 제품 출시
+
+세부 목표:
+
+1. 실시간 스트리밍 탐지 기능 추가 (3개월)
+   - 영상 통화, 라이브 방송 대상 실시간 분석
+   - 3초 이하 지연시간 달성
+   - 슬라이딩 윈도우 기반 연속 탐지
+
+2. Edge/Mobile 최적화 (3개월)
+   - ONNX 변환 및 INT8 양자화
+   - 스마트폰에서 동작 가능한 경량 모델
+   - 프레임당 100ms 이하 처리 시간
+
+3. Few-shot Learning 기반 신속 적응 (3개월)
+   - 신규 딥페이크 유형 5개 샘플로 학습
+   - Zero-day 공격 대응 능력 확보
+   - 온라인 학습 기능으로 지속 성능 향상
+
+4. 앙상블 모델 및 Cross-dataset 일반화 (3개월)
+   - 복수 탐지 모델의 투표 기반 융합
+   - FaceForensics++, Celeb-DF, DFDC 전반에 걸쳐 일관된 성능
+   - 새로운 데이터셋에서도 80% 이상 정확도 유지
+
+5. 파일럿 확대 및 상용화 준비 (4개월)
+   - 5개 기관 대상 본격 파일럿 구축
+   - SaaS 형태 클라우드 서비스 구축
+   - 기술 지원 및 유지보수 체계 확립
+
+2차년도 종료 시점 산출물:
+- 상용 제품 v1.0 출시
+- 파일럿 구축 5건 완료
+- 특허 출원 1건 추가 (누적 3건)
+- SCI급 국제 논문 게재 2편
+- 기술이전 1건
+
+ 2.3 연구개발과제의 내용
+
+ 2.3.1 연구개발 범위 및 내용
+
+ 1단계: 생체신호 기반 탐지 기술 고도화
+
+1) rPPG 심박 추출 알고리즘 개선
+
+현황:
+- 기존 CHROM 알고리즘: 진짜 영상 SNR -1.97dB, 가짜 -3.35dB
+- 한계: 조명 변화, 얼굴 움직임에 민감
+
+개발 내용:
+```
+[입력] 비디오 프레임 시퀀스 (30fps, 최소 10초)
+      ↓
+[단계 1] 얼굴 검출 및 ROI 추출
+      - MediaPipe Face Mesh로 468개 랜드마크 추출
+      - 이마 영역 (가장 높은 SNR) 선택적 추출
+      ↓
+[단계 2] RGB 시계열 신호 추출
+      - 각 프레임에서 ROI 평균 RGB 값 계산
+      - 정규화: (R - mean(R)) / std(R)
+      ↓
+[단계 3] CHROM 알고리즘 적용
+      - S1 = 3R - 2G
+      - S2 = 1.5R + G - 1.5B
+      - α = std(S1) / std(S2)
+      - Pulse = S1 - αS2
+      ↓
+[단계 4] 밴드패스 필터링 (0.7-3.0 Hz)
+      - 심박수 범위 42-180 BPM에 해당
+      - Butterworth 4차 필터 적용
+      ↓
+[단계 5] FFT 및 심박수 추출
+      - 주파수 도메인 변환
+      - 최대 피크 주파수 × 60 = BPM
+      ↓
+[단계 6] SNR 계산 및 신뢰도 평가
+      - SNR = 10  log10(signal_power / noise_power)
+      - 임계값: -2.0 dB
+      ↓
+[출력] 유효성 판정 (Valid/Invalid) + 심박수 + SNR
+```
+
+성능 목표:
+- 진짜 영상 SNR: -1.5dB 이상
+- 가짜 영상 SNR: -3.8dB 이하
+- 정확도: 92% 이상
+
+2) 눈 깜빡임 패턴 분석 엔진
+
+개발 내용:
+```python
+ 눈 깜빡임 이상 징후 탐지 로직
+
+class BlinkAnomalyDetector:
+    def __init__(self):
+        self.NORMAL_RATE = (15, 20)   분당 횟수
+        self.NORMAL_INTERVAL = (2, 10)   초 단위
+        self.NORMAL_DURATION = (100, 400)   ms 단위
+        self.EAR_THRESHOLD = 0.21
+
+    def analyze(self, video_frames):
+         1. EAR 계산
+        ear_history = self.calculate_ear_sequence(video_frames)
+
+         2. 깜빡임 이벤트 검출
+        blink_events = self.detect_blink_events(ear_history)
+
+         3. 통계 분석
+        blink_rate = len(blink_events) / (duration_minutes)
+        intervals = self.calculate_intervals(blink_events)
+        durations = [b.duration_ms for b in blink_events]
+
+         4. 이상 징후 탐지
+        anomalies = []
+
+         CRITICAL: 깜빡임 없음
+        if len(blink_events) == 0:
+            anomalies.append({
+                'severity': 'CRITICAL',
+                'description': '눈 깜빡임이 전혀 감지되지 않음',
+                'confidence': 0.98
+            })
+
+         HIGH: 빈도 이상
+        if not (self.NORMAL_RATE[0] <= blink_rate <= self.NORMAL_RATE[1]):
+            anomalies.append({
+                'severity': 'HIGH',
+                'description': f'비정상적 깜빡임 빈도: {blink_rate:.1f}회/분',
+                'confidence': 0.85
+            })
+
+         HIGH: 기계적 규칙성
+        if len(intervals) > 0:
+            interval_std = np.std(intervals)
+            if interval_std < 0.5:   매우 균일한 간격
+                anomalies.append({
+                    'severity': 'HIGH',
+                    'description': f'기계적으로 규칙적인 깜빡임 (std={interval_std:.2f})',
+                    'confidence': 0.82
+                })
+
+         MEDIUM: 지속시간 이상
+        avg_duration = np.mean(durations) if durations else 0
+        if not (self.NORMAL_DURATION[0] <= avg_duration <= self.NORMAL_DURATION[1]):
+            anomalies.append({
+                'severity': 'MEDIUM',
+                'description': f'비정상적 깜빡임 지속시간: {avg_duration:.0f}ms',
+                'confidence': 0.75
+            })
+
+        return {
+            'blink_events': blink_events,
+            'statistics': {
+                'rate': blink_rate,
+                'avg_interval': np.mean(intervals) if intervals else 0,
+                'avg_duration': avg_duration
+            },
+            'anomalies': anomalies,
+            'is_suspicious': len(anomalies) > 0
+        }
+```
+
+성능 목표:
+- 깜빡임 검출 정확도: 96% 이상
+- 이상 패턴 탐지 정확도: 94% 이상
+- 처리 시간: 30초 영상 기준 5초 이내
+
+
+ 2단계: 멀티모달 AI 융합 프레임워크
+
+1) LangGraph 기반 워크플로우 오케스트레이션
+
+아키텍처:
+```
+                    ┌─────────────┐
+                 │	   입력             │
+                 │	 Video/Audio     │
+                    └──────┬──────┘
+                                  ↓
+                    ┌──────────────┐
+                 │ 	Preprocess   	 │
+                 │ 	Node         	 │
+                    └──────┬───────┘
+                                  ↓
+                  [Media Type Router]
+              ┌─────────┼─────────┐
+              ↓                  ↓                  ↓
+         ┌────────┐ ┌────────┐ ┌────────┐
+        │	Visual     │ │	Audio      │ │	Bio        │
+        │	Agent      │ │	Agent      │ │	Agent      │
+         └────┬───┘ └────┬───┘ └────┬───┘
+                   │                   │                   │
+                   └──── ─────┼──── ─────┘
+                                        ↓
+                     ┌──────────────┐
+                  │ 	Fusion Node        │
+                  │ 	(가중 평균)          │
+                     └──────┬───────┘
+                                   ↓
+                     ┌──────────────┐
+                  │	 XAI Node          │
+                  │ 	(설명 생성)          │
+                     └──────┬───────┘
+                                   ↓
+                     ┌──────────────┐
+                  │	 Verdict Node      │
+                  │ 	(최종 판정)          │
+                     └──────────────┘
+```
+
+구현 코드:
+```python
+from langgraph.graph import StateGraph, END
+from typing import TypedDict, Literal
+
+class DetectionState(TypedDict):
+    media_path: str
+    media_type: Literal["video", "audio", "image"]
+    frames: list
+    audio_data: dict
+
+     분석 결과
+    visual_result: dict
+    audio_result: dict
+    biological_result: dict
+
+     융합 및 판정
+    fusion_scores: dict
+    verdict: Literal["REAL", "FAKE", "UNCERTAIN"]
+    confidence: float
+    evidence: list
+    explanation: str
+
+     감사 로그
+    audit_log: list
+
+def build_detection_workflow():
+    workflow = StateGraph(DetectionState)
+
+     노드 정의
+    workflow.add_node("preprocess", preprocess_node)
+    workflow.add_node("visual_agent", visual_analysis_node)
+    workflow.add_node("audio_agent", audio_analysis_node)
+    workflow.add_node("bio_agent", biological_analysis_node)
+    workflow.add_node("fusion", fusion_node)
+    workflow.add_node("xai", xai_explanation_node)
+    workflow.add_node("verdict", verdict_node)
+
+     조건부 라우팅
+    workflow.set_entry_point("preprocess")
+    workflow.add_conditional_edges(
+        "preprocess",
+        route_by_media_type,
+        {
+            "video": ["visual_agent", "audio_agent", "bio_agent"],
+            "audio": ["audio_agent"],
+            "image": ["visual_agent"]
+        }
+    )
+
+     병렬 처리 후 융합
+    workflow.add_edge(["visual_agent", "audio_agent", "bio_agent"], "fusion")
+    workflow.add_edge("fusion", "xai")
+    workflow.add_edge("xai", "verdict")
+    workflow.add_edge("verdict", END)
+
+    return workflow.compile()
+```
+
+2) 모달리티별 전문 에이전트
+
+Visual Agent:
+- VLM(llava-next:34b) 기반 시각적 아티팩트 탐지
+- 주파수 도메인 분석 (GAN fingerprint)
+- 압축 아티팩트 검출 (DCT 분석)
+- 시간적 일관성 검증
+
+Audio Agent:
+- MFCC 기반 합성 음성 탐지
+- Zero-Crossing Rate 분석
+- 스펙트럼 중심 주파수 분석
+- 화자 일관성 검증 (Resemblyzer)
+
+Biological Agent:
+- rPPG 심박 추출 및 검증
+- 눈 깜빡임 패턴 분석
+- 생리학적 유효성 종합 판정
+
+3) 멀티모달 융합 전략
+
+가중 평균 방식:
+```python
+def multimodal_fusion(visual_score, audio_score, bio_score, media_type):
+    """
+    멀티모달 점수 융합
+
+    Args:
+        visual_score: 0~1 (1에 가까울수록 fake)
+        audio_score: 0~1
+        bio_score: 0~1
+        media_type: "video", "audio", "image"
+
+    Returns:
+        final_score: 0~1
+    """
+     가중치 설정 (경험적으로 최적화됨)
+    weights = {
+        "visual": 0.30,
+        "audio": 0.20,
+        "biological": 0.35,
+        "av_sync": 0.15   A/V 동기화 검증
+    }
+
+     미디어 타입별 가용 모달리티
+    available_modalities = []
+    scores = {}
+
+    if media_type == "video":
+        available_modalities = ["visual", "audio", "biological", "av_sync"]
+        scores = {
+            "visual": visual_score,
+            "audio": audio_score,
+            "biological": bio_score,
+            "av_sync": av_sync_score
+        }
+    elif media_type == "audio":
+        available_modalities = ["audio"]
+        scores = {"audio": audio_score}
+    elif media_type == "image":
+        available_modalities = ["visual"]
+        scores = {"visual": visual_score}
+
+     가중 평균 계산
+    total_weight = sum(weights[m] for m in available_modalities)
+    final_score = sum(
+        weights[m]  scores[m] for m in available_modalities
+    ) / total_weight
+
+     일관성 검증: 모달리티 간 점수 차이가 크면 신뢰도 하락
+    if len(scores) >= 2:
+        score_variance = np.var(list(scores.values()))
+        if score_variance > 0.15:   높은 불일치
+            confidence_penalty = 0.1
+        else:
+            confidence_penalty = 0
+    else:
+        confidence_penalty = 0
+
+    return {
+        "final_score": final_score,
+        "confidence": 1.0 - confidence_penalty,
+        "individual_scores": scores,
+        "weights_used": {m: weights[m] for m in available_modalities}
+    }
+```
+
+ 3단계: 설명 가능 AI(XAI) 모듈
+
+1) Ollama 로컬 LLM 기반 설명 생성
+
+프롬프트 엔지니어링:
+```python
+def generate_xai_explanation(detection_state):
+    """
+    LLM을 활용한 판정 설명 생성
+    """
+     증거 수집
+    evidence_list = []
+
+     생체신호 증거
+    if detection_state['biological_result']['is_suspicious']:
+        for anomaly in detection_state['biological_result']['anomalies']:
+            evidence_list.append({
+                'category': 'biological',
+                'severity': anomaly['severity'],
+                'finding': anomaly['description'],
+                'confidence': anomaly['confidence']
+            })
+
+     시각적 증거
+    if detection_state['visual_result']['is_suspicious']:
+        evidence_list.append({
+            'category': 'visual',
+            'severity': 'MEDIUM',
+            'finding': f"영상 품질 저하 감지 (Laplacian={detection_state['visual_result']['laplacian']:.1f})",
+            'confidence': 0.78
+        })
+
+     오디오 증거
+    if detection_state['audio_result']['is_suspicious']:
+        evidence_list.append({
+            'category': 'audio',
+            'severity': 'MEDIUM',
+            'finding': f"합성 음성 특징 감지 (MFCC std={detection_state['audio_result']['mfcc_std']:.2f})",
+            'confidence': 0.72
+        })
+
+     LLM 프롬프트 구성
+    prompt = f"""
+당신은 딥페이크 탐지 전문가입니다. 다음 분석 결과를 바탕으로 일반인도 이해할 수 있는 설명을 작성하세요.
+
+[분석 결과]
+- 최종 판정: {detection_state['verdict']}
+- 신뢰도: {detection_state['confidence']:.1%}
+- 융합 점수: {detection_state['fusion_scores']['final']:.3f}
+
+[발견된 증거]
+{format_evidence(evidence_list)}
+
+[요구사항]
+1. 가장 결정적인 증거를 먼저 언급
+2. 전문 용어는 쉬운 설명과 함께 제공
+3. 확실한 것과 불확실한 것을 명확히 구분
+4. 3-5문장으로 간결하게 작성
+5. "~것으로 판단됩니다" 등 문어체 사용
+
+[AI 기본법 제15조 준수]
+이 판정은 AI 시스템에 의해 자동으로 생성되었으며, 최종 결정은 인간 검토자의 확인을 거쳐야 합니다.
+"""
+
+     Ollama LLM 호출
+    llm = get_korean_llm()   Qwen2.5:72b
+    explanation = llm.invoke(prompt)
+
+    return explanation
+```
+
+출력 예시:
+```
+[판정] FAKE (신뢰도 87.3%)
+
+[주요 근거]
+1. [CRITICAL] 영상 전체에 걸쳐 눈 깜빡임이 전혀 감지되지 않았습니다.
+   정상적인 사람은 분당 15-20회 깜빡이는데, 이 영상에서는 0회입니다.
+
+2. [HIGH] 심박 신호(rPPG)의 품질이 매우 낮습니다(SNR: -3.45dB).
+   진짜 영상은 통상 -2.0dB 이상의 값을 보입니다.
+
+3. [MEDIUM] 영상 품질이 일반적인 수준보다 낮아 압축 또는 재합성
+   과정을 거쳤을 가능성이 있습니다(라플라시안 분산: 45.2).
+
+종합적으로, 생리학적으로 불가능한 특징들이 다수 발견되어 합성
+영상일 가능성이 매우 높은 것으로 판단됩니다.
+
+※ 이 판정은 AI 시스템에 의해 자동 생성되었으며, 중요한 결정에
+활용하기 전 반드시 전문가의 검토를 거쳐야 합니다. (AI 기본법 제15조)
+```
+
+2) 증거 체인(Evidence Chain) 구성
+
+```python
+class EvidenceChain:
+    """
+    법정 증거로 활용 가능한 증거 체인 구성
+    """
+    def __init__(self):
+        self.chain = []
+
+    def add_evidence(self, evidence):
+        self.chain.append({
+            'timestamp': datetime.now().isoformat(),
+            'category': evidence['category'],
+            'severity': evidence['severity'],
+            'finding': evidence['finding'],
+            'confidence': evidence['confidence'],
+            'method': evidence['method'],   탐지 알고리즘
+            'raw_data': evidence['raw_data']   원본 측정값
+        })
+
+    def get_admissible_evidence(self, min_confidence=0.7):
+        """
+        법적 신뢰성 기준을 충족하는 증거만 반환
+        """
+        return [
+            e for e in self.chain
+            if e['confidence'] >= min_confidence
+        ]
+
+    def export_for_audit(self):
+        """
+        감사 추적용 JSON 내보내기
+        """
+        return {
+            'evidence_chain_id': str(uuid.uuid4()),
+            'generated_at': datetime.now().isoformat(),
+            'total_evidence_count': len(self.chain),
+            'admissible_count': len(self.get_admissible_evidence()),
+            'evidence_items': self.chain
+        }
+```
+
+ 4단계: AI 기본법 준수 체계
+
+1) 감사 로그 자동 생성
+
+```python
+class AuditLogger:
+    """
+    AI 기본법 제15조 준수를 위한 감사 로그
+    """
+    def __init__(self):
+        self.log_dir = Path("logs/audit")
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+
+    def log_detection(self, detection_result):
+        log_entry = {
+             기본 정보
+            'timestamp': datetime.now().isoformat(),
+            'detection_id': str(uuid.uuid4()),
+
+             입력 정보 (개인정보 제외)
+            'input': {
+                'media_type': detection_result['media_type'],
+                'file_hash': hashlib.sha256(
+                    open(detection_result['media_path'], 'rb').read()
+                ).hexdigest(),
+                'duration_sec': detection_result['duration'],
+                'resolution': detection_result['resolution']
+            },
+
+             모델 정보
+            'models_used': {
+                'biological': 'rPPG_v1.2 + Blink_v1.1',
+                'visual': 'VLM_llava-next:34b + OpenCV_4.10',
+                'audio': 'MFCC_librosa_0.10 + Resemblyzer_0.1',
+                'fusion': 'LangGraph_0.2.50',
+                'xai': 'Ollama_qwen2.5:72b'
+            },
+
+             판정 결과
+            'verdict': {
+                'decision': detection_result['verdict'],
+                'confidence': detection_result['confidence'],
+                'final_score': detection_result['fusion_scores']['final']
+            },
+
+             증거
+            'evidence_count': len(detection_result['evidence']),
+            'high_severity_count': len([
+                e for e in detection_result['evidence']
+                if e['severity'] in ['CRITICAL', 'HIGH']
+            ]),
+
+             처리 시간
+            'processing_time_ms': detection_result['processing_time_ms'],
+
+             위험도 평가
+            'risk_assessment': self.assess_risk(detection_result),
+
+             인간 검토 필요 여부
+            'human_review_required': self.need_human_review(detection_result)
+        }
+
+         일별 로그 파일에 추가
+        log_file = self.log_dir / f"audit_{datetime.now().strftime('%Y%m%d')}.jsonl"
+        with open(log_file, 'a') as f:
+            f.write(json.dumps(log_entry, ensure_ascii=False) + '\n')
+
+        return log_entry
+
+    def assess_risk(self, result):
+        """위험도 평가 (HIGH/MEDIUM/LOW)"""
+        if result['verdict'] == 'FAKE' and result['confidence'] > 0.85:
+            return 'HIGH'
+        elif result['verdict'] == 'UNCERTAIN':
+            return 'MEDIUM'
+        else:
+            return 'LOW'
+
+    def need_human_review(self, result):
+        """인간 검토 필요 여부 판단"""
+         1. 불확실한 판정
+        if result['verdict'] == 'UNCERTAIN':
+            return True
+         2. 신뢰도가 낮은 판정
+        if result['confidence'] < 0.75:
+            return True
+         3. 중대한 결정이 예상되는 경우 (추후 확장)
+        return False
+
+    def generate_compliance_report(self, date_str):
+        """일일 준수 보고서 생성"""
+        log_file = self.log_dir / f"audit_{date_str}.jsonl"
+        if not log_file.exists():
+            return None
+
+        logs = []
+        with open(log_file, 'r') as f:
+            for line in f:
+                logs.append(json.loads(line))
+
+        return {
+            'date': date_str,
+            'total_detections': len(logs),
+            'verdicts': {
+                'FAKE': len([l for l in logs if l['verdict']['decision'] == 'FAKE']),
+                'REAL': len([l for l in logs if l['verdict']['decision'] == 'REAL']),
+                'UNCERTAIN': len([l for l in logs if l['verdict']['decision'] == 'UNCERTAIN'])
+            },
+            'avg_confidence': np.mean([l['verdict']['confidence'] for l in logs]),
+            'human_review_required': len([l for l in logs if l['human_review_required']]),
+            'high_risk_cases': len([l for l in logs if l['risk_assessment'] == 'HIGH']),
+            'avg_processing_time_ms': np.mean([l['processing_time_ms'] for l in logs])
+        }
+```
+
+2) 프라이버시 보장 아키텍처
+
+원칙:
+1. 로컬 처리 우선: 모든 AI 추론을 Ollama 로컬 LLM/VLM으로 처리
+2. 데이터 최소화: 판정에 불필요한 정보는 수집하지 않음
+3. 익명화: 감사 로그에는 파일 해시만 기록, 원본 파일명/경로 제외
+4. 즉시 삭제: 분석 완료 후 임시 파일 즉시 삭제
+
+구현:
+```python
+class PrivacyPreservingPipeline:
+    """
+    개인정보 보호를 보장하는 처리 파이프라인
+    """
+    def __init__(self):
+        self.temp_dir = Path("temp")
+        self.temp_dir.mkdir(exist_ok=True)
+
+    async def process(self, media_file):
+        temp_file = None
+        try:
+             1. 임시 디렉터리에 복사 (원본 보존)
+            temp_file = self.temp_dir / f"{uuid.uuid4()}.tmp"
+            shutil.copy(media_file, temp_file)
+
+             2. 메타데이터 제거 (EXIF, GPS 등)
+            self.remove_metadata(temp_file)
+
+             3. 로컬 분석 수행 (외부 전송 없음)
+            result = await self.analyze_local(temp_file)
+
+             4. 민감 정보 마스킹
+            result = self.mask_sensitive_info(result)
+
+            return result
+
+        finally:
+             5. 임시 파일 즉시 삭제
+            if temp_file and temp_file.exists():
+                temp_file.unlink()
+
+    def mask_sensitive_info(self, result):
+        """민감 정보 마스킹"""
+         얼굴 이미지 제거
+        if 'face_images' in result:
+            del result['face_images']
+
+         파일 경로 해시화
+        if 'media_path' in result:
+            result['media_path'] = hashlib.sha256(
+                result['media_path'].encode()
+            ).hexdigest()[:16]
+
+        return result
+```
+
+ 2.4 연구개발과제의 수행일정 및 주요 결과물
+
+ 2.4.1 연구개발 일정 (Gantt Chart)
+
+ 1차년도 (2026.04 ~ 2026.12, 9개월)
+
+| 월 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+
+| 생체신호 탐지 고도화 | ■ | ■ | ■ |  |  |  |  |  |  |
+| rPPG 알고리즘 개선 | ■ | ■ |  |  |  |  |  |  |  |
+| 눈 깜빡임 분석 고도화 | ■ | ■ | ■ |  |  |  |  |  |  |
+| 멀티모달 AI 통합 |  | ■ | ■ | ■ | ■ |  |  |  |  |
+| LangGraph 워크플로우 |  | ■ | ■ |  |  |  |  |  |  |
+| 에이전트 통합 |  |  | ■ | ■ |  |  |  |  |  |
+| 융합 알고리즘 개발 |  |  |  | ■ | ■ |  |  |  |  |
+| XAI 모듈 개발 |  |  |  | ■ | ■ | ■ |  |  |  |
+| LLM 설명 생성 |  |  |  | ■ | ■ |  |  |  |  |
+| 증거 체인 구성 |  |  |  |  | ■ | ■ |  |  |  |
+| AI 기본법 준수 |  |  |  |  |  | ■ | ■ |  |  |
+| 감사 로그 시스템 |  |  |  |  |  | ■ |  |  |  |
+| 프라이버시 보장 체계 |  |  |  |  |  | ■ | ■ |  |  |
+| PoC 구축 및 검증 |  |  |  |  |  |  | ■ | ■ | ■ |
+| 금융기관 PoC |  |  |  |  |  |  | ■ | ■ |  |
+| 공공기관 PoC |  |  |  |  |  |  |  | ■ | ■ |
+| 미디어 기업 PoC |  |  |  |  |  |  |  | ■ | ■ |
+| 문서화 및 IP |  |  |  |  |  |  |  | ■ | ■ |
+| 특허 출원 (2건) |  |  | ●|  |  |  |  | ● |  |
+| 논문 발표 (2편) |  |  |  |  |  | ● |  |  | ● |
+| 1차년도 보고서 |  |  |  |  |  |  |  |  | ● |
+
+ 2차년도 (2027.01 ~ 2027.12, 12개월)
+
+| 월 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+
+| 실시간 스트리밍 탐지 | ■ | ■ | ■ |  |  |  |  |  |  |  |  |  |
+| 슬라이딩 윈도우 구현 | ■ | ■ |  |  |  |  |  |  |  |  |  |  |
+| 지연시간 최적화 |  | ■ | ■ |  |  |  |  |  |  |  |  |  |
+| Edge/Mobile 최적화 |  |  | ■ | ■ | ■ |  |  |  |  |  |  |  |
+| ONNX 변환 및 양자화 |  |  | ■ | ■ |  |  |  |  |  |  |  |  |
+| 모바일 앱 개발 |  |  |  | ■ | ■ |  |  |  |  |  |  |  |
+| Few-shot Learning |  |  |  |  | ■ | ■ | ■ |  |  |  |  |  |
+| Prototypical Networks |  |  |  |  | ■ | ■ |  |  |  |  |  |  |
+| 온라인 학습 기능 |  |  |  |  |  | ■ | ■ |  |  |  |  |  |
+| 앙상블 & 일반화 |  |  |  |  |  |  | ■ | ■ | ■ |  |  |  |
+| 모델 앙상블 |  |  |  |  |  |  | ■ | ■ |  |  |  |  |
+| Cross-dataset 검증 |  |  |  |  |  |  |  | ■ | ■ |  |  |  |
+| 파일럿 확대 |  |  |  |  |  |  |  | ■ | ■ | ■ | ■ |  |
+| 5개 기관 파일럿 |  |  |  |  |  |  |  | ■ | ■ | ■ | ■ |  |
+| SaaS 서비스 구축 |  |  |  |  |  |  |  |  | ■ | ■ |  |  |
+| 상용화 준비 |  |  |  |  |  |  |  |  |  | ■ | ■ | ■ |
+| v1.0 제품 출시 |  |  |  |  |  |  |  |  |  | ● |  |  |
+| 기술이전 |  |  |  |  |  |  |  |  |  |  | ● |  |
+| 최종 보고서 |  |  |  |  |  |  |  |  |  |  |  | ● |
+
+---
+
+## ADAG (Anti-Detection Adversarial Generator) 통합
+
+> **Update: Feb.08,2026 / Editor: Brian Lee**
+
+### 추가 개발 내용
+
+본 연구개발 과제의 탐지 시스템 견고성 강화를 위해 ADAG Red Team-Blue Team 피드백 루프 프레임워크가 통합되었습니다.
+
+#### ADAG 모듈 (4개)
+
+1. **BiologicalSignalInjector** - rPPG/Blink Agent 대상 합성 생체신호 주입
+   - MediaPipe Face Mesh 468 랜드마크 + CHROM 역변환 활용
+   - 목표 DER: +25%
+
+2. **GANFingerprintDisruptor** - Visual Forensics Agent 대상 GAN 주파수 지문 교란
+   - FFT 마스킹, 카메라 ISP 시뮬레이션, JPEG 자연화
+   - 목표 DER: +18%
+
+3. **TemporalConsistencyManipulator** - Temporal Agent 대상 시간적 일관성 향상
+   - 미세 운동 주입, 자연 모션블러, 조명 동기화, 에지 정합
+   - 목표 DER: +12%
+
+4. **TextHumanizer** - Document Agent 대상 AI 텍스트 인간화
+   - 통계적 노이즈 (perplexity/burstiness), 오타 주입, 스타일 변환
+   - 한국어/영어 지원, 목표 DER: +15%
+
+#### 평가 지표
+- **DER (Detection Evasion Rate)**: 교란 강도별 탐지 우회율
+- **QDI (Quality Degradation Index)**: `0.4×SSIM + 0.3×(PSNR/50) + 0.3×(1-Perceptual_Loss)`
+
+#### 구현 파일
+- `ADAG/adag_biological_signal_injector.py`
+- `ADAG/adag_gan_fingerprint_disruptor.py`
+- `src/adag_temporal_manipulator.py`
+- `src/adag_text_humanizer.py`
+- `src/adag_manager.py`
+- Gradio UI ADAG Testing 페이지 (src/ui_gradio.py)

@@ -1,0 +1,78 @@
+TruthLens
+
+1) TruthLens (DeepFake Detection) 플랫폼의 UI/UX를 첨부한 이미지 캡쳐 파일과 같은 형태로 좌측 사이드바에 메뉴가 위치하는 형태로 수정 개선 후 브라우저에 열어주세요.
+2) UI/UX가 완성되면 기능들을 하나씩 개선하겠습니다.
+
+
+
+1) Anti-Detection Adversarial Generator (ADAG) 기술의 TruthLens 통합
+2) 기초 자료 폴더; ~/ai_project/DeepFake-main/ADAG/
+3) TruthLens_ADAG_Non-AI_Generator_설계서.docx 문서 5. 구현 로드맵에 따라 구현 방법론 및 절차를 고려해서 구현하시오.
+4) ADAG는 TruthLens의 LangGraph 기반 멀티에이전트 아키텍처와 병렬로 동작하며, 지속적인 개선 사이클을 형성할 수 있도록 딥페이크 분석을 체계화 합니다.
+5) 추가적인 ADAG 구현에 따른 메뉴가 필요한 경우 사이드바 메뉴에 추가하세요.
+6) 구현이 완료되면 아래의 택스트 파일들을 구현된 내용을 적용해서 업데이트 하세요.
+Update: Fen.08,2026 / Editor: Brian lee
+2026_rnd_deepfake-II.md
+2026_rnd_deepfake.md
+ERROR_ANALYSIS_AND_FIX.md
+FEATURES.md
+IMPLEMENTATION_SUMMARY.md
+INSTALLATION_GUIDE.md
+PERFORMANCE_ANALYSIS.md
+PERFORMANCE_FIX_SUMMARY.md
+PHASE3_PHASE5_SUMMARY.md
+README.md
+README_UPDATE.md
+REBRANDING.md
+SERIALIZATION_FIX_GUIDE.md
+TECHNICAL_ARCHITECTURE.md
+TRACKING_IMPLEMENTATION.md
+UI_GUIDE.md
+USER_GUIDE.md
+VISUAL_ANALYSIS_WORKFLOW.md
+1st_update.txt
+SERVER_INFO.txt
+
+아래 2곳의 URL에 커밋 & 푸시하세요.
+https://github.com/wdlab1958/TruthLens
+https://github.com/wdlab1958/DeepFake
+
+
+A3-ADEP/
+AEGIS/
+AIALBM/
+API_Gateway/
+ASCM/
+AgentForge/
+AiCarelink/
+AiNex/
+Ai_Unified_Portal/
+Anti-Deep-Fake/
+AutoGit/
+Cluster-Master/
+Dataset_Gen/
+NexusAI/
+STT-to-TTS/
+TruthLens/
+
+a3de/
+ai_factory/
+ai_labor/
+ai_multimodals/
+bitnet/
+dataset/
+enterprise_factory/
+gpt2_local/
+lima/
+panda_chetbot/
+
+webpage_AEGIS/
+webpage_AiNex/
+webpage_ai_cluster_master/
+webpage_ai_project/
+webpage_aialbm/
+webpage_ainex_forge/
+webpage_carelink/
+
+
+

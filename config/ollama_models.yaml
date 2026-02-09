@@ -1,0 +1,86 @@
+# ============================================
+# AgentForge DeepFake Detection - Ollama 모델 설정
+# ============================================
+
+# 추론용 LLM (텍스트 기반 분석/보고서 생성)
+llm_models:
+  # 메인 추론 모델 (영어/다국어)
+  primary:
+    name: "llama3.3:70b-instruct-q4_K_M"
+    parameters:
+      num_ctx: 8192
+      temperature: 0.1
+      top_p: 0.9
+      repeat_penalty: 1.1
+    use_cases:
+      - "최종 보고서 생성"
+      - "증거 체인 분석"
+      - "XAI 설명 생성"
+  
+  # 한국어 특화 모델
+  korean:
+    name: "qwen2.5:72b-instruct-q4_K_M"
+    parameters:
+      num_ctx: 8192
+      temperature: 0.1
+    use_cases:
+      - "한국어 보고서 생성"
+      - "AI 기본법 준수 문서"
+  
+  # 빠른 분석용 소형 모델
+  fast:
+    name: "llama3.2:3b-instruct-q8_0"
+    parameters:
+      num_ctx: 4096
+      temperature: 0.1
+    use_cases:
+      - "실시간 피드백"
+      - "간단한 분류 작업"
+
+# VLM (시각적 분석)
+vlm_models:
+  # 메인 VLM
+  primary:
+    name: "llama3.2-vision:latest"
+    parameters:
+      num_ctx: 4096
+      temperature: 0.1
+    use_cases:
+      - "얼굴 조작 시각적 분석"
+      - "아티팩트 설명"
+      - "프레임 비교 분석"
+
+  # 고정밀 분석용
+  high_precision:
+    name: "llama3.2-vision:latest"
+    parameters:
+      num_ctx: 8192
+      temperature: 0.05
+    use_cases:
+      - "미세 아티팩트 탐지"
+      - "고해상도 분석"
+
+  # 빠른 스크리닝용
+  fast:
+    name: "llama3.2-vision:latest"
+    parameters:
+      num_ctx: 2048
+      temperature: 0.1
+    use_cases:
+      - "대량 스크리닝"
+      - "실시간 탐지"
+
+# 임베딩 모델
+embedding_models:
+  text:
+    name: "nomic-embed-text"
+    dimensions: 768
+    use_cases:
+      - "텍스트 유사도"
+      - "RAG 검색"
+
+# 기본 설정
+defaults:
+  ollama_host: "http://localhost:11434"
+  timeout: 300
+  retry_count: 3

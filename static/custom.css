@@ -1,0 +1,458 @@
+/*
+ * custom.css - AgentForge DeepFake Detection UI 커스텀 스타일
+ *
+ * 전문적이고 현대적인 UI 디자인
+ */
+
+/* ==================== 전역 스타일 ==================== */
+:root {
+    --primary-color: #667eea;
+    --primary-dark: #764ba2;
+    --success-color: #22c55e;
+    --warning-color: #f59e0b;
+    --danger-color: #ef4444;
+    --info-color: #3b82f6;
+    --bg-light: #f9fafb;
+    --bg-dark: #1f2937;
+    --text-light: #6b7280;
+    --text-dark: #1f2937;
+    --border-color: #e5e7eb;
+    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+}
+
+/* 다크모드 */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg-light: #374151;
+        --bg-dark: #111827;
+        --text-light: #9ca3af;
+        --text-dark: #f3f4f6;
+        --border-color: #4b5563;
+    }
+}
+
+/* ==================== 레이아웃 ==================== */
+.gradio-container {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+/* 헤더 스타일 */
+.gradio-container h1 {
+    background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.gradio-container h2 {
+    color: var(--text-dark);
+    font-weight: 700;
+    margin-top: 1.5rem;
+    margin-bottom: 1rem;
+}
+
+.gradio-container h3 {
+    color: var(--text-dark);
+    font-weight: 600;
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+}
+
+/* ==================== 버튼 스타일 ==================== */
+.primary-btn,
+button[variant="primary"] {
+    background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%) !important;
+    border: none !important;
+    color: white !important;
+    font-weight: 600 !important;
+    padding: 0.75rem 1.5rem !important;
+    border-radius: 0.5rem !important;
+    transition: all 0.3s ease !important;
+    box-shadow: var(--shadow-md) !important;
+}
+
+.primary-btn:hover,
+button[variant="primary"]:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: var(--shadow-lg) !important;
+}
+
+.primary-btn:active,
+button[variant="primary"]:active {
+    transform: translateY(0) !important;
+}
+
+/* ==================== 카드 스타일 ==================== */
+.card {
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.3s ease;
+}
+
+.card:hover {
+    box-shadow: var(--shadow-md);
+}
+
+/* 결과 카드 */
+.result-card {
+    background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+    color: white;
+    border-radius: 1rem;
+    padding: 2rem;
+    margin: 1rem 0;
+    box-shadow: var(--shadow-lg);
+}
+
+.result-card h2 {
+    color: white;
+    margin: 0 0 1rem 0;
+    font-size: 1.5rem;
+}
+
+/* ==================== 업로드 영역 ==================== */
+.upload-area {
+    border: 2px dashed var(--border-color);
+    border-radius: 0.75rem;
+    padding: 2rem;
+    text-align: center;
+    background: var(--bg-light);
+    transition: all 0.3s ease;
+}
+
+.upload-area:hover {
+    border-color: var(--primary-color);
+    background: white;
+}
+
+/* 파일 업로드 컴포넌트 */
+.file-upload {
+    min-height: 150px;
+}
+
+/* ==================== 진행 바 ==================== */
+.progress-bar {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-light);
+    border-radius: 1rem;
+    overflow: hidden;
+    position: relative;
+}
+
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary-color), var(--primary-dark));
+    transition: width 0.5s ease;
+    border-radius: 1rem;
+}
+
+/* Gradio 진행 바 커스터마이징 */
+.progress {
+    border-radius: 1rem !important;
+    overflow: hidden !important;
+}
+
+.progress .bar {
+    background: linear-gradient(90deg, var(--primary-color), var(--primary-dark)) !important;
+}
+
+/* ==================== 테이블 스타일 ==================== */
+.dataframe {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+}
+
+.dataframe thead {
+    background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+    color: white;
+}
+
+.dataframe thead th {
+    padding: 1rem;
+    font-weight: 600;
+    text-align: left;
+    border: none;
+}
+
+.dataframe tbody tr {
+    border-bottom: 1px solid var(--border-color);
+    transition: background 0.2s ease;
+}
+
+.dataframe tbody tr:hover {
+    background: var(--bg-light);
+}
+
+.dataframe tbody td {
+    padding: 0.75rem 1rem;
+    border: none;
+}
+
+/* ==================== 탭 스타일 ==================== */
+.tabs {
+    border-bottom: 2px solid var(--border-color);
+    margin-bottom: 2rem;
+}
+
+.tab-nav button {
+    padding: 0.75rem 1.5rem;
+    border: none;
+    background: transparent;
+    color: var(--text-light);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+}
+
+.tab-nav button:hover {
+    color: var(--primary-color);
+}
+
+.tab-nav button.selected {
+    color: var(--primary-color);
+    border-bottom-color: var(--primary-color);
+    font-weight: 600;
+}
+
+/* ==================== 뱃지 스타일 ==================== */
+.badge {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.badge-success {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.badge-warning {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.badge-danger {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.badge-info {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+/* ==================== 게이지/차트 스타일 ==================== */
+.gauge-container {
+    position: relative;
+    width: 100%;
+    max-width: 300px;
+    margin: 1rem auto;
+}
+
+.gauge-bar {
+    width: 100%;
+    height: 20px;
+    background: var(--bg-light);
+    border-radius: 1rem;
+    overflow: hidden;
+    position: relative;
+}
+
+.gauge-fill {
+    height: 100%;
+    border-radius: 1rem;
+    transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+    background: linear-gradient(90deg, var(--success-color), var(--primary-color));
+}
+
+.gauge-fill.danger {
+    background: linear-gradient(90deg, var(--danger-color), var(--warning-color));
+}
+
+/* ==================== 알림/경고 스타일 ==================== */
+.alert {
+    padding: 1rem 1.5rem;
+    border-radius: 0.5rem;
+    margin: 1rem 0;
+    border-left: 4px solid;
+}
+
+.alert-success {
+    background: #f0fdf4;
+    border-color: var(--success-color);
+    color: #166534;
+}
+
+.alert-warning {
+    background: #fffbeb;
+    border-color: var(--warning-color);
+    color: #92400e;
+}
+
+.alert-danger {
+    background: #fef2f2;
+    border-color: var(--danger-color);
+    color: #991b1b;
+}
+
+.alert-info {
+    background: #eff6ff;
+    border-color: var(--info-color);
+    color: #1e40af;
+}
+
+/* ==================== 증거 체인 스타일 ==================== */
+.evidence-item {
+    background: var(--bg-light);
+    padding: 1rem;
+    border-radius: 0.5rem;
+    margin: 0.5rem 0;
+    border-left: 4px solid var(--info-color);
+    transition: all 0.3s ease;
+}
+
+.evidence-item:hover {
+    box-shadow: var(--shadow-md);
+    transform: translateX(4px);
+}
+
+.evidence-item.high {
+    border-color: var(--danger-color);
+}
+
+.evidence-item.medium {
+    border-color: var(--warning-color);
+}
+
+.evidence-item.low {
+    border-color: var(--info-color);
+}
+
+/* ==================== 애니메이션 ==================== */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+.fade-in {
+    animation: fadeIn 0.5s ease-out;
+}
+
+.pulse {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* ==================== 반응형 디자인 ==================== */
+@media (max-width: 768px) {
+    .gradio-container {
+        padding: 1rem;
+    }
+
+    .result-card {
+        padding: 1rem;
+    }
+
+    .card {
+        padding: 1rem;
+    }
+
+    .gradio-container h1 {
+        font-size: 1.5rem;
+    }
+
+    .gradio-container h2 {
+        font-size: 1.25rem;
+    }
+}
+
+/* ==================== 커스텀 스크롤바 ==================== */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bg-light);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--primary-color);
+    border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--primary-dark);
+}
+
+/* ==================== JSON 코드 블록 스타일 ==================== */
+.code-block {
+    background: #282c34;
+    color: #abb2bf;
+    padding: 1rem;
+    border-radius: 0.5rem;
+    font-family: 'Fira Code', 'Consolas', monospace;
+    font-size: 0.875rem;
+    overflow-x: auto;
+    box-shadow: var(--shadow-md);
+}
+
+/* ==================== 로딩 스피너 ==================== */
+.spinner {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    border: 3px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    border-top-color: white;
+    animation: spin 1s ease-in-out infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ==================== 푸터 스타일 ==================== */
+.footer {
+    margin-top: 3rem;
+    padding: 2rem 0;
+    border-top: 1px solid var(--border-color);
+    text-align: center;
+    color: var(--text-light);
+    font-size: 0.875rem;
+}

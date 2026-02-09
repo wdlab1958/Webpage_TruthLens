@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # Ollama LLM 서버
+  ollama:
+    image: ollama/ollama:latest
+    container_name: agentforge-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # 딥페이크 탐지 API 서버
+  detector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agentforge-detector
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - CUDA_VISIBLE_DEVICES=0
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./models:/app/models
+    ports:
+      - "8000:8000"   # FastAPI
+      - "7860:7860"   # Gradio UI
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  # 모델 초기 로딩 (한 번만 실행)
+  model-loader:
+    image: ollama/ollama:latest
+    container_name: agentforge-model-loader
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Pulling required models..."
+        ollama pull llama3.2:3b-instruct-q8_0
+        ollama pull llava:13b-v1.6-q4_K_M
+        ollama pull nomic-embed-text
+        echo "Models ready!"
+    restart: "no"
+
+volumes:
+  ollama_data:
+    driver: local
+
+networks:
+  default:
+    name: agentforge-network

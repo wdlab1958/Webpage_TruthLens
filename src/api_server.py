@@ -1,0 +1,484 @@
+"""
+api_server.py - FastAPI REST API Server
+
+RESTful API for TruthLens DeepFake Detection System.
+"""
+
+import asyncio
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+import shutil
+
+from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from loguru import logger
+
+from api_models import (
+    DetectionRequest,
+    DetectionResponse,
+    BatchDetectionRequest,
+    BatchDetectionResponse,
+    TaskStatusResponse,
+    HealthCheckResponse,
+    ModelsListResponse,
+    ModelInfo,
+    ComplianceReportRequest,
+    ComplianceReportResponse,
+    ErrorResponse,
+    EvidenceItem,
+    FusionScores
+)
+from api_tasks import get_task_queue, TaskStatus
+from audit_logger import get_audit_logger
+from ollama_client import get_ollama_manager
+
+
+# Initialize FastAPI app
+app = FastAPI(
+    title="TruthLens DeepFake Detection API",
+    description="Production-ready REST API for deepfake detection using multi-agent AI",
+    version="1.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc"
+)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Configure appropriately in production
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Upload directory
+UPLOAD_DIR = Path("/tmp/deepfake_uploads")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+# Global instances (initialized on startup)
+detector = None
+task_queue = None
+audit_logger = None
+ollama_manager = None
+
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize services on startup"""
+    global detector, task_queue, audit_logger, ollama_manager
+
+    logger.info("Starting TruthLens DeepFake Detection API...")
+
+    # Initialize Ollama Manager
+    try:
+        ollama_manager = get_ollama_manager()
+        logger.info("Ollama Manager initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize Ollama Manager: {e}")
+
+    # Initialize Audit Logger
+    try:
+        audit_logger = get_audit_logger()
+        logger.info("Audit Logger initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize Audit Logger: {e}")
+
+    # Initialize Detector (lazy import to avoid circular dependencies)
+    try:
+        from main import TruthLensDeepfakeDetector
+        detector = TruthLensDeepfakeDetector()
+        logger.info("Detector initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize Detector: {e}")
+        logger.warning("API will run in limited mode without detector")
+
+    # Initialize Task Queue
+    def detector_factory():
+        """Factory function to create detector instances"""
+        from main import TruthLensDeepfakeDetector
+        return TruthLensDeepfakeDetector()
+
+    task_queue = get_task_queue(max_workers=4, detector_factory=detector_factory)
+    await task_queue.start_workers()
+    logger.info("Task Queue initialized and workers started")
+
+    # Start cleanup background task
+    asyncio.create_task(periodic_cleanup())
+
+    logger.info("API startup complete")
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Cleanup on shutdown"""
+    logger.info("Shutting down API...")
+
+    if task_queue:
+        await task_queue.stop_workers()
+
+    logger.info("API shutdown complete")
+
+
+async def periodic_cleanup():
+    """Periodic cleanup of old tasks and files"""
+    while True:
+        await asyncio.sleep(3600)  # Run every hour
+
+        try:
+            if task_queue:
+                await task_queue.cleanup_old_tasks(max_age_hours=24)
+        except Exception as e:
+            logger.error(f"Periodic cleanup error: {e}")
+
+
+@app.get("/health", response_model=HealthCheckResponse)
+async def health_check():
+    """
+    Health check endpoint
+
+    Returns service health status and basic system information.
+    """
+    try:
+        # Check Ollama connection
+        ollama_status = "unknown"
+        available_models = None
+
+        if ollama_manager:
+            try:
+                model_info = ollama_manager.get_model_info()
+                ollama_status = "connected"
+                available_models = model_info
+            except Exception as e:
+                logger.warning(f"Ollama health check failed: {e}")
+                ollama_status = "disconnected"
+
+        # Check overall health
+        if detector and ollama_status == "connected":
+            status = "healthy"
+        elif detector:
+            status = "degraded"
+        else:
+            status = "unhealthy"
+
+        return HealthCheckResponse(
+            status=status,
+            version="1.0.0",
+            timestamp=datetime.now(),
+            ollama_status=ollama_status,
+            available_models=available_models,
+            queue_size=task_queue.get_queue_size() if task_queue else 0
+        )
+
+    except Exception as e:
+        logger.error(f"Health check failed: {e}")
+        return HealthCheckResponse(
+            status="unhealthy",
+            version="1.0.0",
+            timestamp=datetime.now(),
+            ollama_status="unknown",
+            queue_size=0
+        )
+
+
+@app.post("/detect/upload", response_model=DetectionResponse)
+async def detect_upload_file(
+    file: UploadFile = File(...),
+    media_type: str = Query(default="auto", description="Media type (auto, video, audio, image)"),
+    user_id: Optional[str] = Query(default=None, description="User identifier"),
+    enable_vlm: bool = Query(default=True, description="Enable VLM analysis"),
+    enable_av_sync: bool = Query(default=True, description="Enable A/V sync analysis")
+):
+    """
+    Upload and analyze a file synchronously
+
+    This endpoint processes the file immediately and returns results when complete.
+    Use `/detect/async` for long-running tasks.
+    """
+    if not detector:
+        raise HTTPException(status_code=503, detail="Detector not available")
+
+    task_id = str(uuid.uuid4())
+
+    try:
+        # Save uploaded file
+        file_path = UPLOAD_DIR / f"{task_id}_{file.filename}"
+
+        with open(file_path, "wb") as f:
+            shutil.copyfileobj(file.file, f)
+
+        logger.info(f"File uploaded: {file.filename} ({file.content_type})")
+
+        # Run detection
+        start_time = datetime.now()
+
+        result = await detector.detect(
+            media_path=str(file_path),
+            media_type=media_type,
+            user_id=user_id,
+            enable_vlm=enable_vlm,
+            enable_av_sync=enable_av_sync
+        )
+
+        end_time = datetime.now()
+        processing_time = (end_time - start_time).total_seconds()
+
+        # Convert evidence to Pydantic models
+        evidence_items = [
+            EvidenceItem(**ev) for ev in result.get('evidence', [])
+        ]
+
+        # Convert fusion scores
+        fusion_scores = FusionScores(**result.get('fusion_scores', {}))
+
+        # Create response
+        response = DetectionResponse(
+            task_id=task_id,
+            status="completed",
+            verdict=result.get('verdict'),
+            confidence=result.get('confidence'),
+            fake_probability=result.get('fusion_scores', {}).get('final'),
+            fusion_scores=fusion_scores,
+            explanation=result.get('explanation'),
+            evidence=evidence_items,
+            processing_time=processing_time,
+            created_at=start_time,
+            completed_at=end_time,
+            audit_record_id=result.get('audit_record_id')
+        )
+
+        # Cleanup file
+        try:
+            file_path.unlink()
+        except Exception as e:
+            logger.warning(f"Failed to delete uploaded file: {e}")
+
+        return response
+
+    except Exception as e:
+        logger.error(f"Detection failed: {e}")
+
+        # Cleanup file on error
+        if file_path.exists():
+            file_path.unlink()
+
+        raise HTTPException(status_code=500, detail=f"Detection failed: {str(e)}")
+
+
+@app.post("/detect/async", response_model=DetectionResponse)
+async def detect_async(
+    file: UploadFile = File(...),
+    request: DetectionRequest = DetectionRequest()
+):
+    """
+    Upload and analyze a file asynchronously
+
+    The file is queued for processing and a task ID is returned immediately.
+    Use `/detect/status/{task_id}` to check progress.
+    """
+    if not task_queue:
+        raise HTTPException(status_code=503, detail="Task queue not available")
+
+    try:
+        # Generate task ID
+        task_id = str(uuid.uuid4())
+
+        # Save uploaded file
+        file_path = UPLOAD_DIR / f"{task_id}_{file.filename}"
+
+        with open(file_path, "wb") as f:
+            shutil.copyfileobj(file.file, f)
+
+        logger.info(f"File uploaded for async processing: {file.filename}")
+
+        # Enqueue task
+        await task_queue.enqueue(
+            file_path=str(file_path),
+            media_type=request.media_type,
+            user_id=request.user_id,
+            callback_url=str(request.callback_url) if request.callback_url else None,
+            priority=request.priority,
+            enable_vlm=request.enable_vlm,
+            enable_av_sync=request.enable_av_sync
+        )
+
+        return DetectionResponse(
+            task_id=task_id,
+            status="queued",
+            created_at=datetime.now()
+        )
+
+    except Exception as e:
+        logger.error(f"Failed to enqueue task: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to enqueue task: {str(e)}")
+
+
+@app.get("/detect/status/{task_id}", response_model=TaskStatusResponse)
+async def get_task_status(task_id: str):
+    """
+    Get the status of an asynchronous detection task
+
+    Returns current status, progress, and results if completed.
+    """
+    if not task_queue:
+        raise HTTPException(status_code=503, detail="Task queue not available")
+
+    status = await task_queue.get_task_status(task_id)
+
+    if not status:
+        raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+
+    # Convert result to DetectionResponse if completed
+    result_response = None
+    if status['status'] == 'completed' and status['result']:
+        result = status['result']
+
+        evidence_items = [
+            EvidenceItem(**ev) for ev in result.get('evidence', [])
+        ]
+
+        fusion_scores = FusionScores(**result.get('fusion_scores', {}))
+
+        result_response = DetectionResponse(
+            task_id=task_id,
+            status="completed",
+            verdict=result.get('verdict'),
+            confidence=result.get('confidence'),
+            fake_probability=result.get('fusion_scores', {}).get('final'),
+            fusion_scores=fusion_scores,
+            explanation=result.get('explanation'),
+            evidence=evidence_items,
+            processing_time=result.get('processing_time'),
+            created_at=status['created_at'],
+            completed_at=status['completed_at'],
+            audit_record_id=result.get('audit_record_id')
+        )
+
+    return TaskStatusResponse(
+        task_id=task_id,
+        status=status['status'],
+        progress=status['progress'],
+        result=result_response,
+        created_at=status['created_at'],
+        updated_at=status.get('completed_at', status['created_at'])
+    )
+
+
+@app.get("/models", response_model=ModelsListResponse)
+async def list_models():
+    """
+    Get list of available models
+
+    Returns information about LLM, VLM, and other models used by the system.
+    """
+    if not ollama_manager:
+        raise HTTPException(status_code=503, detail="Ollama Manager not available")
+
+    try:
+        model_info = ollama_manager.get_model_info()
+
+        models = []
+
+        # LLM models
+        for model_type, model_name in model_info.get('llm', {}).items():
+            if model_name:
+                models.append(ModelInfo(
+                    model_type=f"llm_{model_type}",
+                    model_name=model_name,
+                    status="available"
+                ))
+
+        # VLM models
+        for model_type, model_name in model_info.get('vlm', {}).items():
+            if model_name:
+                models.append(ModelInfo(
+                    model_type=f"vlm_{model_type}",
+                    model_name=model_name,
+                    status="available"
+                ))
+
+        return ModelsListResponse(
+            models=models,
+            total=len(models)
+        )
+
+    except Exception as e:
+        logger.error(f"Failed to list models: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to list models: {str(e)}")
+
+
+@app.post("/compliance/report", response_model=ComplianceReportResponse)
+async def generate_compliance_report(request: ComplianceReportRequest):
+    """
+    Generate AI Basic Law compliance report for a specific date
+
+    Returns audit statistics and compliance status.
+    """
+    if not audit_logger:
+        raise HTTPException(status_code=503, detail="Audit Logger not available")
+
+    try:
+        report = audit_logger.generate_compliance_report(request.date)
+
+        return ComplianceReportResponse(**report)
+
+    except Exception as e:
+        logger.error(f"Failed to generate compliance report: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate report: {str(e)}")
+
+
+@app.get("/queue/stats")
+async def get_queue_stats():
+    """
+    Get task queue statistics
+
+    Returns current queue status and processing statistics.
+    """
+    if not task_queue:
+        raise HTTPException(status_code=503, detail="Task queue not available")
+
+    stats = task_queue.get_statistics()
+    return stats
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request, exc):
+    """Handle HTTP exceptions"""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=ErrorResponse(
+            error="HTTPException",
+            message=exc.detail,
+            timestamp=datetime.now()
+        ).dict()
+    )
+
+
+@app.exception_handler(Exception)
+async def general_exception_handler(request, exc):
+    """Handle general exceptions"""
+    logger.error(f"Unhandled exception: {exc}")
+
+    return JSONResponse(
+        status_code=500,
+        content=ErrorResponse(
+            error="InternalServerError",
+            message="An unexpected error occurred",
+            detail=str(exc),
+            timestamp=datetime.now()
+        ).dict()
+    )
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "api_server:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )

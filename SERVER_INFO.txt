@@ -1,0 +1,148 @@
+TruthLens Unified Server - Runtime Information
+================================================
+
+🚀 서버 재시작 완료: 2026-01-22 12:11
+
+서버 정보:
+-----------
+PID:      63005
+Command:  python3 src/unified_server.py
+Port:     8000
+Status:   Running ✅
+
+접속 URL:
+---------
+• Gradio UI:  http://10.10.10.77:8000/
+              http://localhost:8000/
+
+• API Docs:   http://10.10.10.77:8000/docs
+              http://localhost:8000/docs
+
+• Health:     http://10.10.10.77:8000/health
+
+로그 파일:
+---------
+• Server Log:  logs/server.log
+• Audit Log:   logs/audit/audit_20260122.jsonl
+• Error Log:   logs/errors/error_20260122.jsonl
+• Debug Log:   logs/errors/debug_20260122.log
+
+서버 제어:
+---------
+# 서버 중지
+kill 63005
+
+# 서버 재시작
+kill 63005 && sleep 2
+nohup python3 src/unified_server.py > logs/server.log 2>&1 &
+
+# 로그 확인 (실시간)
+tail -f logs/server.log
+
+# 로그 확인 (마지막 50줄)
+tail -50 logs/server.log
+
+최근 업데이트:
+------------
+✅ 시각적 분석 모듈 알고리즘 수정 (2026-01-22 12:11)
+   - 평균 라플라시안 분산 계산 추가
+   - 얼굴 검출율 계산 추가 (Haar Cascade)
+   - OpenCVFallbackAnalyzer에 얼굴 검출기 추가
+   - VLM 경로에서도 OpenCV 메트릭 추가 계산
+   - UI 표시 문제 해결 (0.00, 0.0% → 실제 값)
+
+✅ msgpack serialization 에러 수정 (2026-01-21 16:21)
+   - LangGraph checkpointer 비활성화 (MemorySaver → None)
+   - numpy.generic 타입 처리 개선 (numpy.float64, numpy.int64 등)
+   - 큰 numpy 배열 원본 유지 (프레임/오디오 데이터 손실 방지)
+
+✅ 플레이리스트 방지 옵션 추가 완료 (2026-01-21 16:00)
+   - media_downloader.py에 'noplaylist': True 추가
+   - YouTube 플레이리스트 URL에서 단일 비디오만 다운로드
+
+수정된 파일:
+-----------
+• src/vlm_analyzer.py (line 386-460)
+  - OpenCVFallbackAnalyzer.__init__() 추가 (Haar Cascade 초기화)
+  - analyze_frame()에 얼굴 검출 로직 추가
+  - laplacian_variance, has_face, num_faces 필드 반환
+
+• src/main.py (line 218-295)
+  - visual_analysis_node() 수정
+  - OpenCV fallback: average_laplacian, face_detection_rate 계산
+  - VLM 경로: OpenCV 메트릭 추가 계산
+  - is_suspicious 플래그 추가
+
+• src/main.py (line 702-704)
+  - workflow.compile(checkpointer=None)
+  - msgpack serialization 비활성화
+
+• src/serialization_utils.py (line 35-60)
+  - numpy.generic 타입을 Python 기본 타입으로 변환
+
+• src/media_downloader.py (line 106)
+  - 'noplaylist': True 추가
+
+알고리즘 개선 사항:
+-----------------
+1. 라플라시안 분산 (Blur Detection):
+   - cv2.Laplacian()로 프레임별 분산 계산
+   - 전체 프레임의 평균값 계산
+   - 낮은 값 (<50) = 흐릿한 영상 (조작 가능성)
+
+2. 얼굴 검출율 (Face Detection Rate):
+   - Haar Cascade Classifier 사용
+   - 프레임별 얼굴 검출 여부 추적
+   - 전체 프레임 대비 얼굴 검출된 비율 계산
+   - 낮은 값 (<30%) = 얼굴 없음 또는 검출 실패
+
+3. 의심스러움 판정 (is_suspicious):
+   - VLM fake_probability > 0.7
+   - 또는 average_laplacian < 50
+   - 또는 face_detection_rate < 0.3
+
+문서:
+-----
+• VISUAL_ANALYSIS_WORKFLOW.md - 시각적 분석 워크플로우 전체 분석
+• PERFORMANCE_FIX_SUMMARY.md - 성능 최적화 가이드
+• PERFORMANCE_ANALYSIS.md - 상세 성능 분석
+• ERROR_ANALYSIS_AND_FIX.md - 에러 분석 및 해결
+
+주의사항:
+---------
+⚠️  얼굴 검출기 정확도:
+    - 현재 Haar Cascade 사용 (빠르지만 정확도 보통)
+    - 정면 얼굴에 최적화됨
+    - 측면/각도 있는 얼굴은 검출 어려울 수 있음
+    - 필요시 DNN 기반 검출기로 업그레이드 가능
+
+⚠️  성능 최적화는 아직 적용되지 않았습니다.
+    최적화를 원하시면 다음을 실행하세요:
+
+    python3 quick_performance_fix.py
+
+⚠️  서버는 백그라운드에서 실행되고 있습니다.
+    터미널을 닫아도 계속 실행됩니다.
+
+최종 업데이트: 2026-02-08 (ADAG 통합)
+
+---
+
+ADAG (Anti-Detection Adversarial Generator) 통합 정보:
+------------------------------------------------------
+> Update: Feb.08,2026 / Editor: Brian Lee
+
+추가된 모듈:
+• src/adag_temporal_manipulator.py - 시간적 일관성 조작 모듈
+• src/adag_text_humanizer.py       - 텍스트 인간화 모듈
+• src/adag_manager.py              - ADAG 파이프라인 매니저
+• ADAG/adag_biological_signal_injector.py - 생체신호 주입 (기존)
+• ADAG/adag_gan_fingerprint_disruptor.py  - GAN 지문 교란 (기존)
+
+UI 변경:
+• Gradio UI 사이드바에 "ADAG 테스트" 메뉴 추가 (RED TEAM 섹션)
+• ADAG 테스트 페이지: 파일 업로드, 텍스트 입력, 모듈 선택, 강도 조절
+• ADAG 결과: HTML 리포트, Markdown 보고서, JSON 데이터 출력
+
+의존성 추가:
+• scikit-image>=0.24.0 (SSIM 계산용)

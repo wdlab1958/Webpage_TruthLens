@@ -1,0 +1,111 @@
+# ============================================
+# AgentForge DeepFake Detection - Dependencies
+# ============================================
+
+# === Agentic AI Frameworks ===
+langgraph>=0.2.50
+langchain>=0.3.10
+langchain-community>=0.3.10
+langchain-ollama>=0.2.2
+crewai>=0.80.0
+crewai-tools>=0.14.0
+pyautogen>=0.4.0
+
+# === Local LLM Serving ===
+ollama>=0.4.4
+llama-cpp-python>=0.3.2
+
+# === Deep Learning Core ===
+torch>=2.5.1
+torchvision>=0.20.1
+torchaudio>=2.5.1
+transformers>=4.47.0
+accelerate>=1.2.0
+safetensors>=0.4.5
+
+# === Vision Models ===
+timm>=1.0.12
+einops>=0.8.0
+
+# === Computer Vision ===
+opencv-python>=4.10.0
+opencv-contrib-python>=4.10.0
+mediapipe>=0.10.18
+insightface>=0.7.3
+dlib>=19.24.6
+albumentations>=1.4.21
+
+# === Audio Processing ===
+librosa>=0.10.2
+soundfile>=0.12.1
+audioread>=3.0.1
+speechbrain>=1.0.2
+resemblyzer>=0.1.3
+noisereduce>=3.0.3
+
+# === OCR & Text Analysis (Phase 5) ===
+paddleocr>=2.7.0
+paddlepaddle>=2.6.0  # CPU version
+# paddlepaddle-gpu>=2.6.0  # GPU version (uncomment if using GPU)
+openai-whisper>=20231117  # Audio transcription
+pytesseract>=0.3.10  # Fallback OCR
+
+# === Biological Signal Processing ===
+heartpy>=1.2.7
+neurokit2>=0.2.10
+scipy>=1.14.1
+biosppy>=2.2.2
+
+# === Data Processing ===
+numpy>=2.1.3
+pandas>=2.2.3
+polars>=1.17.1
+pyarrow>=18.1.0
+
+# === Vector Database ===
+chromadb>=0.5.23
+
+# === API & Serving ===
+fastapi>=0.115.6
+uvicorn>=0.32.1
+gradio>=5.9.1
+python-multipart>=0.0.17
+aiofiles>=24.1.0
+
+# === Monitoring & Logging ===
+mlflow>=2.18.0
+loguru>=0.7.2
+rich>=13.9.4
+
+# === Utilities ===
+pydantic>=2.10.3
+pydantic-settings>=2.6.1
+python-dotenv>=1.0.1
+httpx>=0.28.1
+aiohttp>=3.11.10
+tenacity>=9.0.0
+tqdm>=4.67.1
+pillow>=11.0.0
+av>=14.0.1
+PyYAML>=6.0.2
+yt-dlp>=2024.12.23  # YouTube and media URL downloader
+
+# === Content Provenance & Tracking ===
+c2pa-python>=0.27.1  # C2PA content authenticity (optional)
+# Note: C2PA requires Python 3.10+
+
+# === ONNX Runtime (Edge Deployment) ===
+onnxruntime>=1.16.0
+onnx>=1.15.0
+
+# === ADAG (Anti-Detection Adversarial Generator) ===
+# Note: Most ADAG dependencies are already covered above (numpy, opencv, scipy, mediapipe)
+scikit-image>=0.24.0  # SSIM calculation for ADAG BiologicalSignalInjector evaluation
+
+# === Additional ML Libraries ===
+scikit-learn>=1.5.0
+
+# === Testing ===
+pytest>=8.3.4
+pytest-asyncio>=0.24.0
+pytest-cov>=6.0.0
