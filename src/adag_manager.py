@@ -635,13 +635,48 @@ class ADAGManager:
                 "processing_time": result.processing_time,
             })
 
-        return {
+        der_matrix = {
             "media_path": media_path,
             "media_type": media_type,
             "timestamp": datetime.now().isoformat(),
             "intensities_tested": intensities,
             "results": results,
         }
+
+        # Save DER results for Blue Team fusion weight feedback
+        self.save_der_results(der_matrix)
+
+        return der_matrix
+
+    def save_der_results(self, results: Dict[str, Any]) -> None:
+        """Save DER evaluation results for Blue Team fusion weight feedback.
+
+        Args:
+            results: DER matrix results from generate_der_matrix()
+        """
+        der_path = Path(self.config.output_dir).parent / "logs" / "der_results.json" \
+            if self.config.output_dir else Path(__file__).parent.parent / "logs" / "der_results.json"
+        der_path.parent.mkdir(parents=True, exist_ok=True)
+
+        try:
+            # Extract per-module DER from results
+            der_data = {}
+            for entry in results.get("results", []):
+                for module, metrics in entry.get("quality_metrics", {}).items():
+                    if isinstance(metrics, dict) and "detection_evasion_rate" in metrics:
+                        der_data[module] = {
+                            "detection_evasion_rate": metrics["detection_evasion_rate"],
+                            "intensity": entry.get("intensity", 0),
+                        }
+
+            der_data["timestamp"] = datetime.now().isoformat()
+
+            with open(der_path, 'w') as f:
+                json.dump(der_data, f, indent=2)
+
+            logger.info(f"DER results saved to {der_path}")
+        except Exception as e:
+            logger.error(f"Failed to save DER results: {e}")
 
     # ==============================================
     # 리포트 생성

@@ -263,10 +263,7 @@ class TaskQueue:
             # Run detection
             result = await detector.detect(
                 media_path=task.file_path,
-                media_type=task.media_type,
-                user_id=task.user_id,
-                enable_vlm=task.enable_vlm,
-                enable_av_sync=task.enable_av_sync
+                media_type=task.media_type
             )
 
             # Update progress

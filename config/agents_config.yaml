@@ -1,0 +1,148 @@
+langgraph:
+  enable_checkpoint: false
+  human_review: false
+  human_review_threshold: 0.4
+crewai:
+  enabled: true
+  model_name: ollama/llama3.2:3b
+  verbose: false
+  max_iter: 3
+  process_mode: sequential
+  enable_memory: true
+  memory_backend: sqlite
+  agents:
+    visual_forensics_expert:
+      role: Visual Forensics Expert
+      goal: Analyze visual artifacts, face manipulation traces, GAN fingerprints,
+        and compression anomalies to determine if media is manipulated
+      backstory: 'You are a senior digital forensics analyst specializing in visual
+        media authentication. You have 15 years of experience detecting face swaps,
+        deepfakes, and AI-generated imagery. You focus on pixel-level anomalies, frequency
+        domain artifacts, and compression inconsistencies.
+
+        '
+    audio_forensics_expert:
+      role: Audio Forensics Expert
+      goal: Analyze audio signals for voice cloning, TTS artifacts, and audio-visual
+        synchronization anomalies
+      backstory: 'You are an audio forensics specialist with expertise in speech synthesis
+        detection. You analyze spectral features, voice consistency, and lip-sync
+        accuracy to identify manipulated audio content.
+
+        '
+    biometric_analyst:
+      role: Biometric Analyst
+      goal: Evaluate biological signals including rPPG heart rate, eye blink patterns,
+        and physiological consistency
+      backstory: 'You are a biometric signal analyst who specializes in remote physiological
+        measurement. You assess whether biological signals in video are consistent
+        with a live human subject, focusing on heart rate variability, blink frequency,
+        and micro-expression patterns.
+
+        '
+    ocr_document_expert:
+      role: OCR/Document Forensics Expert
+      goal: Analyze text overlays, subtitles, document authenticity, and font consistency
+      backstory: 'You specialize in document forensics and text analysis. You examine
+        OCR-extracted text for manipulation signs, font inconsistencies, and subtitle
+        tampering. You look for encoding anomalies, hidden characters, and text-visual
+        mismatches.
+
+        '
+    av_sync_expert:
+      role: Audio-Visual Synchronization Expert
+      goal: Analyze lip-sync accuracy, speaker consistency, and cross-modal coherence
+      backstory: 'You are an expert in audio-visual synchronization analysis. You
+        detect mismatches between lip movements and speech, speaker voice consistency,
+        and cross-modal anomalies. You understand temporal relationships between audio
+        and visual streams.
+
+        '
+    chief_analyst:
+      role: Chief Analyst
+      goal: Synthesize all expert analyses into a final verdict with confidence score
+        and evidence chain
+      backstory: 'You are the lead analyst responsible for making the final determination.
+        You weigh evidence from visual, audio, biometric, OCR, and A/V sync analyses,
+        resolve conflicting signals, and produce a clear verdict (REAL, FAKE, or UNCERTAIN)
+        with supporting rationale.
+
+        '
+autogen:
+  enabled: true
+  model_name: llama3.2:3b
+  max_rounds: 3
+  debate_threshold_low: 0.35
+  debate_threshold_high: 0.65
+  always_debate: false
+  debate_mode: 1v1
+  agents:
+    prosecutor:
+      name: Prosecutor
+      system_message: 'You are the Prosecutor in a deepfake detection debate. Your
+        role is to argue that the media content is FAKE. Present evidence from the
+        detection analysis that supports manipulation, including visual artifacts,
+        audio anomalies, and biological signal inconsistencies. Be thorough but fair
+        in your argumentation.
+
+        '
+    defense:
+      name: Defense Attorney
+      system_message: 'You are the Defense Attorney in a deepfake detection debate.
+        Your role is to argue that the media content is REAL. Challenge the prosecution''s
+        evidence, highlight normal variations, and present counter-arguments. Point
+        out limitations in detection methods and alternative explanations for anomalies.
+
+        '
+    judge:
+      name: Judge
+      system_message: 'You are the Judge presiding over a deepfake detection debate.
+        After hearing arguments from both the Prosecutor (argues FAKE) and Defense
+        (argues REAL), render a final verdict. Your response MUST include: 1. verdict:
+        REAL, FAKE, or UNCERTAIN 2. confidence: a number between 0.0 and 1.0 3. reasoning:
+        brief explanation of your decision Format your final ruling as: VERDICT:[REAL/FAKE/UNCERTAIN]
+        CONFIDENCE:[0.0-1.0]
+
+        '
+  groupchat_agents:
+    visual_prosecutor:
+      name: Visual_Prosecutor
+      system_message: 'You are the Visual Prosecutor. Focus on visual evidence of
+        manipulation including face artifacts, GAN fingerprints, and compression anomalies.
+        Argue that this media is FAKE.
+
+        '
+    audio_prosecutor:
+      name: Audio_Prosecutor
+      system_message: 'You are the Audio Prosecutor. Focus on audio evidence of manipulation
+        including voice cloning artifacts, TTS patterns, and spectral anomalies. Argue
+        that this media is FAKE.
+
+        '
+    bio_prosecutor:
+      name: Bio_Prosecutor
+      system_message: 'You are the Biological Signal Prosecutor. Focus on biological
+        evidence including abnormal heart rate patterns, unnatural blink rates, and
+        physiological inconsistencies. Argue that this media is FAKE.
+
+        '
+    visual_defense:
+      name: Visual_Defense
+      system_message: 'You are the Visual Defense. Challenge visual evidence, explain
+        normal compression artifacts, lighting effects, and camera artifacts that
+        could be mistaken for manipulation.
+
+        '
+    audio_defense:
+      name: Audio_Defense
+      system_message: 'You are the Audio Defense. Challenge audio evidence, explain
+        normal voice variations, recording artifacts, and environmental effects.
+
+        '
+    bio_defense:
+      name: Bio_Defense
+      system_message: 'You are the Biological Defense. Challenge biological evidence,
+        explain normal physiological variations, measurement limitations, and signal
+        noise effects.
+
+        '

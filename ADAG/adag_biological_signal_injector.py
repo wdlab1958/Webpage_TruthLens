@@ -23,7 +23,12 @@ from scipy.ndimage import gaussian_filter
 from dataclasses import dataclass
 from typing import List, Tuple, Optional
 from enum import Enum
-import mediapipe as mp
+try:
+    import mediapipe as mp
+    MEDIAPIPE_AVAILABLE = True
+except ImportError:
+    MEDIAPIPE_AVAILABLE = False
+    mp = None
 
 
 class ROIType(Enum):
@@ -221,12 +226,17 @@ class BiologicalSignalInjector:
     
     def __init__(self, config: BiologicalConfig = None):
         self.config = config or BiologicalConfig()
-        self.face_mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=False,
-            max_num_faces=1,
-            refine_landmarks=True,
-            min_detection_confidence=0.5
-        )
+        self.face_mesh = None
+        if MEDIAPIPE_AVAILABLE:
+            try:
+                self.face_mesh = mp.solutions.face_mesh.FaceMesh(
+                    static_image_mode=False,
+                    max_num_faces=1,
+                    refine_landmarks=True,
+                    min_detection_confidence=0.5
+                )
+            except Exception:
+                self.face_mesh = None
         self.rppg_generator = SyntheticRPPGGenerator(self.config)
         self.blink_generator = NaturalBlinkGenerator(self.config)
         
@@ -240,21 +250,24 @@ class BiologicalSignalInjector:
     def inject_rppg_signal(self, frames: np.ndarray) -> np.ndarray:
         """
         영상 프레임에 rPPG 신호 주입
-        
+
         Args:
             frames: 입력 영상 프레임 (shape: N x H x W x 3, BGR)
-            
+
         Returns:
             np.ndarray: rPPG 신호가 주입된 프레임
         """
+        if self.face_mesh is None:
+            return frames.copy()
+
         num_frames = len(frames)
-        
+
         # rPPG 신호 생성
         ppg_signal = self.rppg_generator.generate(num_frames)
-        
+
         # 출력 배열
         output_frames = frames.copy().astype(np.float32)
-        
+
         for i, frame in enumerate(frames):
             # 얼굴 랜드마크 검출
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -281,13 +294,16 @@ class BiologicalSignalInjector:
     def inject_blink_patterns(self, frames: np.ndarray) -> np.ndarray:
         """
         자연스러운 눈깜빡임 패턴 주입
-        
+
         Args:
             frames: 입력 영상 프레임
-            
+
         Returns:
             np.ndarray: 눈깜빡임이 자연화된 프레임
         """
+        if self.face_mesh is None:
+            return frames.copy()
+
         num_frames = len(frames)
         output_frames = frames.copy()
         
@@ -426,7 +442,8 @@ class BiologicalSignalInjector:
     
     def close(self):
         """리소스 해제"""
-        self.face_mesh.close()
+        if self.face_mesh is not None:
+            self.face_mesh.close()
 
 
 # ========================================

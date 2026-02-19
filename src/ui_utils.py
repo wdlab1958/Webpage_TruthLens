@@ -221,20 +221,39 @@ def create_details_dataframe(details: Dict[str, Any]) -> pd.DataFrame:
         if not visual.get("skipped"):
             rows.append({
                 "분석 모듈": "시각적 분석",
+                "메트릭": "조작 확률",
+                "값": f"{visual.get('fake_probability', 0) * 100:.1f}%",
+                "상태": "의심스러움" if visual.get("fake_probability", 0) > 0.5 else "정상"
+            })
+            rows.append({
+                "분석 모듈": "시각적 분석",
                 "메트릭": "평균 라플라시안 분산",
                 "값": f"{visual.get('average_laplacian', 0):.2f}",
                 "상태": "의심스러움" if visual.get("is_suspicious") else "정상"
             })
+            if visual.get("face_detection_rate") is not None:
+                rows.append({
+                    "분석 모듈": "시각적 분석",
+                    "메트릭": "얼굴 검출율",
+                    "값": f"{visual.get('face_detection_rate', 0) * 100:.1f}%",
+                    "상태": "정상" if visual.get('face_detection_rate', 0) > 0.5 else "의심스러움"
+                })
             rows.append({
                 "분석 모듈": "시각적 분석",
-                "메트릭": "얼굴 검출율",
-                "값": f"{visual.get('face_detection_rate', 0) * 100:.1f}%",
-                "상태": "정상" if visual.get('face_detection_rate', 0) > 0.5 else "의심스러움"
+                "메트릭": "분석 방법",
+                "값": visual.get("method", "unknown"),
+                "상태": "-"
             })
 
     # 오디오 분석
     if audio := details.get("audio"):
         if not audio.get("skipped"):
+            rows.append({
+                "분석 모듈": "오디오 분석",
+                "메트릭": "조작 확률",
+                "값": f"{audio.get('fake_probability', 0) * 100:.1f}%",
+                "상태": "의심스러움" if audio.get("fake_probability", 0) > 0.5 else "정상"
+            })
             rows.append({
                 "분석 모듈": "오디오 분석",
                 "메트릭": "MFCC 표준편차",
@@ -251,6 +270,12 @@ def create_details_dataframe(details: Dict[str, Any]) -> pd.DataFrame:
     # 생체신호 분석
     if bio := details.get("biological"):
         if not bio.get("skipped"):
+            rows.append({
+                "분석 모듈": "생체신호 분석",
+                "메트릭": "조작 확률",
+                "값": f"{bio.get('fake_probability', 0) * 100:.1f}%",
+                "상태": "의심스러움" if bio.get("fake_probability", 0) > 0.5 else "정상"
+            })
             if eye_blink := bio.get("eye_blink"):
                 rows.append({
                     "분석 모듈": "생체신호 분석",
@@ -258,7 +283,6 @@ def create_details_dataframe(details: Dict[str, Any]) -> pd.DataFrame:
                     "값": f"{eye_blink.get('blink_rate', 0):.1f} 회/분",
                     "상태": "정상" if eye_blink.get("is_normal_rate") else "비정상"
                 })
-
             if rppg := bio.get("rppg"):
                 rows.append({
                     "분석 모듈": "생체신호 분석",
@@ -272,6 +296,62 @@ def create_details_dataframe(details: Dict[str, Any]) -> pd.DataFrame:
                     "값": f"{rppg.get('snr', 0):.2f} dB",
                     "상태": "양호" if rppg.get("snr", 0) > -2.5 else "불량"
                 })
+
+    # A/V 동기화 분석
+    if av_sync := details.get("av_sync"):
+        if not av_sync.get("skipped"):
+            rows.append({
+                "분석 모듈": "A/V 동기화",
+                "메트릭": "조작 확률",
+                "값": f"{av_sync.get('fake_probability', 0) * 100:.1f}%",
+                "상태": "의심스러움" if av_sync.get("fake_probability", 0) > 0.5 else "정상"
+            })
+            if lip_sync := av_sync.get("lip_sync"):
+                rows.append({
+                    "분석 모듈": "A/V 동기화",
+                    "메트릭": "립싱크 상관계수",
+                    "값": f"{lip_sync.get('correlation', 0):.3f}",
+                    "상태": "정상" if lip_sync.get("correlation", 0) > 0.3 else "비정상"
+                })
+            if speaker := av_sync.get("speaker_consistency"):
+                rows.append({
+                    "분석 모듈": "A/V 동기화",
+                    "메트릭": "화자 일관성",
+                    "값": f"{speaker.get('avg_distance', 0):.3f}",
+                    "상태": "정상" if speaker.get("avg_distance", 0) < 0.3 else "의심스러움"
+                })
+
+    # OCR/텍스트 포렌식
+    if ocr := details.get("ocr"):
+        if not ocr.get("skipped"):
+            text_count = ocr.get("text_region_count", len(ocr.get("text_regions", [])))
+            rows.append({
+                "분석 모듈": "OCR 포렌식",
+                "메트릭": "검출 텍스트 영역",
+                "값": str(text_count),
+                "상태": "-"
+            })
+
+    # 교차 모달 검증
+    if cross := details.get("cross_modal"):
+        if not cross.get("skipped"):
+            anomaly_count = len(cross.get("anomalies", []))
+            rows.append({
+                "분석 모듈": "교차 모달 검증",
+                "메트릭": "이상 징후",
+                "값": f"{anomaly_count} 건",
+                "상태": "정상" if anomaly_count == 0 else "의심스러움"
+            })
+
+    # Few-shot 분석
+    if few_shot := details.get("few_shot"):
+        if not few_shot.get("skipped"):
+            rows.append({
+                "분석 모듈": "Few-shot 분석",
+                "메트릭": "유사 사례 일치율",
+                "값": f"{few_shot.get('similarity', 0) * 100:.1f}%",
+                "상태": "-"
+            })
 
     return pd.DataFrame(rows) if rows else pd.DataFrame(columns=["분석 모듈", "메트릭", "값", "상태"])
 
@@ -316,130 +396,127 @@ def format_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def create_system_overview_html() -> str:
+    """시스템 개요 HTML 카드 생성 (다크 모드 호환)"""
+    S = "box-shadow:0 1px 3px rgba(0,0,0,0.3)"
+    C = "background:rgba(255,255,255,0.06); border:1px solid rgba(148,163,184,0.15); border-radius:12px"
+
+    return f"""
+    <div style="padding:0;">
+
+      <!-- Hero Banner -->
+      <div style="background:linear-gradient(135deg, rgba(59,130,246,0.15) 0%, rgba(139,92,246,0.12) 50%, rgba(16,185,129,0.10) 100%);
+                  border:1px solid rgba(59,130,246,0.2); border-radius:16px; padding:32px 36px; margin-bottom:28px; {S};">
+        <div style="display:flex; align-items:center; gap:16px; margin-bottom:18px;">
+          <div style="width:52px; height:52px; border-radius:14px; background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+                      display:flex; align-items:center; justify-content:center;">
+            <svg width="28" height="28" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div>
+            <div style="font-size:26px; font-weight:800; color:#f1f5f9; letter-spacing:-0.5px;">TruthLens v2.6.0</div>
+            <div style="font-size:14px; color:#94a3b8; margin-top:2px;">Multi-Agent DeepFake Detection System</div>
+          </div>
+        </div>
+        <div style="font-size:14px; color:#cbd5e1; line-height:1.7;">
+          <b style="color:#e2e8f0;">LangGraph + CrewAI + AutoGen + Ollama</b> 기반 멀티에이전트 딥페이크 탐지 시스템.
+          7개 Blue Team 탐지 에이전트와 CrewAI 6인 전문가 합의 판정, AutoGen 적대적 토론 (1v1 + GroupChat),
+          그리고 4개 ADAG Red Team 모듈이 자동 피드백 루프로 연동되어 탐지 성능을 지속적으로 강화합니다.
+        </div>
+      </div>
+
+      <!-- Stats Row -->
+      <div style="display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-bottom:28px;">
+        <div style="{C}; padding:20px 16px; text-align:center; {S};">
+          <div style="font-size:28px; font-weight:800; color:#3b82f6;">7</div>
+          <div style="font-size:12px; color:#94a3b8; margin-top:4px;">Blue Team<br/>탐지 에이전트</div>
+        </div>
+        <div style="{C}; padding:20px 16px; text-align:center; {S};">
+          <div style="font-size:28px; font-weight:800; color:#8b5cf6;">6</div>
+          <div style="font-size:12px; color:#94a3b8; margin-top:4px;">CrewAI<br/>전문가 패널</div>
+        </div>
+        <div style="{C}; padding:20px 16px; text-align:center; {S};">
+          <div style="font-size:28px; font-weight:800; color:#f59e0b;">9</div>
+          <div style="font-size:12px; color:#94a3b8; margin-top:4px;">AutoGen<br/>토론 에이전트</div>
+        </div>
+        <div style="{C}; padding:20px 16px; text-align:center; {S};">
+          <div style="font-size:28px; font-weight:800; color:#ef4444;">4</div>
+          <div style="font-size:12px; color:#94a3b8; margin-top:4px;">ADAG Red Team<br/>공격 모듈</div>
+        </div>
+        <div style="{C}; padding:20px 16px; text-align:center; {S};">
+          <div style="font-size:28px; font-weight:800; color:#10b981;">3</div>
+          <div style="font-size:12px; color:#94a3b8; margin-top:4px;">AI 프레임워크<br/>오케스트레이션</div>
+        </div>
+      </div>
+
+      <!-- Architecture Cards Row -->
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:28px;">
+
+        <!-- LangGraph -->
+        <div style="{C}; padding:24px; {S};">
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+            <div style="width:36px; height:36px; border-radius:8px; background:rgba(59,130,246,0.15);
+                        display:flex; align-items:center; justify-content:center;">
+              <svg width="18" height="18" fill="none" stroke="#3b82f6" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+            </div>
+            <div style="font-size:16px; font-weight:700; color:#f1f5f9;">LangGraph</div>
+          </div>
+          <div style="font-size:12px; color:#64748b; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px;">Pipeline Orchestration</div>
+          <ul style="margin:0; padding-left:16px; font-size:13px; color:#cbd5e1; line-height:1.9;">
+            <li>StateGraph 비동기 워크플로우</li>
+            <li><b style="color:#60a5fa;">Send()</b> 병렬 에이전트 디스패치</li>
+            <li><b style="color:#60a5fa;">MemorySaver</b> Checkpoint</li>
+            <li><b style="color:#60a5fa;">Human-in-the-Loop</b> 인터럽트</li>
+            <li>조건부 라우팅 + 동적 융합</li>
+          </ul>
+        </div>
+
+        <!-- CrewAI -->
+        <div style="{C}; padding:24px; {S};">
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+            <div style="width:36px; height:36px; border-radius:8px; background:rgba(139,92,246,0.15);
+                        display:flex; align-items:center; justify-content:center;">
+              <svg width="18" height="18" fill="none" stroke="#8b5cf6" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+            </div>
+            <div style="font-size:16px; font-weight:700; color:#f1f5f9;">CrewAI</div>
+          </div>
+          <div style="font-size:12px; color:#64748b; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px;">Multi-Expert Verdict</div>
+          <ul style="margin:0; padding-left:16px; font-size:13px; color:#cbd5e1; line-height:1.9;">
+            <li><b style="color:#a78bfa;">6명 전문가</b> 심의 판정</li>
+            <li>Sequential / Hierarchical 모드</li>
+            <li>Visual + Audio + Bio + OCR + AV + Chief</li>
+            <li>Ollama 로컬 LLM (llama3.2:3b)</li>
+            <li>비활성화 시 자동 폴백</li>
+          </ul>
+        </div>
+
+        <!-- AutoGen -->
+        <div style="{C}; padding:24px; {S};">
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+            <div style="width:36px; height:36px; border-radius:8px; background:rgba(245,158,11,0.15);
+                        display:flex; align-items:center; justify-content:center;">
+              <svg width="18" height="18" fill="none" stroke="#f59e0b" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            </div>
+            <div style="font-size:16px; font-weight:700; color:#f1f5f9;">AutoGen</div>
+          </div>
+          <div style="font-size:12px; color:#64748b; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px;">Adversarial Debate</div>
+          <ul style="margin:0; padding-left:16px; font-size:13px; color:#cbd5e1; line-height:1.9;">
+            <li>애매 구간 (0.35~0.65) 자동 발동</li>
+            <li><b style="color:#fbbf24;">1v1</b>: Prosecutor vs. Defense</li>
+            <li><b style="color:#fbbf24;">GroupChat</b>: 6 도메인 에이전트</li>
+            <li>동적 임계값 자동 조정</li>
+            <li>토론 전사록 + 구조화 판정</li>
+          </ul>
+        </div>
+
+      </div>
+    </div>
+    """
+
+
 def create_system_info_markdown() -> str:
-    """시스템 정보를 마크다운으로 생성"""
-    return """
-# TruthLens DeepFake Detection System v1.0.0
-
-## 시스템 개요
-**LangGraph + CrewAI + Ollama** 기반 멀티에이전트 딥페이크 탐지 시스템입니다.
-7개 탐지 에이전트와 4개 ADAG Red Team 모듈이 Red Team-Blue Team 피드백 루프로 연동되어,
-탐지 성능을 지속적으로 강화합니다.
-
----
-
-## Blue Team — 탐지 모듈 (7개 에이전트)
-
-### 1. 생체신호 분석 (BiologicalSignalDetector)
-- **rPPG (Remote Photoplethysmography)**: 얼굴 영상에서 FFT 기반 심박 신호 추출
-  - 정상 범위: 42-180 BPM / SNR 기준: 진짜 -1.97dB, 딥페이크 -3.35dB
-- **눈 깜빡임 분석**: MediaPipe 랜드마크 기반 생리학적 정상 범위 검증
-  - 빈도 15-20회/분, 간격 2-10초, 지속시간 100-400ms
-- **HRV 분석**: 심박 변이도 + 시선 추적
-
-### 2. 시각적 포렌식 (VLMAnalyzer)
-- **VLM 분석**: llava-next 기반 시각적 아티팩트 탐지
-- **얼굴 조작 탐지**: Face Swap, Face2Face 등 조작 기법 식별
-- 모드: primary(정확도), high_precision, fast
-- 폴백: OpenCVFallbackAnalyzer
-
-### 3. 오디오/A-V 동기화 분석 (AVSyncAnalyzer)
-- **립싱크 검증**: MediaPipe Face Mesh + Librosa 오디오 에너지 상관분석
-- **화자 일관성**: Resemblyzer 음성 임베딩 기반 화자 동일성 검증
-- **음성 복제 탐지**: MFCC, ZCR 기반 TTS/복제 음성 식별
-
-### 4. SynthID / AI 워터마크 탐지 (SynthIDDetector)
-- DCT 주파수 분석 + 스테가노그래피 검출
-- 지원 모델: Stable Diffusion, Midjourney, DALL-E, SynthID
-- 엔트로피 기반 AI 생성물 식별
-
-### 5. OCR / 문서 분석 (OCRAnalyzer)
-- **PaddleOCR** 기반 텍스트 추출 및 조작 탐지
-- 자막 변조 검출, 문서 위조 감지
-- 프레임 간 텍스트 시간적 일관성 검증
-
-### 6. 텍스트 포렌식 (TextForensics)
-- AI 생성 텍스트 탐지 (ChatGPT, LLM 출력물 식별)
-- 문법 오류 패턴, 문맥 이상 탐지
-- 폰트 일관성 분석
-- Transformers pipeline 기반
-
-### 7. 교차 모달 검증 (CrossModalVerifier)
-- **Audio-Text**: Whisper 전사 vs. 자막 일치성 검증
-- **Visual-Text**: 영상 내용 vs. 텍스트 일관성
-- **Temporal**: 프레임 간 시간적 텍스트 일관성
-- SequenceMatcher 유사도 분석
-
----
-
-## Red Team — ADAG 적대적 테스트 (4개 모듈)
-
-| ADAG 모듈 | 대상 탐지 에이전트 | 기능 |
-|-----------|-------------------|------|
-| BiologicalSignalInjector | rPPG Agent | rPPG 심박/눈 깜빡임 신호 주입 |
-| GANFingerprintDisruptor | Visual Forensics | FFT 마스킹, Camera ISP 시뮬레이션, JPEG 자연화 |
-| TemporalConsistencyManipulator | Temporal Agent | 마이크로 모션, 모션 블러, 조명 동기화 |
-| TextHumanizer | Document Agent | 통계적 노이즈, 오타 주입, 스타일 변형 |
-
-- **DER** (Detection Evasion Rate): 탐지 우회율 측정
-- **QDI** (Quality Degradation Index): SSIM/PSNR 기반 품질 저하 평가
-- DER 매트릭스: 여러 강도(0.01~0.05)에서 자동 반복 테스트
-
----
-
-## 인프라 모듈
-
-### 콘텐츠 출처 추적 (C2PAAnalyzer)
-- C2PA 표준 메타데이터 검증 (Adobe/Microsoft/BBC)
-- 원본 출처, 편집 이력, 생성자 정보 추출
-
-### 포렌식 추적 (ForensicTracker)
-- EXIF 메타데이터 분석, 장치 핑거프린팅
-- 해시 기반 파일 추적, 네트워크 정보 분석
-- 유포자 추적 리포트 생성
-
-### XAI 설명 생성 (EvidenceChain)
-- **AI 기본법 제15조** 준수: 판단 근거 설명 의무
-- 증거 체인 구성 (CRITICAL / HIGH / MEDIUM / LOW)
-- SHA256 해시 기반 법적 증거 무결성 보장
-- KoreanReporter (Qwen2.5) 연동 한국어 리포트
-
-### 감사 로거 (AuditLogger)
-- 불변 감사 기록, SHA256 위변조 방지
-- 모든 탐지 판정에 대한 완전한 추적성 보장
-
-### 실시간 스트림 탐지 (StreamDetector)
-- 슬라이딩 윈도우 방식 (기본 90프레임 / 3초 @30fps)
-- 실시간 통계 추적
-
-### 엣지 최적화 (EdgeDetector)
-- ONNX Runtime 기반 경량 추론
-- INT8 양자화 지원
-
-### 퓨샷 학습 (FewShotLearner)
-- Prototypical Networks 기반
-- 최소 샘플로 새로운 딥페이크 기법 적응
-
-### 앙상블 모델 (EnsembleModels)
-- 다중 탐지기 예측 결합, 가중 투표
-
----
-
-## 지원 미디어 형식
-- **비디오**: MP4, AVI, MOV, MKV, WebM, FLV
-- **이미지**: JPG, PNG, BMP, GIF, WebP
-- **오디오**: MP3, WAV, FLAC, AAC, OGG
-- **URL**: YouTube, Twitter/X, Facebook, Instagram, TikTok, Vimeo 등 1000+ 플랫폼 (yt-dlp)
-
-## 사용 방법
-1. **단일 분석**: 파일 업로드 또는 URL 입력 → '분석 시작'
-2. **배치 분석**: 여러 파일/URL 일괄 분석
-3. **ADAG 미디어 테스트**: 이미지/비디오에 적대적 교란 적용 + DER 매트릭스
-4. **ADAG 텍스트 테스트**: AI 텍스트 인간화 + Before/After 비교
-5. 결과: 판정(REAL/FAKE/UNCERTAIN), 증거 체인, 추적 리포트, JSON 원본 확인
-
-## 주의사항
-- 대용량 비디오는 처리 시간이 오래 걸릴 수 있습니다
-- 최상의 결과를 위해 고화질 미디어를 사용하세요
-- 이 시스템은 참고용이며, 최종 판단은 전문가와 함께 하시기 바랍니다
-"""
+    """시스템 정보를 마크다운으로 생성 (하위 호환)"""
+    return "시스템 정보는 아래 탭에서 확인하세요."

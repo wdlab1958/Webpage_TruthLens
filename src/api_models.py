@@ -50,11 +50,11 @@ class EvidenceItem(BaseModel):
 class FusionScores(BaseModel):
     """Fusion scores from different modules"""
 
-    visual: float = Field(..., description="Visual analysis score (0-1)")
-    audio: float = Field(..., description="Audio analysis score (0-1)")
-    biological: float = Field(..., description="Biological signal analysis score (0-1)")
+    visual: Optional[float] = Field(None, description="Visual analysis score (0-1)")
+    audio: Optional[float] = Field(None, description="Audio analysis score (0-1)")
+    biological: Optional[float] = Field(None, description="Biological signal analysis score (0-1)")
     av_sync: Optional[float] = Field(None, description="A/V sync analysis score (0-1)")
-    final: float = Field(..., description="Final fusion score (0-1)")
+    final: float = Field(0.5, description="Final fusion score (0-1)")
 
 
 class DetectionResponse(BaseModel):
@@ -165,7 +165,7 @@ class HealthCheckResponse(BaseModel):
         ...,
         description="Ollama connection status"
     )
-    available_models: Optional[Dict[str, str]] = Field(
+    available_models: Optional[Dict[str, Any]] = Field(
         None,
         description="Available Ollama models"
     )

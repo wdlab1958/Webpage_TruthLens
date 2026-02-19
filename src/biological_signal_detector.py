@@ -87,9 +87,16 @@ class BiologicalSignalDetector:
             logger.warning("MediaPipe not available, skipping eye blink analysis")
             return {
                 "blink_count": 0,
-                "blink_rate": 0.0,
-                "is_normal_rate": False,
-                "anomalies": [{"description": "MediaPipe not available", "severity": "LOW"}]
+                "blink_rate_per_minute": 0.0,
+                "average_interval_seconds": 0.0,
+                "average_duration_ms": 0.0,
+                "interval_std": 0.0,
+                "is_rate_normal": False,
+                "is_interval_normal": False,
+                "is_duration_normal": False,
+                "overall_validity": False,
+                "anomalies": [{"type": "MEDIAPIPE_UNAVAILABLE", "description": "MediaPipe not available", "severity": "LOW"}],
+                "blink_events": []
             }
 
         logger.info(f"Analyzing eye blinks for {len(frames)} frames at {fps} fps")

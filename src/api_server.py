@@ -216,22 +216,34 @@ async def detect_upload_file(
 
         result = await detector.detect(
             media_path=str(file_path),
-            media_type=media_type,
-            user_id=user_id,
-            enable_vlm=enable_vlm,
-            enable_av_sync=enable_av_sync
+            media_type=media_type
         )
 
         end_time = datetime.now()
         processing_time = (end_time - start_time).total_seconds()
 
-        # Convert evidence to Pydantic models
-        evidence_items = [
-            EvidenceItem(**ev) for ev in result.get('evidence', [])
-        ]
+        # Convert evidence to Pydantic models (with safe fallback)
+        evidence_items = []
+        for ev in result.get('evidence', []):
+            try:
+                evidence_items.append(EvidenceItem(
+                    type=ev.get('type', 'unknown'),
+                    severity=ev.get('severity', 'MEDIUM'),
+                    finding=ev.get('finding', ev.get('description', 'N/A')),
+                    confidence=ev.get('confidence')
+                ))
+            except Exception:
+                pass
 
-        # Convert fusion scores
-        fusion_scores = FusionScores(**result.get('fusion_scores', {}))
+        # Convert fusion scores (with safe defaults for missing modules)
+        raw_scores = result.get('fusion_scores', {})
+        fusion_scores = FusionScores(
+            visual=raw_scores.get('visual'),
+            audio=raw_scores.get('audio'),
+            biological=raw_scores.get('biological'),
+            av_sync=raw_scores.get('av_sync'),
+            final=raw_scores.get('final', 0.5)
+        )
 
         # Create response
         response = DetectionResponse(
@@ -239,7 +251,7 @@ async def detect_upload_file(
             status="completed",
             verdict=result.get('verdict'),
             confidence=result.get('confidence'),
-            fake_probability=result.get('fusion_scores', {}).get('final'),
+            fake_probability=raw_scores.get('final'),
             fusion_scores=fusion_scores,
             explanation=result.get('explanation'),
             evidence=evidence_items,
@@ -282,19 +294,19 @@ async def detect_async(
         raise HTTPException(status_code=503, detail="Task queue not available")
 
     try:
-        # Generate task ID
-        task_id = str(uuid.uuid4())
+        # Generate a temporary ID for the file name
+        temp_id = str(uuid.uuid4())
 
         # Save uploaded file
-        file_path = UPLOAD_DIR / f"{task_id}_{file.filename}"
+        file_path = UPLOAD_DIR / f"{temp_id}_{file.filename}"
 
         with open(file_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
 
         logger.info(f"File uploaded for async processing: {file.filename}")
 
-        # Enqueue task
-        await task_queue.enqueue(
+        # Enqueue task (returns the actual task_id used in the queue)
+        task_id = await task_queue.enqueue(
             file_path=str(file_path),
             media_type=request.media_type,
             user_id=request.user_id,
@@ -333,28 +345,49 @@ async def get_task_status(task_id: str):
     # Convert result to DetectionResponse if completed
     result_response = None
     if status['status'] == 'completed' and status['result']:
-        result = status['result']
+        try:
+            result = status['result']
 
-        evidence_items = [
-            EvidenceItem(**ev) for ev in result.get('evidence', [])
-        ]
+            evidence_items = []
+            for ev in result.get('evidence', []):
+                try:
+                    evidence_items.append(EvidenceItem(
+                        type=ev.get('type', 'unknown'),
+                        severity=ev.get('severity', 'MEDIUM'),
+                        finding=ev.get('finding', ev.get('description', 'N/A')),
+                        confidence=ev.get('confidence')
+                    ))
+                except Exception:
+                    pass
 
-        fusion_scores = FusionScores(**result.get('fusion_scores', {}))
+            raw_scores = result.get('fusion_scores', {})
+            fusion_scores = FusionScores(
+                visual=raw_scores.get('visual'),
+                audio=raw_scores.get('audio'),
+                biological=raw_scores.get('biological'),
+                av_sync=raw_scores.get('av_sync'),
+                final=raw_scores.get('final', 0.5)
+            )
 
-        result_response = DetectionResponse(
-            task_id=task_id,
-            status="completed",
-            verdict=result.get('verdict'),
-            confidence=result.get('confidence'),
-            fake_probability=result.get('fusion_scores', {}).get('final'),
-            fusion_scores=fusion_scores,
-            explanation=result.get('explanation'),
-            evidence=evidence_items,
-            processing_time=result.get('processing_time'),
-            created_at=status['created_at'],
-            completed_at=status['completed_at'],
-            audit_record_id=result.get('audit_record_id')
-        )
+            result_response = DetectionResponse(
+                task_id=task_id,
+                status="completed",
+                verdict=result.get('verdict'),
+                confidence=result.get('confidence'),
+                fake_probability=raw_scores.get('final'),
+                fusion_scores=fusion_scores,
+                explanation=result.get('explanation'),
+                evidence=evidence_items,
+                processing_time=result.get('processing_time'),
+                created_at=status['created_at'],
+                completed_at=status['completed_at'],
+                audit_record_id=result.get('audit_record_id')
+            )
+        except Exception as e:
+            logger.error(f"Failed to convert task result: {e}")
+
+    # Handle failed tasks
+    error_msg = status.get('error_message')
 
     return TaskStatusResponse(
         task_id=task_id,
@@ -362,7 +395,7 @@ async def get_task_status(task_id: str):
         progress=status['progress'],
         result=result_response,
         created_at=status['created_at'],
-        updated_at=status.get('completed_at', status['created_at'])
+        updated_at=status.get('completed_at') or status['created_at']
     )
 
 

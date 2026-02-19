@@ -9,7 +9,7 @@ langchain-community>=0.3.10
 langchain-ollama>=0.2.2
 crewai>=0.80.0
 crewai-tools>=0.14.0
-pyautogen>=0.4.0
+pyautogen>=0.2.35,<0.3.0  # 0.2.x has ConversableAgent API, 0.3+ breaks compatibility
 
 # === Local LLM Serving ===
 ollama>=0.4.4
@@ -30,7 +30,7 @@ einops>=0.8.0
 # === Computer Vision ===
 opencv-python>=4.10.0
 opencv-contrib-python>=4.10.0
-mediapipe>=0.10.18
+mediapipe==0.10.18
 insightface>=0.7.3
 dlib>=19.24.6
 albumentations>=1.4.21
