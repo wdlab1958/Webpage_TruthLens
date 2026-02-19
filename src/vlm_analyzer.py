@@ -76,25 +76,38 @@ class VLMAnalyzer:
             img_base64 = self._encode_frame(frame)
 
             # Create prompt for deepfake detection
-            prompt = """Analyze this image for deepfake signs. Respond with JSON ONLY.
+            prompt = """Analyze this image for deepfake/AI-generated signs. Respond with JSON ONLY.
 
-Check: face anomalies, lighting, textures, anatomy, compression.
+Check each category carefully. Score EACH one independently based on what you observe:
+- face_anomalies: unnatural skin, asymmetry, blending edges, warping
+- lighting_inconsistencies: mismatched shadows, uneven illumination, reflection errors
+- texture_artifacts: blurring, smoothing, repetitive patterns, GAN fingerprints
+- anatomical_issues: wrong proportions, extra/missing fingers, teeth, ear shape
+- compression_artifacts: blockiness, ringing, inconsistent JPEG quality regions
 
-Format (copy exactly, fill values):
-{"face_anomalies":{"score":0,"description":"text"},"lighting_inconsistencies":{"score":0,"description":"text"},"texture_artifacts":{"score":0,"description":"text"},"anatomical_issues":{"score":0,"description":"text"},"compression_artifacts":{"score":0,"description":"text"},"overall_suspicion":0,"fake_probability":0.0,"summary":"text"}
+Format:
+{"face_anomalies":{"score":N,"description":"what you see"},"lighting_inconsistencies":{"score":N,"description":"what you see"},"texture_artifacts":{"score":N,"description":"what you see"},"anatomical_issues":{"score":N,"description":"what you see"},"compression_artifacts":{"score":N,"description":"what you see"},"overall_suspicion":N,"summary":"brief conclusion"}
 
-Scores: 0=normal, 10=fake. Start response with {"""
+Scores: integer 0-10, where 0=completely normal, 5=uncertain, 10=clearly fake.
+Be specific in descriptions. Do NOT output anything after the closing }."""
 
-            # Call VLM
-            response = await self.vlm.ainvoke([
-                HumanMessage(content=[
-                    {"type": "text", "text": prompt},
-                    {
-                        "type": "image_url",
-                        "image_url": f"data:image/jpeg;base64,{img_base64}"
-                    }
-                ])
-            ])
+            # Call VLM with timeout (120s per frame)
+            try:
+                response = await asyncio.wait_for(
+                    self.vlm.ainvoke([
+                        HumanMessage(content=[
+                            {"type": "text", "text": prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": f"data:image/jpeg;base64,{img_base64}"
+                            }
+                        ])
+                    ]),
+                    timeout=120
+                )
+            except asyncio.TimeoutError:
+                logger.warning(f"VLM analysis timed out for frame {frame_idx} (120s)")
+                return self._get_fallback_result(frame_idx, error="VLM timeout (120s)")
 
             # Parse JSON response
             response_text = response.content.strip()
@@ -109,10 +122,38 @@ Scores: 0=normal, 10=fake. Start response with {"""
                 json_end = response_text.find("```", json_start)
                 response_text = response_text[json_start:json_end].strip()
 
-            result = json.loads(response_text)
+            # Handle "Extra data" - parse only the first JSON object
+            try:
+                result = json.loads(response_text)
+            except json.JSONDecodeError:
+                # Find the end of the first complete JSON object by brace matching
+                depth = 0
+                end_pos = 0
+                for i, ch in enumerate(response_text):
+                    if ch == '{':
+                        depth += 1
+                    elif ch == '}':
+                        depth -= 1
+                        if depth == 0:
+                            end_pos = i + 1
+                            break
+                if end_pos > 0:
+                    result = json.loads(response_text[:end_pos])
+                else:
+                    raise
             result['frame_idx'] = frame_idx
 
-            logger.debug(f"Frame {frame_idx} VLM analysis: suspicion={result.get('overall_suspicion')}")
+            # Compute fake_probability from category scores (model often returns 0.0)
+            cat_keys = ['face_anomalies', 'lighting_inconsistencies', 'texture_artifacts',
+                        'anatomical_issues', 'compression_artifacts']
+            scores = [result.get(k, {}).get('score', 0) for k in cat_keys if k in result]
+            if scores:
+                max_s = max(scores)
+                avg_s = float(np.mean(scores))
+                result['fake_probability'] = float(np.clip((0.6 * max_s + 0.4 * avg_s) / 10.0, 0.0, 1.0))
+
+            logger.debug(f"Frame {frame_idx} VLM analysis: suspicion={result.get('overall_suspicion')}, "
+                        f"fake_prob={result.get('fake_probability', 'N/A')}")
             return result
 
         except json.JSONDecodeError as e:
@@ -291,13 +332,23 @@ Scores: 0=normal, 10=fake. Start response with {"""
                 'max_score': float(np.max(scores))
             }
 
-        # Overall metrics
+        # Overall metrics - compute fake_probability from category scores
+        # (VLM models often return 0.0 for fake_probability by copying the template)
         overall_suspicions = [r.get('overall_suspicion', 5) for r in results]
-        fake_probabilities = [r.get('fake_probability', 0.5) for r in results]
-
         aggregated['overall_suspicion'] = float(np.mean(overall_suspicions))
-        aggregated['fake_probability'] = float(np.mean(fake_probabilities))
-        aggregated['confidence'] = float(1.0 - np.std(fake_probabilities))  # Lower variance = higher confidence
+
+        # Derive fake_probability from category scores (more reliable than model's self-report)
+        category_scores = [aggregated[cat]['score'] for cat in categories]
+        max_cat_score = max(category_scores) if category_scores else 0
+        avg_cat_score = float(np.mean(category_scores)) if category_scores else 0
+
+        # Weighted: 60% max score (catch single strong anomaly) + 40% average
+        computed_fake_prob = (0.6 * max_cat_score + 0.4 * avg_cat_score) / 10.0
+        aggregated['fake_probability'] = float(np.clip(computed_fake_prob, 0.0, 1.0))
+
+        # Confidence from score consistency
+        score_std = float(np.std(category_scores)) if len(category_scores) > 1 else 0
+        aggregated['confidence'] = float(np.clip(1.0 - score_std / 5.0, 0.0, 1.0))
 
         # Generate summary
         high_risk_categories = [

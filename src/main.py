@@ -18,7 +18,6 @@ import yaml
 
 from langgraph.graph import StateGraph, END, START
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.constants import Send
 from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage
 
@@ -38,6 +37,9 @@ from error_tracker import get_error_tracker, safe_track_error
 from crewai_verdict import get_crewai_verdict_system, CREWAI_AVAILABLE
 from autogen_debate import get_autogen_debate_system, AUTOGEN_AVAILABLE
 import time
+
+# 프레임 제한: 30fps 기준 10초 = 생체신호 분석 최소 요구량
+MAX_FRAMES = 300
 
 
 # Legacy function kept for backward compatibility
@@ -119,12 +121,28 @@ async def preprocess_node(state: DetectionState) -> Dict:
         if media_type == "video":
             cap = cv2.VideoCapture(media_path)
             fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
 
-            while True:
-                ret, frame = cap.read()
-                if not ret:
-                    break
-                frames.append(frame)
+            if total_frames > 0 and total_frames > MAX_FRAMES:
+                # 긴 영상: np.linspace로 균일 샘플링하여 MAX_FRAMES개만 로드
+                sample_indices = set(np.linspace(0, total_frames - 1, MAX_FRAMES, dtype=int))
+                logger.info(f"Long video ({total_frames} frames), sampling {MAX_FRAMES} frames")
+                for idx in range(total_frames):
+                    ret, frame = cap.read()
+                    if not ret:
+                        break
+                    if idx in sample_indices:
+                        frames.append(frame)
+            else:
+                # 짧은 영상 또는 프레임 수 불명: 전체 프레임 로드
+                while True:
+                    ret, frame = cap.read()
+                    if not ret:
+                        break
+                    frames.append(frame)
+                    if len(frames) >= MAX_FRAMES:
+                        logger.warning(f"Frame limit reached ({MAX_FRAMES}), stopping load")
+                        break
 
             cap.release()
 
@@ -150,10 +168,9 @@ async def preprocess_node(state: DetectionState) -> Dict:
         logger.info(f"Loaded {len(frames)} frames at {fps} fps")
         error_tracker.log_node_execution("preprocess", "complete", duration)
 
-        result = {
-            **state,
+        return {
             "frames": frames,
-            "audio_data": audio_data,
+            "audio_data": convert_to_serializable(audio_data),
             "fps": float(fps),
             "metadata": {
                 "frame_count": int(len(frames)),
@@ -161,8 +178,6 @@ async def preprocess_node(state: DetectionState) -> Dict:
             },
             "audit_log": [{"stage": "preprocessing", "status": "complete"}]
         }
-
-        return convert_to_serializable(result)
 
     except Exception as e:
         safe_track_error(e, {"state": state, "node": "preprocess"}, "NODE_EXECUTION")
@@ -177,11 +192,10 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
 
     if not state["frames"]:
         error_tracker.log_node_execution("biological", "skipped", 0)
-        return convert_to_serializable({
-            **state,
+        return {
             "biological_result": {"skipped": True, "reason": "No frames"},
             "audit_log": [{"stage": "biological", "status": "skipped"}]
-        })
+        }
 
     try:
         detector = BiologicalSignalDetector()
@@ -216,22 +230,20 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
         logger.info(f"Biological analysis complete: validity={validity['confidence']:.2f}")
         error_tracker.log_node_execution("biological", "complete", duration)
 
-        return convert_to_serializable({
-            **state,
-            "biological_result": biological_result,
+        return {
+            "biological_result": convert_to_serializable(biological_result),
             "audit_log": [{"stage": "biological", "status": "complete"}]
-        })
+        }
 
     except Exception as e:
         safe_track_error(e, {"state": state, "node": "biological"}, "NODE_EXECUTION")
         logger.warning(f"Biological analysis failed: {e}, skipping")
         error_tracker.log_node_execution("biological", "failed", time.time() - start_time)
-        return convert_to_serializable({
-            **state,
+        return {
             "biological_result": {"skipped": True, "reason": f"Error: {str(e)}"},
             "errors": [f"Biological analysis error: {str(e)}"],
             "audit_log": [{"stage": "biological", "status": "skipped", "error": str(e)}]
-        })
+        }
 
 
 async def av_sync_analysis_node(state: DetectionState) -> Dict:
@@ -243,11 +255,10 @@ async def av_sync_analysis_node(state: DetectionState) -> Dict:
     # Only for video with audio
     if state["media_type"] != "video" or not state.get("audio_data", {}).get("has_audio"):
         error_tracker.log_node_execution("av_sync", "skipped", 0)
-        return convert_to_serializable({
-            **state,
+        return {
             "av_sync_result": {"skipped": True, "reason": "Not video with audio"},
             "audit_log": [{"stage": "av_sync", "status": "skipped"}]
-        })
+        }
 
     try:
         analyzer = AVSyncAnalyzer()
@@ -257,22 +268,20 @@ async def av_sync_analysis_node(state: DetectionState) -> Dict:
         logger.info(f"A/V sync analysis complete: fake_prob={result.get('fake_probability', 0.5):.3f}")
         error_tracker.log_node_execution("av_sync", "complete", duration)
 
-        return convert_to_serializable({
-            **state,
-            "av_sync_result": result,
+        return {
+            "av_sync_result": convert_to_serializable(result),
             "audit_log": [{"stage": "av_sync", "status": "complete"}]
-        })
+        }
 
     except Exception as e:
         safe_track_error(e, {"state": state, "node": "av_sync"}, "NODE_EXECUTION")
         logger.warning(f"A/V sync analysis failed: {e}, skipping")
         error_tracker.log_node_execution("av_sync", "failed", time.time() - start_time)
-        return convert_to_serializable({
-            **state,
+        return {
             "av_sync_result": {"skipped": True, "reason": f"Error: {str(e)}"},
             "errors": [f"A/V sync analysis error: {str(e)}"],
             "audit_log": [{"stage": "av_sync", "status": "failed", "error": str(e)}]
-        })
+        }
 
 
 async def visual_analysis_node(state: DetectionState) -> Dict:
@@ -281,7 +290,6 @@ async def visual_analysis_node(state: DetectionState) -> Dict:
 
     if not state["frames"]:
         return {
-            **state,
             "visual_result": {"skipped": True, "reason": "No frames"},
             "audit_log": [{"stage": "visual", "status": "skipped"}]
         }
@@ -373,11 +381,10 @@ async def visual_analysis_node(state: DetectionState) -> Dict:
         logger.info(f"OpenCV analysis complete: fake_prob={avg_fake_prob:.3f}, "
                    f"laplacian={average_laplacian:.2f}, face_rate={face_detection_rate:.2%}")
 
-    return convert_to_serializable({
-        **state,
-        "visual_result": visual_result,
+    return {
+        "visual_result": convert_to_serializable(visual_result),
         "audit_log": [{"stage": "visual", "status": "complete"}]
-    })
+    }
 
 
 async def audio_analysis_node(state: DetectionState) -> Dict:
@@ -390,11 +397,10 @@ async def audio_analysis_node(state: DetectionState) -> Dict:
 
     if not audio_data.get("has_audio"):
         error_tracker.log_node_execution("audio", "skipped", 0)
-        return convert_to_serializable({
-            **state,
+        return {
             "audio_result": {"skipped": True, "reason": "No audio"},
             "audit_log": [{"stage": "audio", "status": "skipped"}]
-        })
+        }
 
     try:
         import librosa
@@ -427,22 +433,20 @@ async def audio_analysis_node(state: DetectionState) -> Dict:
         logger.info(f"Audio analysis complete: suspicious={is_suspicious}")
         error_tracker.log_node_execution("audio", "complete", duration)
 
-        return convert_to_serializable({
-            **state,
-            "audio_result": audio_result,
+        return {
+            "audio_result": convert_to_serializable(audio_result),
             "audit_log": [{"stage": "audio", "status": "complete"}]
-        })
+        }
 
     except Exception as e:
         safe_track_error(e, {"state": state, "node": "audio"}, "NODE_EXECUTION")
         logger.warning(f"Audio analysis failed: {e}, skipping")
         error_tracker.log_node_execution("audio", "failed", time.time() - start_time)
-        return convert_to_serializable({
-            **state,
+        return {
             "audio_result": {"skipped": True, "reason": f"Error: {str(e)}"},
             "errors": [f"Audio analysis error: {str(e)}"],
             "audit_log": [{"stage": "audio", "status": "skipped", "error": str(e)}]
-        })
+        }
 
 
 async def ocr_text_forensics_node(state: DetectionState) -> Dict:
@@ -453,12 +457,11 @@ async def ocr_text_forensics_node(state: DetectionState) -> Dict:
 
     if not state.get("frames"):
         error_tracker.log_node_execution("ocr_text_forensics", "skipped", 0)
-        return convert_to_serializable({
-            **state,
+        return {
             "ocr_result": {"skipped": True, "reason": "No frames"},
             "text_forensics_result": {"skipped": True, "reason": "No frames"},
             "audit_log": [{"stage": "ocr_text_forensics", "status": "skipped"}]
-        })
+        }
 
     try:
         ocr = create_ocr_analyzer()
@@ -517,25 +520,23 @@ async def ocr_text_forensics_node(state: DetectionState) -> Dict:
                     f"forgery_score={forgery_score:.3f}")
         error_tracker.log_node_execution("ocr_text_forensics", "complete", duration)
 
-        return convert_to_serializable({
-            **state,
-            "ocr_result": ocr_result,
-            "text_forensics_result": text_forensics_result,
+        return {
+            "ocr_result": convert_to_serializable(ocr_result),
+            "text_forensics_result": convert_to_serializable(text_forensics_result),
             "audit_log": [{"stage": "ocr_text_forensics", "status": "complete"}]
-        })
+        }
 
     except Exception as e:
         safe_track_error(e, {"state": state, "node": "ocr_text_forensics"}, "NODE_EXECUTION")
         logger.warning(f"OCR/text forensics failed: {e}, skipping")
         error_tracker.log_node_execution("ocr_text_forensics", "failed",
                                           time.time() - start_time)
-        return convert_to_serializable({
-            **state,
+        return {
             "ocr_result": {"skipped": True, "reason": f"Error: {str(e)}"},
             "text_forensics_result": {"skipped": True, "reason": f"Error: {str(e)}"},
             "errors": [f"OCR/text forensics error: {str(e)}"],
             "audit_log": [{"stage": "ocr_text_forensics", "status": "failed", "error": str(e)}]
-        })
+        }
 
 
 async def cross_modal_verification_node(state: DetectionState) -> Dict:
@@ -546,11 +547,10 @@ async def cross_modal_verification_node(state: DetectionState) -> Dict:
 
     if state["media_type"] == "audio":
         error_tracker.log_node_execution("cross_modal", "skipped", 0)
-        return convert_to_serializable({
-            **state,
+        return {
             "cross_modal_result": {"skipped": True, "reason": "Audio-only media"},
             "audit_log": [{"stage": "cross_modal", "status": "skipped"}]
-        })
+        }
 
     try:
         verifier = create_cross_modal_verifier()
@@ -587,22 +587,20 @@ async def cross_modal_verification_node(state: DetectionState) -> Dict:
         logger.info(f"Cross-modal verification complete: verdict={report.get('verdict')}")
         error_tracker.log_node_execution("cross_modal", "complete", duration)
 
-        return convert_to_serializable({
-            **state,
-            "cross_modal_result": report,
+        return {
+            "cross_modal_result": convert_to_serializable(report),
             "audit_log": [{"stage": "cross_modal", "status": "complete"}]
-        })
+        }
 
     except Exception as e:
         safe_track_error(e, {"state": state, "node": "cross_modal"}, "NODE_EXECUTION")
         logger.warning(f"Cross-modal verification failed: {e}, skipping")
         error_tracker.log_node_execution("cross_modal", "failed", time.time() - start_time)
-        return convert_to_serializable({
-            **state,
+        return {
             "cross_modal_result": {"skipped": True, "reason": f"Error: {str(e)}"},
             "errors": [f"Cross-modal verification error: {str(e)}"],
             "audit_log": [{"stage": "cross_modal", "status": "failed", "error": str(e)}]
-        })
+        }
 
 
 async def few_shot_analysis_node(state: DetectionState) -> Dict:
@@ -613,11 +611,10 @@ async def few_shot_analysis_node(state: DetectionState) -> Dict:
 
     if not state.get("frames"):
         error_tracker.log_node_execution("few_shot", "skipped", 0)
-        return convert_to_serializable({
-            **state,
+        return {
             "few_shot_result": {"skipped": True, "reason": "No frames"},
             "audit_log": [{"stage": "few_shot", "status": "skipped"}]
-        })
+        }
 
     try:
         from few_shot_learner import FewShotLearner
@@ -638,35 +635,82 @@ async def few_shot_analysis_node(state: DetectionState) -> Dict:
         logger.info(f"Few-shot analysis complete: avg_prob={avg_prob:.3f}")
         error_tracker.log_node_execution("few_shot", "complete", duration)
 
-        return convert_to_serializable({
-            **state,
-            "few_shot_result": {
+        return {
+            "few_shot_result": convert_to_serializable({
                 "fake_probability": avg_prob,
                 "num_samples": len(predictions),
                 "has_prototypes": bool(learner.prototypes),
-            },
+            }),
             "audit_log": [{"stage": "few_shot", "status": "complete"}]
-        })
+        }
 
     except Exception as e:
         logger.info(f"Few-shot analysis unavailable: {e}")
         error_tracker.log_node_execution("few_shot", "skipped", time.time() - start_time)
-        return convert_to_serializable({
-            **state,
+        return {
             "few_shot_result": {"skipped": True, "reason": str(e)},
             "audit_log": [{"stage": "few_shot", "status": "skipped"}]
-        })
+        }
 
 
-async def merge_analysis_results(state: DetectionState) -> Dict:
-    """Merge results from parallel analysis branches"""
-    logger.info("Merging parallel analysis results")
-    # LangGraph automatically merges state from parallel Send() branches
-    # This node performs post-merge validation
-    return {
-        **state,
-        "audit_log": [{"stage": "merge", "status": "complete"}]
-    }
+async def parallel_analysis_node(state: DetectionState) -> Dict:
+    """Run visual/audio/biological/av_sync analyses concurrently via asyncio.gather.
+
+    Replaces the LangGraph Send() fan-out/fan-in pattern to avoid
+    INVALID_CONCURRENT_GRAPH_UPDATE on non-annotated state keys.
+    Each analysis function is called directly; their partial-update dicts
+    are merged into a single return dict for the graph.
+    """
+    media_type = state["media_type"]
+
+    coroutines = []
+    labels = []
+
+    if media_type in ("video", "image"):
+        coroutines.append(visual_analysis_node(state))
+        labels.append("visual")
+    if media_type in ("video", "audio"):
+        coroutines.append(audio_analysis_node(state))
+        labels.append("audio")
+    if media_type == "video":
+        coroutines.append(biological_analysis_node(state))
+        labels.append("biological")
+        coroutines.append(av_sync_analysis_node(state))
+        labels.append("av_sync")
+
+    if not coroutines:
+        coroutines.append(visual_analysis_node(state))
+        labels.append("visual")
+
+    logger.info(f"Running parallel analysis: {labels}")
+    results = await asyncio.gather(*coroutines, return_exceptions=True)
+
+    # Merge all partial updates into a single return dict
+    merged: Dict[str, Any] = {}
+    audit_logs = []
+    errors_list = []
+
+    for label, result in zip(labels, results):
+        if isinstance(result, Exception):
+            logger.error(f"Analysis '{label}' raised exception: {result}")
+            errors_list.append(f"{label} analysis error: {str(result)}")
+            audit_logs.append({"stage": label, "status": "failed", "error": str(result)})
+            continue
+
+        if isinstance(result, dict):
+            # Separate reducer-managed keys before merging
+            if "audit_log" in result:
+                audit_logs.extend(result.pop("audit_log"))
+            if "errors" in result:
+                errors_list.extend(result.pop("errors"))
+            merged.update(result)
+
+    audit_logs.append({"stage": "merge", "status": "complete"})
+    merged["audit_log"] = audit_logs
+    if errors_list:
+        merged["errors"] = errors_list
+
+    return merged
 
 
 def _get_dynamic_fusion_weights(state: DetectionState) -> Dict[str, float]:
@@ -761,7 +805,6 @@ async def fusion_node(state: DetectionState) -> Dict:
     logger.info(f"Fusion complete: final_prob={final_prob:.3f}, weights_used={weights}")
 
     return {
-        **state,
         "fusion_scores": fusion_scores,
         "audit_log": [{"stage": "fusion", "status": "complete", "final_prob": final_prob}]
     }
@@ -803,7 +846,6 @@ async def xai_node(state: DetectionState) -> Dict:
     explanation_text = "\n".join(explanations) if explanations else "주요 이상 징후 없음"
     
     return {
-        **state,
         "explanation": explanation_text,
         "audit_log": [{"stage": "xai", "status": "complete"}]
     }
@@ -828,7 +870,6 @@ async def autogen_debate_node(state: DetectionState) -> Dict:
         logger.info(f"AutoGen debate node completed in {duration:.2f}s")
 
         return {
-            **state,
             "debate_result": debate_result,
             "audit_log": [{"stage": "autogen_debate", "status": "complete",
                           "debated": not debate_result.get("debate_skipped", True)}]
@@ -837,7 +878,6 @@ async def autogen_debate_node(state: DetectionState) -> Dict:
     except Exception as e:
         logger.warning(f"AutoGen debate failed: {e}")
         return {
-            **state,
             "debate_result": {"debate_skipped": True, "reason": f"Error: {str(e)}"},
             "errors": [f"AutoGen debate error: {str(e)}"],
             "audit_log": [{"stage": "autogen_debate", "status": "failed", "error": str(e)}]
@@ -903,7 +943,6 @@ async def verdict_node(state: DetectionState) -> Dict:
         logger.info(f"Verdict: {verdict} (confidence: {confidence:.2f}, method: {method})")
 
         return {
-            **state,
             "verdict": verdict,
             "confidence": confidence,
             "evidence": evidence,
@@ -926,7 +965,6 @@ async def verdict_node(state: DetectionState) -> Dict:
         confidence = abs(final_prob - 0.5) * 2
 
         return {
-            **state,
             "verdict": verdict,
             "confidence": confidence,
             "evidence": [],
@@ -1073,33 +1111,6 @@ async def tracking_report_node(state: DetectionState) -> Dict:
 
 
 # ============================================
-# 라우팅 함수
-# ============================================
-def route_parallel_analysis(state: DetectionState) -> list:
-    """Fan-out to multiple analysis nodes in parallel using Send() API"""
-    sends = []
-    media_type = state["media_type"]
-
-    if media_type in ("video", "image"):
-        sends.append(Send("visual", state))
-    if media_type in ("video", "audio"):
-        sends.append(Send("audio", state))
-    if media_type == "video":
-        sends.append(Send("biological", state))
-        sends.append(Send("av_sync_analysis", state))
-
-    if not sends:
-        sends.append(Send("visual", state))
-
-    return sends
-
-
-def route_by_media_type(state: DetectionState) -> str:
-    """미디어 타입에 따른 분석 에이전트 라우팅 (fallback)"""
-    return state["media_type"]
-
-
-# ============================================
 # 워크플로우 빌더
 # ============================================
 def _load_langgraph_config() -> Dict[str, Any]:
@@ -1127,13 +1138,9 @@ def build_detection_workflow(
 
     # 분석 노드 추가
     workflow.add_node("preprocess", preprocess_node)
-    workflow.add_node("visual", visual_analysis_node)
-    workflow.add_node("audio", audio_analysis_node)
-    workflow.add_node("biological", biological_analysis_node)
-    workflow.add_node("av_sync_analysis", av_sync_analysis_node)
+    workflow.add_node("parallel_analysis", parallel_analysis_node)
 
-    # 병합 및 융합 노드
-    workflow.add_node("merge_results", merge_analysis_results)
+    # 융합 노드
     workflow.add_node("few_shot", few_shot_analysis_node)
     workflow.add_node("fusion", fusion_node)
 
@@ -1155,17 +1162,9 @@ def build_detection_workflow(
     # ============ 엣지 정의 ============
     workflow.add_edge(START, "preprocess")
 
-    # Phase 2.1: Send() 기반 병렬 분석 팬아웃
-    workflow.add_conditional_edges("preprocess", route_parallel_analysis)
-
-    # 모든 병렬 분석 결과를 merge_results로
-    workflow.add_edge("visual", "merge_results")
-    workflow.add_edge("audio", "merge_results")
-    workflow.add_edge("biological", "merge_results")
-    workflow.add_edge("av_sync_analysis", "merge_results")
-
-    # 병합 → few_shot → fusion
-    workflow.add_edge("merge_results", "few_shot")
+    # 병렬 분석 (asyncio.gather 기반 — LangGraph 팬아웃 대신 단일 노드)
+    workflow.add_edge("preprocess", "parallel_analysis")
+    workflow.add_edge("parallel_analysis", "few_shot")
     workflow.add_edge("few_shot", "fusion")
 
     # fusion → OCR → cross_modal → autogen_debate → xai → verdict

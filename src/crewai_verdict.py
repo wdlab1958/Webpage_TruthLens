@@ -336,9 +336,16 @@ class CrewAIVerdictSystem:
                     verbose=verbose,
                 )
 
-            # crew.kickoff() is sync, wrap in executor
+            # crew.kickoff() is sync, wrap in executor with 180s timeout
             loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(None, crew.kickoff)
+            try:
+                result = await asyncio.wait_for(
+                    loop.run_in_executor(None, crew.kickoff),
+                    timeout=180
+                )
+            except asyncio.TimeoutError:
+                logger.warning("CrewAI deliberation timed out (180s), using fallback")
+                return self._fallback_verdict(state)
 
             # Parse the chief analyst's output
             result_text = str(result)

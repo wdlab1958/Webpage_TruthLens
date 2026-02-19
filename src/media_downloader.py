@@ -114,6 +114,9 @@ class MediaDownloader:
             'geo_bypass_country': 'US',
             # ffmpeg 경로 지정 (시스템 설치 경로 사용)
             'ffmpeg_location': '/usr/bin',
+            # YouTube JS Challenge 해결을 위한 Node.js 런타임 설정
+            'js_runtimes': {'node': {'path': '/usr/bin/node'}},
+            'remote_components': {'ejs': 'github'},
             # 진행상황 표시
             'progress_hooks': [self._progress_hook] if progress_callback is None else [progress_callback],
             # 메타데이터 추출
@@ -146,11 +149,8 @@ class MediaDownloader:
                 logger.info(f"Downloading from: {url} (attempt {attempt + 1}/{max_retries + 1})")
 
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    # 메타데이터 먼저 추출
-                    info = ydl.extract_info(url, download=False)
-
-                    # 다운로드 실행
-                    ydl.download([url])
+                    # 단일 패스: 메타데이터 추출 + 다운로드 동시 실행
+                    info = ydl.extract_info(url, download=True)
 
                     # 실제 다운로드된 파일 찾기
                     downloaded_file = self._find_downloaded_file(output_path)
@@ -230,6 +230,9 @@ class MediaDownloader:
             'no_warnings': False,
             # ffmpeg 경로 지정 (시스템 설치 경로 사용)
             'ffmpeg_location': '/usr/bin',
+            # YouTube JS Challenge 해결을 위한 Node.js 런타임 설정
+            'js_runtimes': {'node': {'path': '/usr/bin/node'}},
+            'remote_components': {'ejs': 'github'},
             'progress_hooks': [self._progress_hook] if progress_callback is None else [progress_callback],
             'postprocessors': [{
                 'key': 'FFmpegExtractAudio',
@@ -242,8 +245,8 @@ class MediaDownloader:
             logger.info(f"Downloading audio from: {url}")
 
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-                ydl.download([url])
+                # 단일 패스: 메타데이터 추출 + 다운로드 동시 실행
+                info = ydl.extract_info(url, download=True)
 
                 downloaded_file = self._find_downloaded_file(output_path, extensions=['.mp3', '.m4a', '.webm'])
 

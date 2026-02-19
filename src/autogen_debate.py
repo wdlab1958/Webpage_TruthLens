@@ -185,33 +185,46 @@ class AutoGenDebateSystem:
 
             loop = asyncio.get_event_loop()
 
-            # Phase 2.4: Support GroupChat mode
-            if self.debate_mode == "groupchat" and GROUPCHAT_AVAILABLE:
-                # Create domain-specific agents for GroupChat
-                groupchat_config = self.config.get("groupchat_agents", {})
-                agents_list = [prosecutor, defense, judge]
+            # Phase 2.4: Support GroupChat mode (with 180s timeout)
+            try:
+                if self.debate_mode == "groupchat" and GROUPCHAT_AVAILABLE:
+                    # Create domain-specific agents for GroupChat
+                    groupchat_config = self.config.get("groupchat_agents", {})
+                    agents_list = [prosecutor, defense, judge]
 
-                # Add domain-specific prosecutors/defense if configured
-                for agent_key, agent_conf in groupchat_config.items():
-                    if isinstance(agent_conf, dict) and agent_conf.get("name"):
-                        agent = ConversableAgent(
-                            name=agent_conf["name"],
-                            system_message=agent_conf.get("system_message",
-                                f"You are {agent_conf['name']}. Provide your expert analysis."),
-                            llm_config=self._llm_config,
-                            human_input_mode="NEVER",
-                            max_consecutive_auto_reply=self.max_rounds,
-                        )
-                        agents_list.append(agent)
+                    # Add domain-specific prosecutors/defense if configured
+                    for agent_key, agent_conf in groupchat_config.items():
+                        if isinstance(agent_conf, dict) and agent_conf.get("name"):
+                            agent = ConversableAgent(
+                                name=agent_conf["name"],
+                                system_message=agent_conf.get("system_message",
+                                    f"You are {agent_conf['name']}. Provide your expert analysis."),
+                                llm_config=self._llm_config,
+                                human_input_mode="NEVER",
+                                max_consecutive_auto_reply=self.max_rounds,
+                            )
+                            agents_list.append(agent)
 
-                result = await loop.run_in_executor(
-                    None, self._run_groupchat_sync, agents_list, case_summary
-                )
-            else:
-                result = await loop.run_in_executor(
-                    None, self._run_debate_sync,
-                    prosecutor, defense, judge, case_summary
-                )
+                    result = await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None, self._run_groupchat_sync, agents_list, case_summary
+                        ),
+                        timeout=180
+                    )
+                else:
+                    result = await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None, self._run_debate_sync,
+                            prosecutor, defense, judge, case_summary
+                        ),
+                        timeout=180
+                    )
+            except asyncio.TimeoutError:
+                logger.warning("AutoGen debate timed out (180s)")
+                return {
+                    "debate_skipped": True,
+                    "reason": "Debate timed out (180s)",
+                }
 
             # Save debate result for threshold optimization
             self.save_debate_result(state, result)
