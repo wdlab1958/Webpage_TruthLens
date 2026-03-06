@@ -143,20 +143,62 @@ class CrewAIVerdictSystem:
         return "\n".join(parts) if parts else "No detection evidence available."
 
     def _fallback_verdict(self, state: Dict[str, Any]) -> Dict[str, Any]:
-        """Original threshold-based verdict logic as fallback."""
+        """Enhanced threshold-based verdict with evidence-weighted adjustment.
+
+        When CrewAI is disabled, this uses individual modality scores and
+        VLM text evidence to make a more informed decision than raw thresholds.
+        """
         fusion_scores = state.get("fusion_scores", {})
         final_prob = fusion_scores.get("final", 0.5)
 
-        if final_prob >= 0.65:
-            verdict = "FAKE"
-        elif final_prob <= 0.35:
-            verdict = "REAL"
-        else:
-            verdict = "UNCERTAIN"
-
-        confidence = abs(final_prob - 0.5) * 2
-
+        # Collect evidence from all modalities
         evidence = []
+        evidence_boost = 0.0  # Additional suspicion from qualitative evidence
+
+        # Visual evidence: check VLM descriptions for suspicion keywords
+        visual = state.get("visual_result", {})
+        if visual and not visual.get("skipped"):
+            vis_prob = visual.get("fake_probability", 0.5)
+            # Check if VLM descriptions contain suspicion keywords
+            suspicion_keywords = [
+                'distorted', 'unnatural', 'fake', 'manipulated', 'artifact',
+                'blurry', 'pixelated', 'irregular', 'misplaced', 'inconsisten',
+                'warped', 'morphed', 'synthetic', 'anomal',
+            ]
+            negation_prefixes = ['no ', 'not ', 'no_', 'without ', 'none ', "doesn't ", "don't ", "isn't ", "aren't "]
+            vis_text_hits = 0
+            for cat_key in ['face_anomalies', 'lighting_inconsistencies',
+                           'texture_artifacts', 'anatomical_issues']:
+                desc = str(visual.get(cat_key, {}).get('description', '')).lower()
+                for kw in suspicion_keywords:
+                    idx = desc.find(kw)
+                    if idx < 0:
+                        continue
+                    # Check if keyword is preceded by a negation within a small window
+                    prefix_window = desc[max(0, idx - 15):idx]
+                    if any(neg in prefix_window for neg in negation_prefixes):
+                        continue  # Negated keyword — skip
+                    vis_text_hits += 1
+
+            if vis_text_hits >= 3:
+                evidence_boost += 0.15
+                evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicators", "severity": "HIGH"})
+            elif vis_text_hits >= 1:
+                evidence_boost += 0.08
+                evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicators", "severity": "MEDIUM"})
+
+            if visual.get("is_suspicious"):
+                evidence_boost += 0.05
+                evidence.append({"type": "visual", "finding": "Visual metrics flagged suspicious", "severity": "MEDIUM"})
+
+        # Audio evidence
+        audio = state.get("audio_result", {})
+        if audio and not audio.get("skipped"):
+            audio_prob = audio.get("fake_probability", 0.5)
+            if audio_prob > 0.6:
+                evidence.append({"type": "audio", "finding": f"Audio anomaly detected (score: {audio_prob:.2f})", "severity": "MEDIUM"})
+
+        # Biological evidence
         if bio := state.get("biological_result"):
             if not bio.get("skipped"):
                 if anomalies := bio.get("eye_blink", {}).get("anomalies"):
@@ -164,13 +206,64 @@ class CrewAIVerdictSystem:
                         {"type": "biological", "finding": a["description"], "severity": a["severity"]}
                         for a in anomalies
                     ])
+            else:
+                evidence.append({"type": "biological", "finding": bio.get("reason", "Skipped"), "severity": "LOW"})
+
+        # A/V sync evidence - check both overall score AND lip sync details
+        av_sync = state.get("av_sync_result", {})
+        if av_sync and not av_sync.get("skipped"):
+            av_prob = av_sync.get("fake_probability", 0.5)
+            lip_sync = av_sync.get("lip_sync", {})
+            lip_corr = lip_sync.get("correlation", 1.0)
+            lip_delay = abs(lip_sync.get("delay_ms", 0))
+            lip_synced = lip_sync.get("is_synced", True)
+            lip_status = lip_sync.get("status", "")
+
+            # Only use lip sync evidence if it was actually analyzed (not skipped due to missing MediaPipe)
+            lip_reliable = lip_status in ("success",)
+
+            if lip_reliable and not lip_synced and (lip_corr < 0.1 or lip_delay > 1000):
+                evidence_boost += 0.20
+                evidence.append({"type": "av_sync", "finding": f"Severe lip-sync failure (corr={lip_corr:.3f}, delay={lip_delay:.0f}ms)", "severity": "HIGH"})
+            elif lip_reliable and not lip_synced:
+                evidence_boost += 0.10
+                evidence.append({"type": "av_sync", "finding": f"Lip-sync mismatch (corr={lip_corr:.3f}, delay={lip_delay:.0f}ms)", "severity": "MEDIUM"})
+            elif lip_reliable and av_prob > 0.6:
+                evidence_boost += 0.05
+                evidence.append({"type": "av_sync", "finding": f"A/V sync anomaly (score: {av_prob:.2f})", "severity": "MEDIUM"})
+            elif not lip_reliable:
+                evidence.append({"type": "av_sync", "finding": f"Lip-sync analysis unavailable ({lip_status})", "severity": "INFO"})
+
+        # Apply evidence-based boost to final_prob
+        adjusted_prob = min(final_prob + evidence_boost, 1.0)
+
+        # Evidence-aware decision boundaries
+        # FAKE >= 0.55, REAL <= 0.35 — UNCERTAIN zone between
+        if adjusted_prob >= 0.55:
+            verdict = "FAKE"
+        elif adjusted_prob <= 0.35:
+            verdict = "REAL"
+        else:
+            verdict = "UNCERTAIN"
+
+        # Confidence: higher when further from decision boundary
+        if verdict == "FAKE":
+            confidence = min(0.5 + (adjusted_prob - 0.55) * 2, 1.0)
+        elif verdict == "REAL":
+            confidence = min(0.5 + (0.35 - adjusted_prob) * 2, 1.0)
+        else:
+            confidence = abs(adjusted_prob - 0.45) * 2
+
+        logger.info(f"Fallback verdict: final_prob={final_prob:.3f} + boost={evidence_boost:.3f} "
+                    f"= adjusted={adjusted_prob:.3f} -> {verdict} (confidence={confidence:.3f})")
 
         return {
             "verdict": verdict,
             "confidence": confidence,
             "evidence": evidence,
             "method": "threshold_fallback",
-            "reasoning": f"Threshold-based verdict: final_prob={final_prob:.3f}"
+            "reasoning": (f"Evidence-weighted verdict: final_prob={final_prob:.3f}, "
+                         f"evidence_boost={evidence_boost:.3f}, adjusted={adjusted_prob:.3f}")
         }
 
     async def deliberate(self, state: Dict[str, Any],

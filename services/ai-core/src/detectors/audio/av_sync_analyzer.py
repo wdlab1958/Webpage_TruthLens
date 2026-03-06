@@ -222,6 +222,18 @@ class AVSyncAnalyzer:
             }
 
         try:
+            # If MediaPipe is unavailable, lip sync analysis is unreliable — skip it
+            if not MEDIAPIPE_AVAILABLE or self.mp_face_mesh is None:
+                logger.info("MediaPipe not available - skipping lip-sync analysis (would produce unreliable results)")
+                return {
+                    'correlation': 0.0,
+                    'delay_ms': 0.0,
+                    'is_synced': True,
+                    'fake_probability': 0.0,
+                    'status': 'mediapipe_unavailable',
+                    'message': 'MediaPipe not available - lip sync analysis skipped'
+                }
+
             # Extract lip openings
             lip_openings = self.extract_lip_opening(frames)
 
@@ -448,11 +460,15 @@ class AVSyncAnalyzer:
         # Speaker consistency analysis
         speaker_result = self.analyze_speaker_consistency(audio_data)
 
-        # Combine results
-        combined_fake_prob = (
-            lip_sync_result['fake_probability'] * 0.6 +
-            speaker_result['fake_probability'] * 0.4
-        )
+        # Combine results - if speaker analysis unavailable, rely on lip sync alone
+        speaker_available = speaker_result.get('status') != 'unavailable'
+        if speaker_available:
+            combined_fake_prob = (
+                lip_sync_result['fake_probability'] * 0.6 +
+                speaker_result['fake_probability'] * 0.4
+            )
+        else:
+            combined_fake_prob = lip_sync_result['fake_probability']
 
         overall_result = {
             'lip_sync': lip_sync_result,

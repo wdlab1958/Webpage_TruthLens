@@ -89,6 +89,19 @@ export const detectApi = {
   getStatus: (jobId: string) => api.get(`/detect/status/v2/${jobId}`),
 };
 
+export const historyApi = {
+  list: (page: number, limit: number, search?: string) =>
+    api.get('/detect/history', { params: { page, limit, search: search || undefined } }),
+  create: (data: { media_type: string; verdict: string; confidence: number; processing_time_ms: number }) =>
+    api.post('/detect/history', data),
+  update: (entryId: string, data: { media_type?: string; verdict?: string; confidence?: number; processing_time_ms?: number }) =>
+    api.put(`/detect/history/${entryId}`, data),
+  delete: (entryId: string) =>
+    api.delete(`/detect/history/${entryId}`),
+  clearAll: () =>
+    api.delete('/detect/history'),
+};
+
 export const reportApi = {
   generate: (jobId: string, language = 'ko', format = 'pdf') =>
     api.post(`/report/generate/${jobId}`, null, {
@@ -109,8 +122,16 @@ export const usageApi = {
 export const usersApi = {
   getProfile: () => api.get('/users/me'),
   listUsers: () => api.get('/users'),
+  createUser: (data: { email: string; password: string; name: string; role?: string }) =>
+    api.post('/users', data),
+  updateUser: (userId: string, data: { name?: string; email?: string; role?: string; isActive?: boolean }) =>
+    api.put(`/users/${userId}`, data),
   updateRole: (userId: string, role: string) =>
     api.put(`/users/${userId}/role`, { role }),
+  resetPassword: (userId: string, password: string) =>
+    api.put(`/users/${userId}/reset-password`, { password }),
+  deleteUser: (userId: string) =>
+    api.delete(`/users/${userId}`),
   regenerateApiKey: () => api.put('/users/me/api-key'),
   changePassword: (currentPassword: string, newPassword: string) =>
     api.put('/users/me/password', { currentPassword, newPassword }),
@@ -122,8 +143,14 @@ export const organizationsApi = {
   listAll: () => api.get('/organizations'),
   create: (data: { name: string; description?: string; plan?: string }) =>
     api.post('/organizations', data),
+  update: (orgId: string, data: { name?: string; description?: string; plan?: string; monthlyQuota?: number; isActive?: boolean; quotaResetDay?: number }) =>
+    api.put(`/organizations/${orgId}`, data),
   updatePlan: (orgId: string, plan: string, monthlyQuota: number) =>
     api.put(`/organizations/${orgId}/plan`, { plan, monthlyQuota }),
+  resetUsage: (orgId: string) =>
+    api.put(`/organizations/${orgId}/reset-usage`),
+  delete: (orgId: string) =>
+    api.delete(`/organizations/${orgId}`),
 };
 
 export const agentsApi = {

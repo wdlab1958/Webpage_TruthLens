@@ -55,4 +55,34 @@ export class OrganizationsService {
   async listAll(): Promise<Organization[]> {
     return this.orgRepo.find({ order: { createdAt: 'DESC' } });
   }
+
+  async update(
+    orgId: string,
+    data: { name?: string; description?: string; plan?: string; monthlyQuota?: number; isActive?: boolean; quotaResetDay?: number },
+  ): Promise<Organization> {
+    const org = await this.findById(orgId);
+    if (!org) throw new NotFoundException('Organization not found');
+
+    if (data.name && data.name !== org.name) {
+      const existing = await this.findByName(data.name);
+      if (existing) throw new ConflictException('Organization name already exists');
+    }
+
+    const updateData: Partial<Organization> = {};
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.description !== undefined) updateData.description = data.description;
+    if (data.plan !== undefined) updateData.plan = data.plan as any;
+    if (data.monthlyQuota !== undefined) updateData.monthlyQuota = data.monthlyQuota;
+    if (data.isActive !== undefined) updateData.isActive = data.isActive;
+    if (data.quotaResetDay !== undefined) updateData.quotaResetDay = data.quotaResetDay;
+
+    await this.orgRepo.update(orgId, updateData);
+    return this.findById(orgId) as Promise<Organization>;
+  }
+
+  async delete(orgId: string): Promise<void> {
+    const org = await this.findById(orgId);
+    if (!org) throw new NotFoundException('Organization not found');
+    await this.orgRepo.remove(org);
+  }
 }

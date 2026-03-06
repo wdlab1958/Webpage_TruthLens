@@ -1,11 +1,32 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
-import { Upload, Link as LinkIcon, Loader2 } from 'lucide-react';
+import { Upload, Link as LinkIcon, Loader2, X, Play, Eye } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { detectApi, getErrorMessage } from '../services/api';
 import { useT } from '../i18n';
 import { useTaskWebSocket } from '../hooks/useWebSocket';
+
+/** Extract YouTube video ID from various URL formats */
+function extractYouTubeId(url: string): string | null {
+  const patterns = [
+    /(?:youtube\.com\/watch\?v=|youtube\.com\/embed\/|youtube\.com\/v\/|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+  ];
+  for (const p of patterns) {
+    const m = url.match(p);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+/** Determine URL media type */
+function getUrlMediaType(url: string): 'youtube' | 'video' | 'image' | 'unknown' {
+  if (extractYouTubeId(url)) return 'youtube';
+  const lower = url.toLowerCase();
+  if (/\.(mp4|webm|avi|mov|mkv|ogg)(\?|$)/.test(lower)) return 'video';
+  if (/\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?|$)/.test(lower)) return 'image';
+  return 'unknown';
+}
 
 export default function AnalyzePage() {
   const t = useT();
@@ -15,6 +36,7 @@ export default function AnalyzePage() {
   const [jobId, setJobId] = useState<string | undefined>();
   const [progress, setProgress] = useState(0);
   const [step, setStep] = useState('');
+  const [showPreview, setShowPreview] = useState(false);
   const navigate = useNavigate();
   const pollingRef = useRef(false);
 
@@ -110,6 +132,7 @@ export default function AnalyzePage() {
     setUploading(true);
     setProgress(0);
     setStep('');
+    setShowPreview(false);
     try {
       const res = await detectApi.asyncAnalyze(url, mode);
       const id = res.data.job_id;
@@ -120,6 +143,24 @@ export default function AnalyzePage() {
       setUploading(false);
     }
   };
+
+  // Auto-show preview when valid URL is entered
+  const trimmedUrl = url.trim();
+  const urlMediaType = useMemo(() => (trimmedUrl ? getUrlMediaType(trimmedUrl) : 'unknown'), [trimmedUrl]);
+  const youtubeId = useMemo(() => extractYouTubeId(trimmedUrl), [trimmedUrl]);
+  const canPreview = urlMediaType !== 'unknown' || !!youtubeId;
+
+  // Debounced auto-preview: show preview 500ms after user stops typing a valid URL
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+    if (canPreview && trimmedUrl.length > 10) {
+      previewTimerRef.current = setTimeout(() => setShowPreview(true), 500);
+    } else {
+      setShowPreview(false);
+    }
+    return () => { if (previewTimerRef.current) clearTimeout(previewTimerRef.current); };
+  }, [canPreview, trimmedUrl]);
 
   const analyzing = uploading && !!jobId;
 
@@ -204,6 +245,110 @@ export default function AnalyzePage() {
           </button>
         </form>
       </div>
+
+      {/* URL Preview Modal */}
+      {showPreview && trimmedUrl && !analyzing && (
+        <div
+          className="mt-4 border-2 border-gray-200 rounded-2xl overflow-hidden bg-white shadow-lg transition-all duration-300"
+          style={{ animation: 'previewSlideIn 0.3s ease-out' }}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-b">
+            <div className="flex items-center gap-2 text-gray-700">
+              <Eye className="w-4 h-4" />
+              <span className="text-sm font-medium">
+                {t('analyze.preview.title')}
+              </span>
+              {youtubeId && (
+                <span className="px-2 py-0.5 bg-red-100 text-red-600 text-xs rounded-full font-medium">
+                  YouTube
+                </span>
+              )}
+              {urlMediaType === 'video' && !youtubeId && (
+                <span className="px-2 py-0.5 bg-blue-100 text-blue-600 text-xs rounded-full font-medium">
+                  Video
+                </span>
+              )}
+              {urlMediaType === 'image' && (
+                <span className="px-2 py-0.5 bg-green-100 text-green-600 text-xs rounded-full font-medium">
+                  Image
+                </span>
+              )}
+            </div>
+            <button
+              onClick={() => setShowPreview(false)}
+              className="p-1 hover:bg-gray-200 rounded-full transition-colors"
+              title={t('common.close')}
+            >
+              <X className="w-4 h-4 text-gray-500" />
+            </button>
+          </div>
+
+          {/* Preview Content */}
+          <div className="relative bg-black">
+            {/* YouTube Preview */}
+            {youtubeId && (
+              <div className="relative w-full" style={{ paddingBottom: '56.25%' }}>
+                <iframe
+                  className="absolute inset-0 w-full h-full"
+                  src={`https://www.youtube.com/embed/${youtubeId}?rel=0`}
+                  title="YouTube Preview"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  style={{ border: 'none' }}
+                />
+              </div>
+            )}
+
+            {/* Direct Video Preview */}
+            {urlMediaType === 'video' && !youtubeId && (
+              <div className="relative w-full" style={{ paddingBottom: '56.25%' }}>
+                <video
+                  className="absolute inset-0 w-full h-full object-contain"
+                  src={trimmedUrl}
+                  controls
+                  preload="metadata"
+                  crossOrigin="anonymous"
+                >
+                  <source src={trimmedUrl} />
+                </video>
+              </div>
+            )}
+
+            {/* Image Preview */}
+            {urlMediaType === 'image' && (
+              <div className="flex items-center justify-center p-4 min-h-[200px] max-h-[400px]">
+                <img
+                  src={trimmedUrl}
+                  alt="Preview"
+                  className="max-w-full max-h-[380px] object-contain rounded"
+                  crossOrigin="anonymous"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = 'none';
+                    (e.target as HTMLImageElement).parentElement!.innerHTML =
+                      '<p class="text-gray-400 text-sm">이미지를 불러올 수 없습니다</p>';
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Unknown URL type - try YouTube-like heuristic */}
+            {urlMediaType === 'unknown' && !youtubeId && (
+              <div className="flex flex-col items-center justify-center py-12 text-gray-400">
+                <Play className="w-12 h-12 mb-3 opacity-50" />
+                <p className="text-sm">{t('analyze.preview.unsupported')}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Footer - URL info */}
+          <div className="px-4 py-2.5 bg-gray-50 border-t">
+            <p className="text-xs text-gray-400 truncate" title={trimmedUrl}>
+              {trimmedUrl}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

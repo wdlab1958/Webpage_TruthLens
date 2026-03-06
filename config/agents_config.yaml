@@ -75,7 +75,7 @@ autogen:
 
         '
   max_rounds: 3
-  model_name: llama3.2:3b
+  model_name: mistral:7b
 crewai:
   agents:
     audio_forensics_expert:

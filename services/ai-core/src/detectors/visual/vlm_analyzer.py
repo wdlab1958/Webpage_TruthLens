@@ -164,9 +164,33 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
             cat_keys = ['face_anomalies', 'lighting_inconsistencies', 'texture_artifacts',
                         'anatomical_issues', 'compression_artifacts']
             scores = [result.get(k, {}).get('score', 0) for k in cat_keys if k in result]
+
+            # Text-based score correction: VLMs often give low numeric scores
+            # while describing clear anomalies in the description text.
+            # Detect this contradiction and correct the scores upward.
+            for cat_key in cat_keys:
+                cat = result.get(cat_key, {})
+                if not isinstance(cat, dict):
+                    continue
+                raw_score = cat.get('score', 0)
+                desc = str(cat.get('description', '')).lower()
+                text_boost = self._estimate_suspicion_from_text(desc)
+                if text_boost > raw_score:
+                    corrected = round((raw_score + text_boost) / 2, 1)
+                    logger.debug(f"Score correction {cat_key}: {raw_score} -> {corrected} "
+                                f"(text_boost={text_boost})")
+                    cat['score'] = corrected
+                    cat['score_corrected'] = True
+
+            # Recompute scores after correction
+            scores = [result.get(k, {}).get('score', 0) for k in cat_keys if k in result]
             if scores:
                 max_s = max(scores)
                 avg_s = float(np.mean(scores))
+                # Also factor in overall_suspicion if VLM provided it
+                overall_s = result.get('overall_suspicion', 0)
+                if overall_s and overall_s > max_s:
+                    max_s = (max_s + overall_s) / 2
                 result['fake_probability'] = float(np.clip((0.6 * max_s + 0.4 * avg_s) / 10.0, 0.0, 1.0))
 
             logger.debug(f"Frame {frame_idx} VLM analysis: suspicion={result.get('overall_suspicion')}, "
@@ -181,6 +205,79 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
         except Exception as e:
             logger.error(f"VLM analysis failed for frame {frame_idx}: {e}")
             return self._get_fallback_result(frame_idx, error=str(e))
+
+    @staticmethod
+    def _estimate_suspicion_from_text(description: str) -> float:
+        """
+        Estimate suspicion score from VLM description text.
+
+        VLMs (especially llama3.2-vision) frequently assign low numeric scores
+        while describing clear anomalies in text. This method detects suspicion
+        keywords in the description and returns a corrected score (0-10).
+
+        Args:
+            description: VLM category description text (lowercase)
+
+        Returns:
+            Estimated score 0-10 based on text content
+        """
+        if not description:
+            return 0.0
+
+        # High-suspicion keywords (score 7-9)
+        high_keywords = [
+            'distorted', 'unnatural', 'fake', 'manipulated', 'synthetic',
+            'generated', 'deepfake', 'irregular shape', 'misplaced',
+            'clearly artificial', 'obvious artifact', 'significant anomal',
+            'heavily modified', 'warped', 'morphed',
+        ]
+        # Medium-suspicion keywords (score 5-7)
+        medium_keywords = [
+            'blurry', 'pixelated', 'artifact', 'inconsisten', 'uneven',
+            'harsh shadow', 'unnatural glow', 'smoothing', 'lack of detail',
+            'visible texture', 'mismatch', 'irregularit', 'suspicious',
+            'anomal', 'unusual', 'imperfect', 'not natural',
+        ]
+        # Low-suspicion keywords (score 3-5)
+        low_keywords = [
+            'slight', 'minor', 'subtle', 'small', 'faint',
+            'barely noticeable', 'minimal',
+        ]
+        # Negation: reduce score when preceded by "no" patterns
+        negation_patterns = [
+            'no face anomal', 'no lighting inconsisten', 'no texture artifact',
+            'no anatomical issue', 'no compression artifact', 'no wrong',
+            'no blurring', 'no smoothing', 'no mismatched', 'no warping',
+            'completely normal', 'no issues', 'natural appearance',
+        ]
+
+        # Check negations first
+        negation_count = sum(1 for p in negation_patterns if p in description)
+
+        # Count suspicion hits
+        high_hits = sum(1 for k in high_keywords if k in description)
+        medium_hits = sum(1 for k in medium_keywords if k in description)
+        low_hits = sum(1 for k in low_keywords if k in description)
+
+        # VLM often outputs contradictory text like:
+        # "No anomalies; The face appears distorted and unnatural"
+        # In this case both negation and high keywords fire.
+        # The positive evidence should dominate because it's more specific.
+
+        if high_hits > 0:
+            base = 7.0 + min(high_hits - 1, 2)  # 7-9
+        elif medium_hits > 0:
+            base = 5.0 + min(medium_hits - 1, 2)  # 5-7
+        elif low_hits > 0:
+            base = 3.0 + min(low_hits - 1, 2)  # 3-5
+        else:
+            base = 0.0
+
+        # Reduce for negations, but don't fully cancel positive evidence
+        if negation_count > 0 and base > 0:
+            base = max(base - negation_count * 1.5, base * 0.5)
+
+        return min(base, 10.0)
 
     def _get_fallback_result(self, frame_idx: int, error: str = "") -> Dict[str, Any]:
         """

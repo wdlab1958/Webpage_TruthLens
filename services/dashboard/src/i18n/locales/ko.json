@@ -31,6 +31,10 @@
       "placeholder": "https://youtube.com/watch?v=...",
       "submit": "분석 시작"
     },
+    "preview": {
+      "title": "미디어 미리보기",
+      "unsupported": "미리보기를 지원하지 않는 URL 형식입니다"
+    },
     "started": "분석이 시작되었습니다",
     "uploadFailed": "업로드 실패"
   },
@@ -62,13 +66,31 @@
       "type": "유형",
       "verdict": "판정",
       "confidence": "신뢰도",
-      "time": "소요 시간"
+      "time": "소요 시간",
+      "actions": "작업"
     },
     "loading": "로딩 중...",
     "empty": "분석 기록이 없습니다",
     "page": "{current} / {total} 페이지",
     "prev": "이전",
-    "next": "다음"
+    "next": "다음",
+    "addEntry": "이력 추가",
+    "editEntry": "이력 편집",
+    "deleteEntry": "이력 삭제",
+    "clearAll": "전체 삭제",
+    "mediaType": "미디어 유형",
+    "processingTime": "처리 시간 (ms)",
+    "confirmDelete": "이 분석 이력을 삭제하시겠습니까?",
+    "confirmClearAll": "모든 분석 이력을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    "createSuccess": "분석 이력이 추가되었습니다",
+    "createFailed": "분석 이력 추가 실패",
+    "updateSuccess": "분석 이력이 수정되었습니다",
+    "updateFailed": "분석 이력 수정 실패",
+    "deleteSuccess": "분석 이력이 삭제되었습니다",
+    "deleteFailed": "분석 이력 삭제 실패",
+    "clearAllSuccess": "모든 분석 이력이 삭제되었습니다",
+    "clearAllFailed": "전체 삭제 실패",
+    "jobId": "작업 ID"
   },
   "bi": {
     "title": "BI 대시보드",
@@ -92,7 +114,24 @@
       "active": "활성",
       "inactive": "비활성",
       "roleUpdated": "역할이 변경되었습니다",
-      "roleUpdateFailed": "역할 변경 실패"
+      "roleUpdateFailed": "역할 변경 실패",
+      "addUser": "사용자 추가",
+      "editUser": "사용자 편집",
+      "deleteUser": "사용자 삭제",
+      "password": "비밀번호",
+      "confirmDelete": "정말로 이 사용자를 삭제하시겠습니까?",
+      "createSuccess": "사용자가 생성되었습니다",
+      "createFailed": "사용자 생성 실패",
+      "updateSuccess": "사용자 정보가 수정되었습니다",
+      "updateFailed": "사용자 수정 실패",
+      "deleteSuccess": "사용자가 삭제되었습니다",
+      "deleteFailed": "사용자 삭제 실패",
+      "resetPassword": "비밀번호 초기화",
+      "newPassword": "새 비밀번호",
+      "resetSuccess": "비밀번호가 초기화되었습니다",
+      "resetFailed": "비밀번호 초기화 실패",
+      "cannotDeleteSelf": "자신의 계정은 삭제할 수 없습니다",
+      "createdAt": "가입일"
     },
     "apiKey": {
       "title": "내 API 키",
@@ -104,10 +143,34 @@
     },
     "org": {
       "title": "조직 관리",
+      "name": "조직명",
+      "description": "설명",
       "plan": "플랜",
       "quota": "월간 할당량",
       "used": "사용량",
-      "remaining": "잔여"
+      "remaining": "잔여",
+      "status": "상태",
+      "actions": "작업",
+      "active": "활성",
+      "inactive": "비활성",
+      "createdAt": "생성일",
+      "quotaResetDay": "할당량 초기화일",
+      "addOrg": "조직 추가",
+      "editOrg": "조직 편집",
+      "deleteOrg": "조직 삭제",
+      "confirmDelete": "정말로 이 조직을 삭제하시겠습니까? 소속 사용자가 영향을 받을 수 있습니다.",
+      "createSuccess": "조직이 생성되었습니다",
+      "createFailed": "조직 생성 실패",
+      "updateSuccess": "조직 정보가 수정되었습니다",
+      "updateFailed": "조직 수정 실패",
+      "deleteSuccess": "조직이 삭제되었습니다",
+      "deleteFailed": "조직 삭제 실패",
+      "planUpdated": "플랜이 변경되었습니다",
+      "resetUsage": "사용량 초기화",
+      "resetUsageConfirm": "이 조직의 월간 사용량을 초기화하시겠습니까?",
+      "resetUsageSuccess": "사용량이 초기화되었습니다",
+      "resetUsageFailed": "사용량 초기화 실패",
+      "noOrgs": "등록된 조직이 없습니다"
     }
   },
   "settings": {

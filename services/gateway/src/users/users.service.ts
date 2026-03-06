@@ -74,4 +74,39 @@ export class UsersService {
     if (!user) throw new NotFoundException('User not found');
     await this.usersRepo.update(userId, { role });
   }
+
+  async updateUser(
+    userId: string,
+    data: { name?: string; email?: string; role?: 'ADMIN' | 'ANALYST' | 'VIEWER'; isActive?: boolean },
+  ): Promise<User> {
+    const user = await this.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    if (data.email && data.email !== user.email) {
+      const existing = await this.findByEmail(data.email);
+      if (existing) throw new ConflictException('Email already registered');
+    }
+
+    const updateData: Partial<User> = {};
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.email !== undefined) updateData.email = data.email;
+    if (data.role !== undefined) updateData.role = data.role;
+    if (data.isActive !== undefined) updateData.isActive = data.isActive;
+
+    await this.usersRepo.update(userId, updateData);
+    return this.findById(userId) as Promise<User>;
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    const user = await this.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+    await this.usersRepo.remove(user);
+  }
+
+  async resetPassword(userId: string, newPassword: string): Promise<void> {
+    const user = await this.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await this.usersRepo.update(userId, { passwordHash });
+  }
 }

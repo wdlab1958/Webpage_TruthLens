@@ -214,7 +214,8 @@ async def dev_get_profile():
 async def dev_list_users():
     """Dev mode user list."""
     return [
-        {"id": u["id"], "email": u["email"], "name": u["name"], "role": u["role"], "isActive": True}
+        {"id": u["id"], "email": u["email"], "name": u["name"], "role": u["role"],
+         "isActive": u.get("isActive", True), "createdAt": u.get("createdAt", datetime.now().isoformat())}
         for u in _dev_users.values()
     ]
 
@@ -237,6 +238,73 @@ async def dev_update_role(user_id: str, req: dict):
         if u["id"] == user_id:
             u["role"] = role
             break
+    return {"success": True}
+
+@app.post("/users")
+async def dev_create_user(req: dict):
+    """Dev mode create user."""
+    user_id = str(uuid.uuid4())
+    email = req.get("email", "")
+    # Check for duplicate email
+    for u in _dev_users.values():
+        if u["email"] == email:
+            raise HTTPException(status_code=409, detail="Email already registered")
+    user = {
+        "id": user_id,
+        "email": email,
+        "name": req.get("name", ""),
+        "role": req.get("role", "VIEWER"),
+        "isActive": True,
+        "createdAt": datetime.now().isoformat(),
+    }
+    _dev_users[user_id] = user
+    return user
+
+@app.put("/users/{user_id}")
+async def dev_update_user(user_id: str, req: dict):
+    """Dev mode update user."""
+    target = None
+    for u in _dev_users.values():
+        if u["id"] == user_id:
+            target = u
+            break
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    # Check email uniqueness if changing
+    new_email = req.get("email")
+    if new_email and new_email != target["email"]:
+        for u in _dev_users.values():
+            if u["email"] == new_email:
+                raise HTTPException(status_code=409, detail="Email already registered")
+    if "name" in req:
+        target["name"] = req["name"]
+    if "email" in req:
+        target["email"] = req["email"]
+    if "role" in req:
+        target["role"] = req["role"]
+    if "isActive" in req:
+        target["isActive"] = req["isActive"]
+    return target
+
+@app.put("/users/{user_id}/reset-password")
+async def dev_reset_password(user_id: str, req: dict):
+    """Dev mode password reset."""
+    for u in _dev_users.values():
+        if u["id"] == user_id:
+            return {"success": True}
+    raise HTTPException(status_code=404, detail="User not found")
+
+@app.delete("/users/{user_id}")
+async def dev_delete_user(user_id: str):
+    """Dev mode delete user."""
+    target_key = None
+    for key, u in _dev_users.items():
+        if u["id"] == user_id:
+            target_key = key
+            break
+    if target_key is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    del _dev_users[target_key]
     return {"success": True}
 
 
@@ -329,6 +397,49 @@ async def dev_update_org_plan(org_id: str, req: dict):
     org["monthlyQuota"] = req.get("monthlyQuota", org["monthlyQuota"])
     return {"success": True}
 
+@app.put("/organizations/{org_id}")
+async def dev_update_org(org_id: str, req: dict):
+    """Dev mode update organization."""
+    org = _dev_orgs.get(org_id)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    # Check name uniqueness if changing
+    new_name = req.get("name")
+    if new_name and new_name != org["name"]:
+        for o in _dev_orgs.values():
+            if o["name"] == new_name:
+                raise HTTPException(status_code=409, detail="Organization name already exists")
+    if "name" in req:
+        org["name"] = req["name"]
+    if "description" in req:
+        org["description"] = req["description"]
+    if "plan" in req:
+        org["plan"] = req["plan"]
+    if "monthlyQuota" in req:
+        org["monthlyQuota"] = req["monthlyQuota"]
+    if "isActive" in req:
+        org["isActive"] = req["isActive"]
+    if "quotaResetDay" in req:
+        org["quotaResetDay"] = req["quotaResetDay"]
+    return org
+
+@app.delete("/organizations/{org_id}")
+async def dev_delete_org(org_id: str):
+    """Dev mode delete organization."""
+    if org_id not in _dev_orgs:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    del _dev_orgs[org_id]
+    return {"success": True}
+
+@app.put("/organizations/{org_id}/reset-usage")
+async def dev_reset_org_usage(org_id: str):
+    """Dev mode reset monthly usage."""
+    org = _dev_orgs.get(org_id)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    org["monthlyUsed"] = 0
+    return {"success": True}
+
 
 # === Dashboard data endpoints — analysis history with disk persistence ===
 import json as _json
@@ -397,6 +508,72 @@ async def get_detect_history(page: int = 1, limit: int = 20, search: Optional[st
         filtered = [h for h in _analysis_history if search.lower() in str(h).lower()]
     start = (page - 1) * limit
     return {"items": filtered[start:start+limit], "total": len(filtered)}
+
+@app.post("/ai/detect/history")
+async def create_history_entry(req: dict):
+    """Manually add an analysis history entry."""
+    entry_id = req.get("id") or str(uuid.uuid4())
+    job_id = req.get("job_id") or entry_id
+    # Check duplicate
+    if any(h.get("job_id") == job_id for h in _analysis_history):
+        raise HTTPException(status_code=409, detail="Entry with this job_id already exists")
+    entry = {
+        "id": entry_id,
+        "job_id": job_id,
+        "media_type": req.get("media_type", "manual"),
+        "verdict": str(req.get("verdict", "UNCERTAIN")).upper(),
+        "confidence": round(float(req.get("confidence", 0)), 4),
+        "created_at": req.get("created_at") or datetime.now().isoformat(),
+        "processing_time_ms": int(req.get("processing_time_ms", 0)),
+    }
+    _analysis_history.insert(0, entry)
+    if len(_analysis_history) > 500:
+        _analysis_history[:] = _analysis_history[:500]
+    _save_history(_analysis_history)
+    return entry
+
+@app.put("/ai/detect/history/{entry_id}")
+async def update_history_entry(entry_id: str, req: dict):
+    """Update an existing analysis history entry."""
+    target = None
+    for h in _analysis_history:
+        if h.get("id") == entry_id or h.get("job_id") == entry_id:
+            target = h
+            break
+    if not target:
+        raise HTTPException(status_code=404, detail="History entry not found")
+    if "media_type" in req:
+        target["media_type"] = req["media_type"]
+    if "verdict" in req:
+        target["verdict"] = str(req["verdict"]).upper()
+    if "confidence" in req:
+        target["confidence"] = round(float(req["confidence"]), 4)
+    if "processing_time_ms" in req:
+        target["processing_time_ms"] = int(req["processing_time_ms"])
+    _save_history(_analysis_history)
+    return target
+
+@app.delete("/ai/detect/history/{entry_id}")
+async def delete_history_entry(entry_id: str):
+    """Delete a single analysis history entry."""
+    idx = None
+    for i, h in enumerate(_analysis_history):
+        if h.get("id") == entry_id or h.get("job_id") == entry_id:
+            idx = i
+            break
+    if idx is None:
+        raise HTTPException(status_code=404, detail="History entry not found")
+    removed = _analysis_history.pop(idx)
+    _save_history(_analysis_history)
+    return {"success": True, "deleted": removed.get("job_id")}
+
+@app.delete("/ai/detect/history")
+async def clear_all_history():
+    """Delete all analysis history entries."""
+    count = len(_analysis_history)
+    _analysis_history.clear()
+    _save_history(_analysis_history)
+    return {"success": True, "deleted_count": count}
 
 @app.get("/ai/detect/analytics")
 async def get_detect_analytics():
@@ -1582,13 +1759,18 @@ async def generate_report(
             self.id = jid
             self.verdict = data.get("verdict", "UNCERTAIN")
             self.confidence_score = data.get("confidence", 0.0)
-            self.file_hash = data.get("file_hash", "N/A")
             self.file_name = data.get("file_name", "N/A")
             self.created_at = datetime.now()
             self.evidence = data.get("evidence", [])
             self.explanation = data.get("explanation", "")
             self.fusion_scores = data.get("fusion_scores", {})
             self.details = data.get("details", {})
+            # Extract file hash from forensic result if not directly available
+            file_hash = data.get("file_hash", "N/A")
+            if file_hash == "N/A":
+                forensic = data.get("forensic_result", {})
+                file_hash = forensic.get("hash_signatures", {}).get("sha256", "N/A")
+            self.file_hash = file_hash
 
     try:
         from reporters.report_generator import ReportGenerator

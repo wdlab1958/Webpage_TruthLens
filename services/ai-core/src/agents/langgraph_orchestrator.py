@@ -199,6 +199,25 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
 
     try:
         detector = BiologicalSignalDetector()
+
+        # If MediaPipe is unavailable, skip biological analysis entirely
+        # instead of producing fake_probability=1.0 that pollutes fusion
+        if detector.mp_face_mesh is None:
+            duration = time.time() - start_time
+            logger.warning("Biological analysis skipped: MediaPipe unavailable")
+            error_tracker.log_node_execution("biological", "skipped", duration)
+            return {
+                "biological_result": {
+                    "skipped": True,
+                    "reason": "MediaPipe unavailable",
+                    "eye_blink": {"anomalies": [{"type": "MEDIAPIPE_UNAVAILABLE",
+                                                  "description": "MediaPipe not available",
+                                                  "severity": "LOW"}]},
+                },
+                "audit_log": [{"stage": "biological", "status": "skipped",
+                              "reason": "MediaPipe unavailable"}]
+            }
+
         fps = state.get("fps", 30.0)
 
         # 눈 깜빡임 분석 (이미 deep_convert_numpy_types 적용됨)
@@ -773,17 +792,31 @@ async def fusion_node(state: DetectionState) -> Dict:
         ("few_shot_result", "few_shot", "Few-shot"),
     ]
 
+    # First pass: identify active modules and redistribute skipped weights
+    active_modules = []
+    skipped_weight = 0.0
     for state_key, weight_key, label in analysis_map:
         result = state.get(state_key, {})
         if result and not result.get("skipped"):
-            prob = result.get("fake_probability", 0.5)
-            fusion_scores[weight_key] = prob
-            weighted_sum += prob * weights.get(weight_key, 0.0)
-            total_weight += weights.get(weight_key, 0.0)
-            logger.info(f"{label} analysis: fake_prob={prob:.3f}")
+            active_modules.append((state_key, weight_key, label, result))
         else:
             reason = result.get("reason", "unknown") if result else "missing"
             logger.warning(f"{label} analysis skipped: {reason}")
+            skipped_weight += weights.get(weight_key, 0.0)
+
+    # Redistribute skipped weight proportionally among active modules
+    if active_modules and skipped_weight > 0:
+        active_total = sum(weights.get(wk, 0.0) for _, wk, _, _ in active_modules)
+        if active_total > 0:
+            for _, wk, _, _ in active_modules:
+                weights[wk] += skipped_weight * (weights[wk] / active_total)
+
+    for state_key, weight_key, label, result in active_modules:
+        prob = result.get("fake_probability", 0.5)
+        fusion_scores[weight_key] = prob
+        weighted_sum += prob * weights.get(weight_key, 0.0)
+        total_weight += weights.get(weight_key, 0.0)
+        logger.info(f"{label} analysis: fake_prob={prob:.3f} (weight={weights.get(weight_key, 0.0):.3f})")
 
     # OCR/text forensics contribution (optional, lower weight)
     ocr_result = state.get("ocr_result", {})
