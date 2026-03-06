@@ -1,0 +1,55 @@
+{
+  "verdict": {
+    "REAL": "진본",
+    "FAKE": "위조 (딥페이크)",
+    "UNCERTAIN": "판별 불가"
+  },
+  "risk": {
+    "LOW": "낮음",
+    "MEDIUM": "보통",
+    "HIGH": "높음",
+    "CRITICAL": "심각"
+  },
+  "report": {
+    "title": "TruthLens 딥페이크 탐지 보고서",
+    "subtitle": "AI 기본법 준수 분석 리포트",
+    "verdict_section": "판정 결과",
+    "modality_section": "모달리티별 분석 점수",
+    "evidence_section": "증거 체인",
+    "xai_section": "AI 판단 근거 (XAI)",
+    "compliance_section": "AI 기본법 준거 사항",
+    "detail_section": "상세 분석 결과",
+    "generated_by": "생성: TruthLens v{version}",
+    "page": "{current}페이지 / {total}페이지",
+    "hash_footer": "문서 무결성 해시: {hash}",
+    "confidence": "신뢰도",
+    "processing_time": "처리 시간",
+    "analysis_date": "분석 일시",
+    "media_type": "미디어 유형",
+    "file_hash": "파일 해시 (SHA256)"
+  },
+  "modality": {
+    "visual": "시각 분석",
+    "audio": "오디오 분석",
+    "biosignal": "생체 신호 분석",
+    "temporal": "시간적 일관성",
+    "text": "텍스트/OCR 분석",
+    "c2pa": "C2PA 출처 검증",
+    "synthid": "SynthID 워터마크"
+  },
+  "compliance": {
+    "notice": "본 분석은 AI 기본법 제15조에 따른 고위험 AI 시스템 판별 결과입니다.",
+    "automated": "자동화된 AI 판별 결과이며, 최종 판단은 전문가 검토가 필요할 수 있습니다.",
+    "human_review": "본 건은 전문가 검토가 필요합니다.",
+    "audit_id": "감사 기록 ID",
+    "retention": "데이터 보관 기간: {years}년"
+  },
+  "error": {
+    "file_not_found": "파일을 찾을 수 없습니다",
+    "analysis_failed": "분석 중 오류가 발생했습니다",
+    "unsupported_format": "지원하지 않는 파일 형식입니다",
+    "file_too_large": "파일 크기가 제한을 초과했습니다 (최대 {max_mb}MB)",
+    "session_expired": "세션이 만료되었습니다",
+    "rate_limited": "요청 한도를 초과했습니다. {seconds}초 후 재시도해 주세요."
+  }
+}

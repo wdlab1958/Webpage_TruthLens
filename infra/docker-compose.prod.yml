@@ -1,0 +1,93 @@
+version: '3.8'
+
+# Production overrides - use with:
+# docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  ai-core:
+    deploy:
+      resources:
+        limits:
+          memory: 16G
+          cpus: '8'
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  gateway:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '2'
+    restart: unless-stopped
+
+  dashboard:
+    ports: []  # No direct access in production, use nginx
+    restart: unless-stopped
+
+  celery-worker:
+    deploy:
+      resources:
+        limits:
+          memory: 16G
+          cpus: '8'
+      replicas: 2
+    restart: unless-stopped
+
+  celery-beat:
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '1'
+    restart: unless-stopped
+
+  postgres:
+    ports: []  # No direct access in production
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2'
+    restart: unless-stopped
+
+  redis:
+    ports: []
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+
+  minio:
+    ports:
+      - "9001:9001"  # Console only
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    restart: unless-stopped
+
+  ollama:
+    deploy:
+      resources:
+        limits:
+          memory: 32G
+    restart: unless-stopped
+
+  nginx:
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    restart: unless-stopped
+
+  flower:
+    ports: []  # Access via nginx proxy in production
+    restart: unless-stopped

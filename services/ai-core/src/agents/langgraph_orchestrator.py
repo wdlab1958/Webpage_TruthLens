@@ -1,0 +1,1431 @@
+"""
+main.py - TruthLens 딥페이크 탐지 메인 애플리케이션
+
+LangGraph, CrewAI, Ollama를 통합한 멀티에이전트 딥페이크 탐지 시스템
+"""
+import asyncio
+import json
+import tempfile
+import pickle
+from pathlib import Path
+from typing import TypedDict, Literal, Annotated, List, Dict, Any, Optional
+from dataclasses import dataclass
+import operator
+import cv2
+import numpy as np
+from loguru import logger
+import yaml
+
+from langgraph.graph import StateGraph, END, START
+from langgraph.checkpoint.memory import MemorySaver
+from langchain_ollama import ChatOllama
+from langchain_core.messages import HumanMessage
+
+from detectors.biological.biological_signal_detector import BiologicalSignalDetector
+from core.ollama_client import get_ollama_manager
+from detectors.visual.vlm_analyzer import VLMAnalyzer, OpenCVFallbackAnalyzer
+from detectors.audio.av_sync_analyzer import AVSyncAnalyzer
+from detectors.text.ocr_analyzer import create_ocr_analyzer
+from detectors.text.text_forensics import create_text_forensics
+from detectors.temporal.cross_modal_verifier import create_cross_modal_verifier
+from core.audit_logger import get_audit_logger
+from detectors.c2pa_analyzer import get_c2pa_analyzer
+from detectors.synthid_detector import get_synthid_detector
+from detectors.temporal.forensic_tracker import get_forensic_tracker
+from core.serialization_utils import convert_to_serializable, deep_convert_numpy_types
+from core.error_tracker import get_error_tracker, safe_track_error
+from agents.crewai_verdict import get_crewai_verdict_system, CREWAI_AVAILABLE
+from agents.autogen_debate import get_autogen_debate_system, AUTOGEN_AVAILABLE
+import time
+
+# 프레임 제한: 30fps 기준 10초 = 생체신호 분석 최소 요구량
+MAX_FRAMES = 300
+
+
+# Legacy function kept for backward compatibility
+# Use serialization_utils.convert_to_serializable instead
+def _legacy_convert_to_serializable(obj):
+    """numpy 타입을 Python 기본 타입으로 변환 (레거시 - 호환성 유지)"""
+    return convert_to_serializable(obj)
+
+
+# ============================================
+# 상태 정의
+# ============================================
+class DetectionState(TypedDict):
+    """탐지 파이프라인 상태"""
+    # 입력
+    media_path: str
+    media_type: Literal["video", "audio", "image"]
+    download_metadata: Optional[Dict[str, Any]]  # NEW: 다운로드 메타데이터
+
+    # 전처리 결과
+    frames: List[Any]
+    audio_data: Dict[str, Any]
+    face_regions: List[Any]
+    metadata: Dict[str, Any]
+    fps: float
+
+    # 에이전트 분석 결과
+    visual_result: Dict[str, Any]
+    audio_result: Dict[str, Any]
+    biological_result: Dict[str, Any]
+    av_sync_result: Dict[str, Any]  # A/V sync analysis
+
+    # Phase 1 확장 분석 결과
+    ocr_result: Dict[str, Any]  # OCR 텍스트 추출
+    text_forensics_result: Dict[str, Any]  # 텍스트 포렌식
+    cross_modal_result: Dict[str, Any]  # 크로스 모달 검증
+    few_shot_result: Dict[str, Any]  # Few-shot learning 결과
+
+    # NEW: 출처 추적 결과
+    c2pa_result: Dict[str, Any]  # C2PA 콘텐츠 출처 분석
+    synthid_result: Dict[str, Any]  # SynthID 워터마크 탐지
+    forensic_result: Dict[str, Any]  # 디지털 포렌식 추적
+
+    # 멀티에이전트 프레임워크 결과
+    debate_result: Optional[Dict[str, Any]]    # AutoGen debate output
+    crewai_verdict: Optional[Dict[str, Any]]   # CrewAI multi-expert output
+
+    # 융합 및 최종 결과
+    fusion_scores: Dict[str, float]
+    verdict: Literal["REAL", "FAKE", "UNCERTAIN"]
+    confidence: float
+    evidence: List[Dict[str, Any]]
+    explanation: str
+    tracking_report: str  # NEW: 유포자 추적 리포트
+
+    # 메타
+    errors: Annotated[List[str], operator.add]
+    audit_log: Annotated[List[Dict], operator.add]
+
+
+# ============================================
+# 노드 함수들
+# ============================================
+async def preprocess_node(state: DetectionState) -> Dict:
+    """미디어 전처리 노드"""
+    start_time = time.time()
+    error_tracker = get_error_tracker()
+
+    try:
+        logger.info(f"Preprocessing: {state['media_path']}")
+
+        media_path = state["media_path"]
+        media_type = state["media_type"]
+
+        frames = []
+        audio_data = {}
+        fps = 30.0
+
+        if media_type == "video":
+            cap = cv2.VideoCapture(media_path)
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+
+            if total_frames > 0 and total_frames > MAX_FRAMES:
+                # 긴 영상: np.linspace로 균일 샘플링하여 MAX_FRAMES개만 로드
+                sample_indices = set(np.linspace(0, total_frames - 1, MAX_FRAMES, dtype=int))
+                logger.info(f"Long video ({total_frames} frames), sampling {MAX_FRAMES} frames")
+                for idx in range(total_frames):
+                    ret, frame = cap.read()
+                    if not ret:
+                        break
+                    if idx in sample_indices:
+                        frames.append(frame)
+            else:
+                # 짧은 영상 또는 프레임 수 불명: 전체 프레임 로드
+                while True:
+                    ret, frame = cap.read()
+                    if not ret:
+                        break
+                    frames.append(frame)
+                    if len(frames) >= MAX_FRAMES:
+                        logger.warning(f"Frame limit reached ({MAX_FRAMES}), stopping load")
+                        break
+
+            cap.release()
+
+            # 오디오 추출 (librosa 사용)
+            try:
+                import librosa
+                audio, sr = librosa.load(media_path, sr=16000)
+                audio_data = {"waveform": audio, "sr": int(sr), "has_audio": True}
+            except Exception as e:
+                logger.warning(f"Audio extraction failed: {e}")
+                audio_data = {"has_audio": False}
+
+        elif media_type == "image":
+            frame = cv2.imread(media_path)
+            frames = [frame]
+
+        elif media_type == "audio":
+            import librosa
+            audio, sr = librosa.load(media_path, sr=16000)
+            audio_data = {"waveform": audio, "sr": int(sr), "has_audio": True}
+
+        duration = time.time() - start_time
+        logger.info(f"Loaded {len(frames)} frames at {fps} fps")
+        error_tracker.log_node_execution("preprocess", "complete", duration)
+
+        return {
+            "frames": frames,
+            "audio_data": convert_to_serializable(audio_data),
+            "fps": float(fps),
+            "metadata": {
+                "frame_count": int(len(frames)),
+                "duration_sec": float(len(frames) / fps if fps > 0 else 0)
+            },
+            "audit_log": [{"stage": "preprocessing", "status": "complete"}]
+        }
+
+    except Exception as e:
+        safe_track_error(e, {"state": state, "node": "preprocess"}, "NODE_EXECUTION")
+        raise
+
+
+async def biological_analysis_node(state: DetectionState) -> Dict:
+    """생체 신호 분석 노드"""
+    start_time = time.time()
+    error_tracker = get_error_tracker()
+    logger.info("Starting biological signal analysis")
+
+    if not state["frames"]:
+        error_tracker.log_node_execution("biological", "skipped", 0)
+        return {
+            "biological_result": {"skipped": True, "reason": "No frames"},
+            "audit_log": [{"stage": "biological", "status": "skipped"}]
+        }
+
+    try:
+        detector = BiologicalSignalDetector()
+        fps = state.get("fps", 30.0)
+
+        # 눈 깜빡임 분석 (이미 deep_convert_numpy_types 적용됨)
+        blink_result = detector.analyze_eye_blinks(state["frames"], fps)
+
+        # rPPG 심박 분석
+        rppg_result = detector.extract_rppg_signal(state["frames"], fps)
+
+        # 종합 검증 (이미 deep_convert_numpy_types 적용됨)
+        all_results = {
+            "eye_blink": blink_result,
+            "rppg_analysis": rppg_result
+        }
+        validity = detector.verify_physiological_norms(all_results)
+
+        biological_result = {
+            "eye_blink": blink_result,
+            "rppg": {
+                "heart_rate": float(rppg_result.heart_rate),
+                "hrv": float(rppg_result.hrv),
+                "snr": float(rppg_result.snr),
+                "is_valid": bool(rppg_result.is_valid)
+            },
+            "physiological_validity": validity,
+            "fake_probability": float(1.0 - validity["confidence"])
+        }
+
+        duration = time.time() - start_time
+        logger.info(f"Biological analysis complete: validity={validity['confidence']:.2f}")
+        error_tracker.log_node_execution("biological", "complete", duration)
+
+        return {
+            "biological_result": convert_to_serializable(biological_result),
+            "audit_log": [{"stage": "biological", "status": "complete"}]
+        }
+
+    except Exception as e:
+        safe_track_error(e, {"state": state, "node": "biological"}, "NODE_EXECUTION")
+        logger.warning(f"Biological analysis failed: {e}, skipping")
+        error_tracker.log_node_execution("biological", "failed", time.time() - start_time)
+        return {
+            "biological_result": {"skipped": True, "reason": f"Error: {str(e)}"},
+            "errors": [f"Biological analysis error: {str(e)}"],
+            "audit_log": [{"stage": "biological", "status": "skipped", "error": str(e)}]
+        }
+
+
+async def av_sync_analysis_node(state: DetectionState) -> Dict:
+    """A/V 동기화 분석 노드"""
+    start_time = time.time()
+    error_tracker = get_error_tracker()
+    logger.info("Starting A/V sync analysis")
+
+    # Only for video with audio
+    if state["media_type"] != "video" or not state.get("audio_data", {}).get("has_audio"):
+        error_tracker.log_node_execution("av_sync", "skipped", 0)
+        return {
+            "av_sync_result": {"skipped": True, "reason": "Not video with audio"},
+            "audit_log": [{"stage": "av_sync", "status": "skipped"}]
+        }
+
+    try:
+        analyzer = AVSyncAnalyzer()
+        result = analyzer.analyze(state["frames"], state["audio_data"], state["fps"])
+
+        duration = time.time() - start_time
+        logger.info(f"A/V sync analysis complete: fake_prob={result.get('fake_probability', 0.5):.3f}")
+        error_tracker.log_node_execution("av_sync", "complete", duration)
+
+        return {
+            "av_sync_result": convert_to_serializable(result),
+            "audit_log": [{"stage": "av_sync", "status": "complete"}]
+        }
+
+    except Exception as e:
+        safe_track_error(e, {"state": state, "node": "av_sync"}, "NODE_EXECUTION")
+        logger.warning(f"A/V sync analysis failed: {e}, skipping")
+        error_tracker.log_node_execution("av_sync", "failed", time.time() - start_time)
+        return {
+            "av_sync_result": {"skipped": True, "reason": f"Error: {str(e)}"},
+            "errors": [f"A/V sync analysis error: {str(e)}"],
+            "audit_log": [{"stage": "av_sync", "status": "failed", "error": str(e)}]
+        }
+
+
+async def visual_analysis_node(state: DetectionState) -> Dict:
+    """시각적 분석 노드 (VLM 기반)"""
+    logger.info("Starting visual analysis")
+
+    if not state["frames"]:
+        return {
+            "visual_result": {"skipped": True, "reason": "No frames"},
+            "audit_log": [{"stage": "visual", "status": "skipped"}]
+        }
+
+    # Check if VLM is enabled (from state metadata)
+    enable_vlm = state.get("metadata", {}).get("enable_vlm", True)
+
+    if enable_vlm:
+        try:
+            # Use VLM analyzer
+            ollama_manager = get_ollama_manager()
+            vlm_analyzer = VLMAnalyzer(model_type="primary")
+
+            vlm_result = await vlm_analyzer.analyze_frame_sequence(
+                frames=state["frames"],
+                num_samples=5,
+                sample_strategy="uniform"
+            )
+
+            # Use VLM result primarily
+            visual_result = vlm_result
+            visual_result["method"] = "vlm"
+
+            # UI에 필요한 OpenCV 메트릭 추가 계산
+            frames = state["frames"]
+            sample_indices = np.linspace(0, len(frames)-1, min(5, len(frames)), dtype=int)
+            sample_frames = [frames[i] for i in sample_indices]
+
+            fallback_analyzer = OpenCVFallbackAnalyzer()
+            opencv_results = [fallback_analyzer.analyze_frame(frame) for frame in sample_frames]
+
+            # UI 메트릭 계산
+            laplacian_values = [r.get('laplacian_variance', 0) for r in opencv_results]
+            average_laplacian = float(np.mean(laplacian_values)) if laplacian_values else 0.0
+
+            face_detections = [r.get('has_face', False) for r in opencv_results]
+            face_detection_rate = float(np.mean(face_detections)) if face_detections else 0.0
+
+            # VLM 결과에 OpenCV 메트릭 추가
+            visual_result["average_laplacian"] = average_laplacian
+            visual_result["face_detection_rate"] = face_detection_rate
+            visual_result["is_suspicious"] = (
+                visual_result.get("fake_probability", 0.5) > 0.7 or
+                average_laplacian < 50 or
+                face_detection_rate < 0.3
+            )
+
+            logger.info(f"VLM analysis complete: fake_prob={vlm_result['fake_probability']:.3f}, "
+                       f"laplacian={average_laplacian:.2f}, face_rate={face_detection_rate:.2%}")
+
+        except Exception as e:
+            logger.warning(f"VLM analysis failed, falling back to OpenCV: {e}")
+            enable_vlm = False
+
+    if not enable_vlm:
+        # Fallback to OpenCV-based analysis
+        frames = state["frames"]
+        sample_indices = np.linspace(0, len(frames)-1, min(5, len(frames)), dtype=int)
+        sample_frames = [frames[i] for i in sample_indices]
+
+        fallback_analyzer = OpenCVFallbackAnalyzer()
+        opencv_results = [fallback_analyzer.analyze_frame(frame) for frame in sample_frames]
+
+        # Average results
+        avg_fake_prob = np.mean([r['fake_probability'] for r in opencv_results])
+
+        # UI에 필요한 메트릭 계산
+        laplacian_values = [r.get('laplacian_variance', 0) for r in opencv_results]
+        average_laplacian = float(np.mean(laplacian_values)) if laplacian_values else 0.0
+
+        face_detections = [r.get('has_face', False) for r in opencv_results]
+        face_detection_rate = float(np.mean(face_detections)) if face_detections else 0.0
+
+        visual_result = {
+            "face_anomalies": {"score": 5, "description": "OpenCV fallback analysis"},
+            "fake_probability": avg_fake_prob,
+            "method": "opencv_fallback",
+            "average_laplacian": average_laplacian,      # UI 표시용
+            "face_detection_rate": face_detection_rate,  # UI 표시용
+            "is_suspicious": average_laplacian < 50 or face_detection_rate < 0.3,
+            "opencv_metrics": {
+                "laplacian_values": laplacian_values,
+                "face_detections": face_detections,
+                "average_blur": average_laplacian,
+                **(opencv_results[0].get("opencv_metrics", {}) if opencv_results else {})
+            }
+        }
+
+        logger.info(f"OpenCV analysis complete: fake_prob={avg_fake_prob:.3f}, "
+                   f"laplacian={average_laplacian:.2f}, face_rate={face_detection_rate:.2%}")
+
+    return {
+        "visual_result": convert_to_serializable(visual_result),
+        "audit_log": [{"stage": "visual", "status": "complete"}]
+    }
+
+
+async def audio_analysis_node(state: DetectionState) -> Dict:
+    """오디오 분석 노드"""
+    start_time = time.time()
+    error_tracker = get_error_tracker()
+    logger.info("Starting audio analysis")
+
+    audio_data = state.get("audio_data", {})
+
+    if not audio_data.get("has_audio"):
+        error_tracker.log_node_execution("audio", "skipped", 0)
+        return {
+            "audio_result": {"skipped": True, "reason": "No audio"},
+            "audit_log": [{"stage": "audio", "status": "skipped"}]
+        }
+
+    try:
+        import librosa
+
+        audio = audio_data["waveform"]
+        sr = audio_data["sr"]
+
+        # 스펙트럼 특징 추출
+        mfccs = librosa.feature.mfcc(y=audio, sr=sr, n_mfcc=13)
+        spectral_centroid = librosa.feature.spectral_centroid(y=audio, sr=sr)
+        zcr = librosa.feature.zero_crossing_rate(audio)
+
+        # 간단한 합성 음성 탐지 휴리스틱
+        mfcc_std = float(np.mean(np.std(mfccs, axis=1)))
+        zcr_std = float(np.std(zcr))
+        spectral_mean = float(np.mean(spectral_centroid))
+
+        # TTS는 일반적으로 더 균일한 특성을 가짐
+        is_suspicious = bool(mfcc_std < 5.0 or zcr_std < 0.02)
+
+        audio_result = {
+            "mfcc_std": mfcc_std,
+            "zcr_std": zcr_std,
+            "spectral_centroid_mean": spectral_mean,
+            "is_suspicious": is_suspicious,
+            "fake_probability": 0.6 if is_suspicious else 0.3
+        }
+
+        duration = time.time() - start_time
+        logger.info(f"Audio analysis complete: suspicious={is_suspicious}")
+        error_tracker.log_node_execution("audio", "complete", duration)
+
+        return {
+            "audio_result": convert_to_serializable(audio_result),
+            "audit_log": [{"stage": "audio", "status": "complete"}]
+        }
+
+    except Exception as e:
+        safe_track_error(e, {"state": state, "node": "audio"}, "NODE_EXECUTION")
+        logger.warning(f"Audio analysis failed: {e}, skipping")
+        error_tracker.log_node_execution("audio", "failed", time.time() - start_time)
+        return {
+            "audio_result": {"skipped": True, "reason": f"Error: {str(e)}"},
+            "errors": [f"Audio analysis error: {str(e)}"],
+            "audit_log": [{"stage": "audio", "status": "skipped", "error": str(e)}]
+        }
+
+
+async def ocr_text_forensics_node(state: DetectionState) -> Dict:
+    """OCR 텍스트 추출 및 포렌식 분석 노드"""
+    start_time = time.time()
+    error_tracker = get_error_tracker()
+    logger.info("Starting OCR + text forensics analysis")
+
+    if not state.get("frames"):
+        error_tracker.log_node_execution("ocr_text_forensics", "skipped", 0)
+        return {
+            "ocr_result": {"skipped": True, "reason": "No frames"},
+            "text_forensics_result": {"skipped": True, "reason": "No frames"},
+            "audit_log": [{"stage": "ocr_text_forensics", "status": "skipped"}]
+        }
+
+    try:
+        ocr = create_ocr_analyzer()
+        fps = state.get("fps", 30.0)
+
+        # Extract text from sampled frames
+        frames = state["frames"]
+        sample_interval = max(1, len(frames) // 10)
+        sampled_frames = frames[::sample_interval][:10]
+
+        all_text_regions = []
+        for i, frame in enumerate(sampled_frames):
+            frame_idx = i * sample_interval
+            timestamp = frame_idx / fps
+            regions = ocr.extract_text_from_image(frame, frame_idx=frame_idx, timestamp=timestamp)
+            all_text_regions.extend(regions)
+
+        # Group texts by frame for consistency analysis
+        grouped_texts = {}
+        for region in all_text_regions:
+            if region.frame_idx not in grouped_texts:
+                grouped_texts[region.frame_idx] = []
+            grouped_texts[region.frame_idx].append(region)
+
+        # Consistency analysis
+        consistency = ocr.analyze_text_consistency(grouped_texts)
+
+        # Text forensics on extracted text
+        forensics = create_text_forensics()
+        all_text = " ".join([r.text for r in all_text_regions])
+        findings = forensics.analyze_text(all_text) if all_text.strip() else []
+        forgery_score = forensics.calculate_forgery_score(findings)
+
+        # Combined fake_probability
+        consistency_score = consistency.get("score", 1.0)
+        fake_prob = 0.5 * (1.0 - consistency_score) + 0.5 * forgery_score
+
+        ocr_result = {
+            "text_regions": [{"text": r.text, "confidence": r.confidence,
+                              "frame_idx": r.frame_idx, "timestamp": r.timestamp}
+                             for r in all_text_regions],
+            "total_regions": len(all_text_regions),
+            "consistency": consistency,
+            "fake_probability": float(fake_prob),
+        }
+
+        text_forensics_result = {
+            "findings": [{"type": f.type, "severity": f.severity,
+                          "description": f.description, "confidence": f.confidence}
+                         for f in findings],
+            "forgery_score": float(forgery_score),
+        }
+
+        duration = time.time() - start_time
+        logger.info(f"OCR analysis complete: {len(all_text_regions)} regions, "
+                    f"forgery_score={forgery_score:.3f}")
+        error_tracker.log_node_execution("ocr_text_forensics", "complete", duration)
+
+        return {
+            "ocr_result": convert_to_serializable(ocr_result),
+            "text_forensics_result": convert_to_serializable(text_forensics_result),
+            "audit_log": [{"stage": "ocr_text_forensics", "status": "complete"}]
+        }
+
+    except Exception as e:
+        safe_track_error(e, {"state": state, "node": "ocr_text_forensics"}, "NODE_EXECUTION")
+        logger.warning(f"OCR/text forensics failed: {e}, skipping")
+        error_tracker.log_node_execution("ocr_text_forensics", "failed",
+                                          time.time() - start_time)
+        return {
+            "ocr_result": {"skipped": True, "reason": f"Error: {str(e)}"},
+            "text_forensics_result": {"skipped": True, "reason": f"Error: {str(e)}"},
+            "errors": [f"OCR/text forensics error: {str(e)}"],
+            "audit_log": [{"stage": "ocr_text_forensics", "status": "failed", "error": str(e)}]
+        }
+
+
+async def cross_modal_verification_node(state: DetectionState) -> Dict:
+    """크로스 모달 일관성 검증 노드"""
+    start_time = time.time()
+    error_tracker = get_error_tracker()
+    logger.info("Starting cross-modal verification")
+
+    if state["media_type"] == "audio":
+        error_tracker.log_node_execution("cross_modal", "skipped", 0)
+        return {
+            "cross_modal_result": {"skipped": True, "reason": "Audio-only media"},
+            "audit_log": [{"stage": "cross_modal", "status": "skipped"}]
+        }
+
+    try:
+        verifier = create_cross_modal_verifier()
+        ocr_texts = [r["text"] for r in state.get("ocr_result", {}).get("text_regions", [])]
+
+        # Audio-text consistency (if audio available)
+        audio_text = {"consistent": True, "anomalies": [], "score": 1.0}
+        if state.get("audio_data", {}).get("has_audio") and ocr_texts:
+            audio_text = verifier.verify_audio_text_consistency(
+                state["media_path"], ocr_texts
+            )
+
+        # Visual-text consistency
+        visual_text = verifier.verify_visual_text_consistency(
+            state.get("visual_result", {}), ocr_texts
+        )
+
+        # Temporal text consistency
+        frame_texts = {}
+        for region in state.get("ocr_result", {}).get("text_regions", []):
+            fidx = region.get("frame_idx", 0)
+            if fidx not in frame_texts:
+                frame_texts[fidx] = []
+            frame_texts[fidx].append(region.get("text", ""))
+
+        temporal = verifier.verify_temporal_text_consistency(
+            frame_texts, state.get("fps", 30.0)
+        )
+
+        # Generate report
+        report = verifier.generate_cross_modal_report(audio_text, visual_text, temporal)
+
+        duration = time.time() - start_time
+        logger.info(f"Cross-modal verification complete: verdict={report.get('verdict')}")
+        error_tracker.log_node_execution("cross_modal", "complete", duration)
+
+        return {
+            "cross_modal_result": convert_to_serializable(report),
+            "audit_log": [{"stage": "cross_modal", "status": "complete"}]
+        }
+
+    except Exception as e:
+        safe_track_error(e, {"state": state, "node": "cross_modal"}, "NODE_EXECUTION")
+        logger.warning(f"Cross-modal verification failed: {e}, skipping")
+        error_tracker.log_node_execution("cross_modal", "failed", time.time() - start_time)
+        return {
+            "cross_modal_result": {"skipped": True, "reason": f"Error: {str(e)}"},
+            "errors": [f"Cross-modal verification error: {str(e)}"],
+            "audit_log": [{"stage": "cross_modal", "status": "failed", "error": str(e)}]
+        }
+
+
+async def few_shot_analysis_node(state: DetectionState) -> Dict:
+    """Few-shot learning 기반 새 유형 딥페이크 적응 노드"""
+    start_time = time.time()
+    error_tracker = get_error_tracker()
+    logger.info("Starting few-shot analysis")
+
+    if not state.get("frames"):
+        error_tracker.log_node_execution("few_shot", "skipped", 0)
+        return {
+            "few_shot_result": {"skipped": True, "reason": "No frames"},
+            "audit_log": [{"stage": "few_shot", "status": "skipped"}]
+        }
+
+    try:
+        from few_shot_learner import FewShotLearner
+        learner = FewShotLearner()
+
+        # Load saved prototypes if available
+        proto_path = Path(__file__).parent.parent / "models" / "few_shot_prototypes.pkl"
+        if proto_path.exists():
+            learner.load_prototypes(str(proto_path))
+
+        # Predict on sample frames
+        frames = state["frames"]
+        sample_frames = frames[::max(1, len(frames) // 5)][:5]
+        predictions = [learner.predict_fake_probability(f) for f in sample_frames]
+        avg_prob = float(np.mean(predictions)) if predictions else 0.5
+
+        duration = time.time() - start_time
+        logger.info(f"Few-shot analysis complete: avg_prob={avg_prob:.3f}")
+        error_tracker.log_node_execution("few_shot", "complete", duration)
+
+        return {
+            "few_shot_result": convert_to_serializable({
+                "fake_probability": avg_prob,
+                "num_samples": len(predictions),
+                "has_prototypes": bool(learner.prototypes),
+            }),
+            "audit_log": [{"stage": "few_shot", "status": "complete"}]
+        }
+
+    except Exception as e:
+        logger.info(f"Few-shot analysis unavailable: {e}")
+        error_tracker.log_node_execution("few_shot", "skipped", time.time() - start_time)
+        return {
+            "few_shot_result": {"skipped": True, "reason": str(e)},
+            "audit_log": [{"stage": "few_shot", "status": "skipped"}]
+        }
+
+
+async def parallel_analysis_node(state: DetectionState) -> Dict:
+    """Run visual/audio/biological/av_sync analyses concurrently via asyncio.gather.
+
+    Replaces the LangGraph Send() fan-out/fan-in pattern to avoid
+    INVALID_CONCURRENT_GRAPH_UPDATE on non-annotated state keys.
+    Each analysis function is called directly; their partial-update dicts
+    are merged into a single return dict for the graph.
+    """
+    media_type = state["media_type"]
+
+    coroutines = []
+    labels = []
+
+    if media_type in ("video", "image"):
+        coroutines.append(visual_analysis_node(state))
+        labels.append("visual")
+    if media_type in ("video", "audio"):
+        coroutines.append(audio_analysis_node(state))
+        labels.append("audio")
+    if media_type == "video":
+        coroutines.append(biological_analysis_node(state))
+        labels.append("biological")
+        coroutines.append(av_sync_analysis_node(state))
+        labels.append("av_sync")
+
+    if not coroutines:
+        coroutines.append(visual_analysis_node(state))
+        labels.append("visual")
+
+    logger.info(f"Running parallel analysis: {labels}")
+    results = await asyncio.gather(*coroutines, return_exceptions=True)
+
+    # Merge all partial updates into a single return dict
+    merged: Dict[str, Any] = {}
+    audit_logs = []
+    errors_list = []
+
+    for label, result in zip(labels, results):
+        if isinstance(result, Exception):
+            logger.error(f"Analysis '{label}' raised exception: {result}")
+            errors_list.append(f"{label} analysis error: {str(result)}")
+            audit_logs.append({"stage": label, "status": "failed", "error": str(result)})
+            continue
+
+        if isinstance(result, dict):
+            # Separate reducer-managed keys before merging
+            if "audit_log" in result:
+                audit_logs.extend(result.pop("audit_log"))
+            if "errors" in result:
+                errors_list.extend(result.pop("errors"))
+            merged.update(result)
+
+    audit_logs.append({"stage": "merge", "status": "complete"})
+    merged["audit_log"] = audit_logs
+    if errors_list:
+        merged["errors"] = errors_list
+
+    return merged
+
+
+def _get_dynamic_fusion_weights(state: DetectionState) -> Dict[str, float]:
+    """ADAG DER 결과에 기반한 동적 가중치 조정"""
+    base_weights = {
+        "visual": 0.25,
+        "audio": 0.15,
+        "biological": 0.30,
+        "av_sync": 0.15,
+        "few_shot": 0.10,
+        "ocr_text": 0.05,
+    }
+
+    # Load latest DER results if available
+    der_path = Path(__file__).parent.parent / "logs" / "der_results.json"
+    if not der_path.exists():
+        return base_weights
+
+    try:
+        with open(der_path, 'r') as f:
+            der_data = json.load(f)
+
+        # Lower DER → more reliable → increase weight
+        # Higher DER → more vulnerable → decrease weight
+        for module, weight_key in [("gan_fingerprint", "visual"),
+                                    ("biological", "biological"),
+                                    ("temporal", "av_sync")]:
+            der = der_data.get(module, {}).get("detection_evasion_rate", 0)
+            if der > 50:  # High vulnerability
+                base_weights[weight_key] *= 0.7
+            elif der > 30:
+                base_weights[weight_key] *= 0.85
+
+        # Normalize weights to sum to 1.0
+        total = sum(base_weights.values())
+        return {k: v / total for k, v in base_weights.items()}
+
+    except Exception as e:
+        logger.warning(f"Failed to load DER results: {e}")
+        return base_weights
+
+
+async def fusion_node(state: DetectionState) -> Dict:
+    """멀티모달 융합 노드"""
+    logger.info("Fusing multimodal results")
+
+    # 동적 가중치 (ADAG DER 기반 조정)
+    weights = _get_dynamic_fusion_weights(state)
+
+    fusion_scores = {}
+    total_weight = 0
+    weighted_sum = 0
+
+    # 분석 결과와 가중치 키 매핑
+    analysis_map = [
+        ("visual_result", "visual", "Visual"),
+        ("audio_result", "audio", "Audio"),
+        ("biological_result", "biological", "Biological"),
+        ("av_sync_result", "av_sync", "A/V Sync"),
+        ("few_shot_result", "few_shot", "Few-shot"),
+    ]
+
+    for state_key, weight_key, label in analysis_map:
+        result = state.get(state_key, {})
+        if result and not result.get("skipped"):
+            prob = result.get("fake_probability", 0.5)
+            fusion_scores[weight_key] = prob
+            weighted_sum += prob * weights.get(weight_key, 0.0)
+            total_weight += weights.get(weight_key, 0.0)
+            logger.info(f"{label} analysis: fake_prob={prob:.3f}")
+        else:
+            reason = result.get("reason", "unknown") if result else "missing"
+            logger.warning(f"{label} analysis skipped: {reason}")
+
+    # OCR/text forensics contribution (optional, lower weight)
+    ocr_result = state.get("ocr_result", {})
+    if ocr_result and not ocr_result.get("skipped"):
+        ocr_prob = ocr_result.get("fake_probability", 0.5)
+        fusion_scores["ocr_text"] = ocr_prob
+        weighted_sum += ocr_prob * weights.get("ocr_text", 0.05)
+        total_weight += weights.get("ocr_text", 0.05)
+
+    # 최종 fake probability
+    if total_weight > 0:
+        final_prob = weighted_sum / total_weight
+    else:
+        logger.error("All analyses skipped or failed, using default probability")
+        final_prob = 0.5
+
+    fusion_scores["final"] = final_prob
+
+    logger.info(f"Fusion complete: final_prob={final_prob:.3f}, weights_used={weights}")
+
+    return {
+        "fusion_scores": fusion_scores,
+        "audit_log": [{"stage": "fusion", "status": "complete", "final_prob": final_prob}]
+    }
+
+
+async def xai_node(state: DetectionState) -> Dict:
+    """XAI 설명 생성 노드"""
+    logger.info("Generating XAI explanation")
+    
+    # LLM을 사용한 설명 생성 (여기서는 간단한 템플릿 기반)
+    fusion_scores = state.get("fusion_scores", {})
+    bio_result = state.get("biological_result", {})
+    visual_result = state.get("visual_result", {})
+    
+    explanations = []
+    
+    # 생체 신호 설명
+    if bio_result and not bio_result.get("skipped"):
+        if blink := bio_result.get("eye_blink"):
+            if anomalies := blink.get("anomalies"):
+                for anomaly in anomalies:
+                    explanations.append(
+                        f"[{anomaly['severity']}] {anomaly['description']}"
+                    )
+        
+        if rppg := bio_result.get("rppg"):
+            if not rppg.get("is_valid"):
+                explanations.append(
+                    f"[HIGH] 심박 신호 품질이 낮음 (SNR: {rppg.get('snr', 0):.2f}dB)"
+                )
+    
+    # 시각적 분석 설명
+    if visual_result and not visual_result.get("skipped"):
+        if visual_result.get("is_suspicious"):
+            explanations.append(
+                "[MEDIUM] 영상 품질 또는 얼굴 검출에서 이상 징후 발견"
+            )
+    
+    explanation_text = "\n".join(explanations) if explanations else "주요 이상 징후 없음"
+    
+    return {
+        "explanation": explanation_text,
+        "audit_log": [{"stage": "xai", "status": "complete"}]
+    }
+
+
+async def autogen_debate_node(state: DetectionState) -> Dict:
+    """AutoGen 적대적 토론 노드 - 애매한 케이스에서 실행"""
+    logger.info("Checking if adversarial debate is needed")
+    start_time = time.time()
+
+    try:
+        debate_system = get_autogen_debate_system()
+        fusion_scores = state.get("fusion_scores", {})
+
+        if debate_system.should_debate(fusion_scores):
+            logger.info("Ambiguous case detected, running AutoGen debate")
+            debate_result = await debate_system.run_debate(state)
+        else:
+            debate_result = {"debate_skipped": True, "reason": "Scores not in ambiguous range"}
+
+        duration = time.time() - start_time
+        logger.info(f"AutoGen debate node completed in {duration:.2f}s")
+
+        return {
+            "debate_result": debate_result,
+            "audit_log": [{"stage": "autogen_debate", "status": "complete",
+                          "debated": not debate_result.get("debate_skipped", True)}]
+        }
+
+    except Exception as e:
+        logger.warning(f"AutoGen debate failed: {e}")
+        return {
+            "debate_result": {"debate_skipped": True, "reason": f"Error: {str(e)}"},
+            "errors": [f"AutoGen debate error: {str(e)}"],
+            "audit_log": [{"stage": "autogen_debate", "status": "failed", "error": str(e)}]
+        }
+
+
+async def verdict_node(state: DetectionState) -> Dict:
+    """최종 판정 노드 - CrewAI 다중 전문가 합의 또는 임계값 기반 폴백"""
+    logger.info("Making final verdict")
+
+    try:
+        # RAG: Search similar cases before deliberation
+        rag_context = ""
+        try:
+            from rag_case_search import RAGCaseSearch
+            rag = RAGCaseSearch()
+            fusion_scores = state.get("fusion_scores", {})
+            query = (f"Deepfake detection case: fusion_score={fusion_scores.get('final', 0.5):.3f}, "
+                     f"media_type={state['media_type']}, "
+                     f"visual={fusion_scores.get('visual', 'N/A')}, "
+                     f"audio={fusion_scores.get('audio', 'N/A')}")
+            similar_cases = rag.search_similar(query, n_results=3)
+            if similar_cases:
+                rag_context = "\n\n=== Similar Past Cases ===\n"
+                for case in similar_cases:
+                    rag_context += f"- [dist={case['distance']:.3f}] {case['doc'][:200]}\n"
+                logger.info(f"RAG found {len(similar_cases)} similar cases")
+        except Exception as e:
+            logger.debug(f"RAG case search unavailable: {e}")
+
+        crewai_system = get_crewai_verdict_system()
+        crewai_result = await crewai_system.deliberate(state, rag_context=rag_context)
+
+        verdict = crewai_result.get("verdict", "UNCERTAIN")
+        confidence = crewai_result.get("confidence", 0.5)
+        evidence = crewai_result.get("evidence", [])
+        method = crewai_result.get("method", "unknown")
+
+        # If AutoGen debate produced a verdict and CrewAI used fallback, consider debate result
+        debate_result = state.get("debate_result", {})
+        if (not debate_result.get("debate_skipped", True)
+                and method == "threshold_fallback"):
+            debate_verdict = debate_result.get("verdict")
+            debate_confidence = debate_result.get("confidence", 0.5)
+            if debate_verdict and debate_confidence > confidence:
+                logger.info(f"Using AutoGen debate verdict: {debate_verdict} over fallback: {verdict}")
+                verdict = debate_verdict
+                confidence = debate_confidence
+
+        # Save case to RAG for future reference
+        try:
+            from rag_case_search import RAGCaseSearch
+            rag = RAGCaseSearch()
+            case_summary = (f"verdict={verdict}, confidence={confidence:.3f}, "
+                           f"media_type={state['media_type']}, "
+                           f"fusion_final={state.get('fusion_scores', {}).get('final', 0.5):.3f}")
+            import hashlib
+            case_id = hashlib.md5(f"{state['media_path']}_{time.time()}".encode()).hexdigest()[:16]
+            rag.add_case(case_id, case_summary, {"verdict": verdict, "confidence": confidence})
+        except Exception:
+            pass
+
+        logger.info(f"Verdict: {verdict} (confidence: {confidence:.2f}, method: {method})")
+
+        return {
+            "verdict": verdict,
+            "confidence": confidence,
+            "evidence": evidence,
+            "crewai_verdict": crewai_result,
+            "audit_log": [{"stage": "verdict", "status": "complete",
+                          "result": verdict, "method": method}]
+        }
+
+    except Exception as e:
+        logger.error(f"Verdict node failed: {e}")
+        # Ultimate fallback
+        fusion_scores = state.get("fusion_scores", {})
+        final_prob = fusion_scores.get("final", 0.5)
+        if final_prob >= 0.65:
+            verdict = "FAKE"
+        elif final_prob <= 0.35:
+            verdict = "REAL"
+        else:
+            verdict = "UNCERTAIN"
+        confidence = abs(final_prob - 0.5) * 2
+
+        return {
+            "verdict": verdict,
+            "confidence": confidence,
+            "evidence": [],
+            "crewai_verdict": {"error": str(e)},
+            "errors": [f"Verdict error: {str(e)}"],
+            "audit_log": [{"stage": "verdict", "status": "failed", "error": str(e)}]
+        }
+
+
+async def c2pa_analysis_node(state: DetectionState) -> Dict:
+    """C2PA 콘텐츠 출처 분석 노드"""
+    logger.info("Analyzing C2PA content provenance")
+
+    try:
+        analyzer = get_c2pa_analyzer()
+        result = analyzer.analyze(state["media_path"])
+
+        return {
+            "c2pa_result": convert_to_serializable(result),
+            "audit_log": [{"stage": "c2pa_analysis", "status": "complete"}]
+        }
+    except Exception as e:
+        logger.error(f"C2PA analysis failed: {e}")
+        return {
+            "c2pa_result": {"error": str(e)},
+            "errors": [f"C2PA analysis error: {str(e)}"],
+            "audit_log": [{"stage": "c2pa_analysis", "status": "failed", "error": str(e)}]
+        }
+
+
+async def synthid_detection_node(state: DetectionState) -> Dict:
+    """SynthID 워터마크 탐지 노드"""
+    logger.info("Detecting SynthID watermarks")
+
+    try:
+        detector = get_synthid_detector()
+        result = detector.detect(state["media_path"])
+
+        return {
+            "synthid_result": convert_to_serializable(result),
+            "audit_log": [{"stage": "synthid_detection", "status": "complete"}]
+        }
+    except Exception as e:
+        logger.error(f"SynthID detection failed: {e}")
+        return {
+            "synthid_result": {"error": str(e)},
+            "errors": [f"SynthID detection error: {str(e)}"],
+            "audit_log": [{"stage": "synthid_detection", "status": "failed", "error": str(e)}]
+        }
+
+
+async def forensic_tracking_node(state: DetectionState) -> Dict:
+    """디지털 포렌식 추적 노드"""
+    logger.info("Performing forensic tracking")
+
+    try:
+        tracker = get_forensic_tracker()
+        download_meta = state.get("download_metadata")
+        result = tracker.track(state["media_path"], download_metadata=download_meta)
+
+        return {
+            "forensic_result": convert_to_serializable(result),
+            "audit_log": [{"stage": "forensic_tracking", "status": "complete"}]
+        }
+    except Exception as e:
+        logger.error(f"Forensic tracking failed: {e}")
+        return {
+            "forensic_result": {"error": str(e)},
+            "errors": [f"Forensic tracking error: {str(e)}"],
+            "audit_log": [{"stage": "forensic_tracking", "status": "failed", "error": str(e)}]
+        }
+
+
+async def tracking_report_node(state: DetectionState) -> Dict:
+    """유포자 추적 리포트 생성 노드"""
+    logger.info("Generating tracking report")
+
+    try:
+        report_lines = ["# 🔍 딥페이크 유포자 추적 리포트\n"]
+
+        # C2PA 분석
+        if c2pa_result := state.get("c2pa_result"):
+            analyzer = get_c2pa_analyzer()
+            report_lines.append(analyzer.generate_report(c2pa_result))
+            report_lines.append("\n---\n")
+
+        # SynthID 탐지
+        if synthid_result := state.get("synthid_result"):
+            detector = get_synthid_detector()
+            report_lines.append(detector.generate_report(synthid_result))
+            report_lines.append("\n---\n")
+
+        # 포렌식 추적
+        if forensic_result := state.get("forensic_result"):
+            tracker = get_forensic_tracker()
+            report_lines.append(tracker.generate_report(forensic_result))
+            report_lines.append("\n---\n")
+
+        # 종합 평가
+        report_lines.append("## 📊 종합 평가\n")
+
+        # 추적 가능성 평가 (numpy 타입을 Python float로 변환)
+        tracking_score = float(forensic_result.get("tracking_score", 0)) if forensic_result else 0.0
+        has_c2pa = bool(c2pa_result.get("has_c2pa", False)) if c2pa_result else False
+        has_watermark = bool(synthid_result.get("has_watermark", False)) if synthid_result else False
+
+        report_lines.append(f"**추적 스코어**: {tracking_score:.1f}/100\n")
+
+        if has_c2pa:
+            report_lines.append("- ✅ C2PA 콘텐츠 인증 정보 존재\n")
+        if has_watermark:
+            report_lines.append("- ✅ AI 생성 워터마크 탐지\n")
+
+        # 조치 권고
+        report_lines.append("\n### 🎯 조치 권고\n")
+
+        verdict = state.get("verdict", "UNCERTAIN")
+        if verdict == "FAKE":
+            if tracking_score >= 70:
+                report_lines.append("1. **유포자 특정 가능**: 법적 조치를 위해 관련 기관에 신고 권장\n")
+                report_lines.append("2. **증거 보존**: 파일 해시 및 메타데이터를 안전하게 보관\n")
+                report_lines.append("3. **플랫폼 신고**: 원본 URL이 있는 경우 해당 플랫폼에 신고\n")
+            elif tracking_score >= 40:
+                report_lines.append("1. **부분적 추적 가능**: 추가 조사 필요\n")
+                report_lines.append("2. **전문가 의뢰**: 디지털 포렌식 전문가에게 상세 분석 의뢰\n")
+            else:
+                report_lines.append("1. **추적 제한적**: 메타데이터가 제거되었거나 제한적\n")
+                report_lines.append("2. **경각심 제고**: 해당 콘텐츠의 확산 방지에 주력\n")
+
+        tracking_report = "\n".join(report_lines)
+
+        return {
+            "tracking_report": tracking_report,
+            "audit_log": [{"stage": "tracking_report", "status": "complete"}]
+        }
+
+    except Exception as e:
+        logger.error(f"Tracking report generation failed: {e}")
+        return {
+            "tracking_report": f"추적 리포트 생성 실패: {str(e)}",
+            "errors": [f"Tracking report error: {str(e)}"],
+            "audit_log": [{"stage": "tracking_report", "status": "failed", "error": str(e)}]
+        }
+
+
+# ============================================
+# 워크플로우 빌더
+# ============================================
+def _load_langgraph_config() -> Dict[str, Any]:
+    """Load LangGraph configuration from agents_config.yaml."""
+    config_path = Path(__file__).resolve().parent.parent / "config" / "agents_config.yaml"
+    if config_path.exists():
+        with open(config_path, 'r', encoding='utf-8') as f:
+            config = yaml.safe_load(f) or {}
+        return config.get("langgraph", {})
+    return {}
+
+
+def build_detection_workflow(
+    enable_checkpoint: bool = False,
+    human_review: bool = False
+) -> StateGraph:
+    """딥페이크 탐지 워크플로우 구축
+
+    Args:
+        enable_checkpoint: MemorySaver 체크포인트 활성화
+        human_review: Human-in-the-Loop 리뷰 활성화
+    """
+
+    workflow = StateGraph(DetectionState)
+
+    # 분석 노드 추가
+    workflow.add_node("preprocess", preprocess_node)
+    workflow.add_node("parallel_analysis", parallel_analysis_node)
+
+    # 융합 노드
+    workflow.add_node("few_shot", few_shot_analysis_node)
+    workflow.add_node("fusion", fusion_node)
+
+    # Phase 1 확장 분석 노드
+    workflow.add_node("ocr_text_forensics", ocr_text_forensics_node)
+    workflow.add_node("cross_modal", cross_modal_verification_node)
+
+    # 멀티에이전트 노드
+    workflow.add_node("autogen_debate", autogen_debate_node)
+    workflow.add_node("xai", xai_node)
+    workflow.add_node("make_verdict", verdict_node)
+
+    # 추적 노드
+    workflow.add_node("c2pa_analysis", c2pa_analysis_node)
+    workflow.add_node("synthid_detection", synthid_detection_node)
+    workflow.add_node("forensic_tracking", forensic_tracking_node)
+    workflow.add_node("generate_tracking_report", tracking_report_node)
+
+    # ============ 엣지 정의 ============
+    workflow.add_edge(START, "preprocess")
+
+    # 병렬 분석 (asyncio.gather 기반 — LangGraph 팬아웃 대신 단일 노드)
+    workflow.add_edge("preprocess", "parallel_analysis")
+    workflow.add_edge("parallel_analysis", "few_shot")
+    workflow.add_edge("few_shot", "fusion")
+
+    # fusion → OCR → cross_modal → autogen_debate → xai → verdict
+    workflow.add_edge("fusion", "ocr_text_forensics")
+    workflow.add_edge("ocr_text_forensics", "cross_modal")
+    workflow.add_edge("cross_modal", "autogen_debate")
+    workflow.add_edge("autogen_debate", "xai")
+    workflow.add_edge("xai", "make_verdict")
+
+    # verdict 후 추적 분석
+    workflow.add_edge("make_verdict", "c2pa_analysis")
+    workflow.add_edge("c2pa_analysis", "synthid_detection")
+    workflow.add_edge("synthid_detection", "forensic_tracking")
+    workflow.add_edge("forensic_tracking", "generate_tracking_report")
+    workflow.add_edge("generate_tracking_report", END)
+
+    # ============ 컴파일 옵션 ============
+    checkpointer = MemorySaver() if enable_checkpoint else None
+
+    # Phase 2.7: Human-in-the-Loop
+    interrupt_nodes = []
+    if human_review:
+        interrupt_nodes.append("make_verdict")
+
+    return workflow.compile(
+        checkpointer=checkpointer,
+        interrupt_before=interrupt_nodes if interrupt_nodes else None,
+    )
+
+
+# ============================================
+# 메인 탐지기 클래스
+# ============================================
+class TruthLensDeepfakeDetector:
+    """TruthLens 딥페이크 탐지 시스템"""
+
+    def __init__(self, max_file_size_mb: int = 500,
+                 enable_checkpoint: bool = False,
+                 human_review: bool = False):
+        # Load config overrides from agents_config.yaml
+        lg_config = _load_langgraph_config()
+        self.enable_checkpoint = enable_checkpoint or lg_config.get("enable_checkpoint", False)
+        self.human_review = human_review or lg_config.get("human_review", False)
+
+        self.workflow = build_detection_workflow(
+            enable_checkpoint=self.enable_checkpoint,
+            human_review=self.human_review,
+        )
+        self.max_file_size_mb = max_file_size_mb
+        logger.info(f"TruthLens DeepFake Detector initialized "
+                    f"(checkpoint={self.enable_checkpoint}, hitl={self.human_review})")
+
+    def _validate_file(self, media_path: str) -> None:
+        """파일 유효성 검증
+
+        Args:
+            media_path: 미디어 파일 경로
+
+        Raises:
+            FileNotFoundError: 파일이 존재하지 않음
+            ValueError: 파일이 너무 크거나 유효하지 않음
+        """
+        path = Path(media_path)
+
+        # 파일 존재 여부 확인
+        if not path.exists():
+            raise FileNotFoundError(f"파일을 찾을 수 없습니다: {media_path}")
+
+        # 파일인지 확인 (디렉토리가 아닌)
+        if not path.is_file():
+            raise ValueError(f"유효한 파일이 아닙니다: {media_path}")
+
+        # 파일 크기 확인
+        file_size_mb = path.stat().st_size / (1024 * 1024)
+        if file_size_mb > self.max_file_size_mb:
+            raise ValueError(
+                f"파일이 너무 큽니다: {file_size_mb:.1f}MB "
+                f"(최대 {self.max_file_size_mb}MB)"
+            )
+
+        logger.info(f"File validated: {media_path} ({file_size_mb:.1f}MB)")
+
+    def _detect_media_type(self, media_path: str) -> str:
+        """파일 확장자로 미디어 타입 감지"""
+        path = Path(media_path)
+        ext = path.suffix.lower()
+
+        video_exts = {'.mp4', '.avi', '.mov', '.mkv', '.webm', '.flv'}
+        audio_exts = {'.mp3', '.wav', '.flac', '.aac', '.ogg', '.m4a'}
+        image_exts = {'.jpg', '.jpeg', '.png', '.bmp', '.gif', '.webp'}
+
+        if ext in video_exts:
+            return "video"
+        elif ext in audio_exts:
+            return "audio"
+        elif ext in image_exts:
+            return "image"
+        else:
+            raise ValueError(
+                f"지원하지 않는 파일 형식입니다: {ext}\n"
+                f"지원 형식 - 비디오: {', '.join(video_exts)}, "
+                f"오디오: {', '.join(audio_exts)}, "
+                f"이미지: {', '.join(image_exts)}"
+            )
+    
+    async def detect(
+        self,
+        media_path: str,
+        media_type: str = "auto",
+        download_metadata: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """딥페이크 탐지 실행
+
+        Args:
+            media_path: 미디어 파일 경로
+            media_type: 미디어 타입 ("auto", "video", "audio", "image")
+            download_metadata: URL 다운로드 메타데이터 (선택)
+
+        Returns:
+            탐지 결과 딕셔너리
+
+        Raises:
+            FileNotFoundError: 파일이 존재하지 않음
+            ValueError: 파일이 유효하지 않음
+            Exception: 분석 중 오류 발생
+        """
+        try:
+            # 파일 검증
+            self._validate_file(media_path)
+
+            # 미디어 타입 자동 감지
+            if media_type == "auto":
+                media_type = self._detect_media_type(media_path)
+
+            logger.info(f"Starting detection: {media_path} (type: {media_type})")
+
+            initial_state: DetectionState = {
+                "media_path": media_path,
+                "media_type": media_type,
+                "download_metadata": download_metadata,
+                "frames": [],
+                "audio_data": {},
+                "face_regions": [],
+                "metadata": {},
+                "fps": 30.0,
+                "visual_result": {},
+                "audio_result": {},
+                "biological_result": {},
+                "av_sync_result": {},
+                "ocr_result": {},
+                "text_forensics_result": {},
+                "cross_modal_result": {},
+                "few_shot_result": {},
+                "c2pa_result": {},
+                "synthid_result": {},
+                "forensic_result": {},
+                "debate_result": None,
+                "crewai_verdict": None,
+                "fusion_scores": {},
+                "verdict": "UNCERTAIN",
+                "confidence": 0.0,
+                "evidence": [],
+                "explanation": "",
+                "tracking_report": "",
+                "errors": [],
+                "audit_log": []
+            }
+
+            config = {"configurable": {"thread_id": f"detection_{hash(media_path)}"}}
+
+            final_state = await self.workflow.ainvoke(initial_state, config)
+
+            # 에러가 있는 경우 로깅
+            if final_state.get("errors"):
+                logger.warning(f"Errors during detection: {final_state['errors']}")
+
+            return {
+                "verdict": final_state["verdict"],
+                "confidence": final_state["confidence"],
+                "evidence": final_state["evidence"],
+                "explanation": final_state["explanation"],
+                "fusion_scores": final_state["fusion_scores"],
+                "details": {
+                    "visual": final_state.get("visual_result"),
+                    "audio": final_state.get("audio_result"),
+                    "biological": final_state.get("biological_result"),
+                    "av_sync": final_state.get("av_sync_result"),
+                    "ocr": final_state.get("ocr_result"),
+                    "text_forensics": final_state.get("text_forensics_result"),
+                    "cross_modal": final_state.get("cross_modal_result"),
+                    "few_shot": final_state.get("few_shot_result"),
+                },
+                "tracking_report": final_state.get("tracking_report", ""),
+                "c2pa_result": final_state.get("c2pa_result", {}),
+                "synthid_result": final_state.get("synthid_result", {}),
+                "forensic_result": final_state.get("forensic_result", {}),
+                "debate_result": final_state.get("debate_result"),
+                "crewai_verdict": final_state.get("crewai_verdict"),
+                "errors": final_state.get("errors", [])
+            }
+
+        except (FileNotFoundError, ValueError) as e:
+            # 파일 검증 오류는 그대로 전파
+            logger.error(f"Validation error: {e}")
+            raise
+        except Exception as e:
+            # 기타 오류는 로깅 후 재발생
+            logger.error(f"Detection failed: {e}", exc_info=True)
+            raise Exception(f"분석 중 오류가 발생했습니다: {str(e)}") from e
+
+    async def resume_after_review(self, thread_id: str, approved: bool = True,
+                                   override_verdict: str = None) -> Dict:
+        """Resume pipeline after human review (HITL).
+
+        Args:
+            thread_id: Thread ID for the interrupted execution
+            approved: Whether the human approved the current verdict
+            override_verdict: Optional verdict override (REAL/FAKE/UNCERTAIN)
+
+        Returns:
+            Final detection result
+        """
+        config = {"configurable": {"thread_id": thread_id}}
+        if override_verdict:
+            await self.workflow.aupdate_state(config, {"verdict": override_verdict})
+        result = await self.workflow.ainvoke(None, config)
+        return result
+
+
+# ============================================
+# CLI 인터페이스
+# ============================================
+async def main():
+    import sys
+    
+    if len(sys.argv) < 2:
+        print("Usage: python main.py <media_path> [media_type]")
+        print("  media_type: auto, video, audio, image (default: auto)")
+        sys.exit(1)
+    
+    media_path = sys.argv[1]
+    media_type = sys.argv[2] if len(sys.argv) > 2 else "auto"
+    
+    detector = TruthLensDeepfakeDetector()
+    result = await detector.detect(media_path, media_type)
+    
+    print("\n" + "="*60)
+    print("TruthLens DeepFake Detection Result")
+    print("="*60)
+    print(f"\n판정: {result['verdict']}")
+    print(f"신뢰도: {result['confidence']:.1%}")
+    print(f"\n융합 점수:")
+    for key, value in result['fusion_scores'].items():
+        print(f"  - {key}: {value:.3f}")
+    print(f"\n설명:\n{result['explanation']}")
+    
+    if result['evidence']:
+        print(f"\n증거:")
+        for ev in result['evidence']:
+            print(f"  [{ev['severity']}] {ev['finding']}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

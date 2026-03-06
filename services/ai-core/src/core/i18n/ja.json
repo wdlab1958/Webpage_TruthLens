@@ -1,0 +1,55 @@
+{
+  "verdict": {
+    "REAL": "本物",
+    "FAKE": "ディープフェイク検出",
+    "UNCERTAIN": "判定不能"
+  },
+  "risk": {
+    "LOW": "低",
+    "MEDIUM": "中",
+    "HIGH": "高",
+    "CRITICAL": "重大"
+  },
+  "report": {
+    "title": "TruthLens ディープフェイク検出レポート",
+    "subtitle": "AI基本法準拠分析レポート",
+    "verdict_section": "判定結果",
+    "modality_section": "モダリティ別分析スコア",
+    "evidence_section": "証拠チェーン",
+    "xai_section": "AI判断根拠 (XAI)",
+    "compliance_section": "AI基本法準拠事項",
+    "detail_section": "詳細分析結果",
+    "generated_by": "生成: TruthLens v{version}",
+    "page": "{current}ページ / {total}ページ",
+    "hash_footer": "文書整合性ハッシュ: {hash}",
+    "confidence": "信頼度",
+    "processing_time": "処理時間",
+    "analysis_date": "分析日時",
+    "media_type": "メディアタイプ",
+    "file_hash": "ファイルハッシュ (SHA256)"
+  },
+  "modality": {
+    "visual": "視覚分析",
+    "audio": "オーディオ分析",
+    "biosignal": "生体信号分析",
+    "temporal": "時間的一貫性",
+    "text": "テキスト/OCR分析",
+    "c2pa": "C2PA出典検証",
+    "synthid": "SynthIDウォーターマーク"
+  },
+  "compliance": {
+    "notice": "本分析はAI基本法第15条に基づく高リスクAIシステム判定結果です。",
+    "automated": "自動化されたAI判定結果であり、最終判断には専門家レビューが必要な場合があります。",
+    "human_review": "本件は専門家レビューが必要です。",
+    "audit_id": "監査記録ID",
+    "retention": "データ保持期間: {years}年"
+  },
+  "error": {
+    "file_not_found": "ファイルが見つかりません",
+    "analysis_failed": "分析中にエラーが発生しました",
+    "unsupported_format": "サポートされていないファイル形式です",
+    "file_too_large": "ファイルサイズが制限を超えています（最大{max_mb}MB）",
+    "session_expired": "セッションが期限切れです",
+    "rate_limited": "リクエスト制限を超えました。{seconds}秒後に再試行してください。"
+  }
+}

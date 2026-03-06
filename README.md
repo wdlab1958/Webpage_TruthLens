@@ -3,28 +3,75 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-2.6.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.8.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
+![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
 ![Test](https://img.shields.io/badge/tests-89%2F89%20PASS-brightgreen.svg)
-![Updated](https://img.shields.io/badge/updated-2026--02--19-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--03--06-green.svg)
 
 차세대 멀티모달 에이전틱 AI 기반 딥페이크 탐지 시스템
 
 [기능](#-주요-기능) •
 [아키텍처](#-시스템-아키텍처) •
 [설치](#-설치-방법) •
+[대시보드](#-react-대시보드) •
 [사용법](#-사용-방법) •
 [API](#-api-문서) •
-[에이전트](#-멀티-에이전트-프레임워크)
+[에이전트](#-멀티-에이전트-프레임워크) •
+[사용자 가이드](TruthLens_Users_Guide.md)
 
 </div>
 
 ---
 
-## 최근 업데이트 (2026-02-19)
+## 최근 업데이트 (2026-03-06)
+
+**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 6, 2026**
+
+### v2.8.0 — React Dashboard + 실시간 BI + 분석 이력 + 사용자 가이드
+
+TruthLens v2.8.0은 React/Vite 기반 프로덕션 대시보드를 완성하고, 실시간 BI 통계와 분석 이력 기능을 구현한 업데이트입니다.
+
+#### 1. React Dashboard (14개 페이지)
+- **AnalyzePage**: 파일 업로드 및 URL(YouTube 등) 기반 미디어 분석, WebSocket 실시간 진행 상태 표시
+- **ResultsPage**: 판정 결과 카드, 모달리티 레이더 차트, 증거 체인, PDF/Excel 리포트 다운로드
+- **HistoryPage**: 분석 이력 테이블 (검색, 페이지네이션, 10초 자동 갱신)
+- **BIPage**: KPI 카드 4종, 일일 요청 차트, 판정 분포 파이 차트, 모델 성능 추이 (10초 자동 갱신)
+- **AgentSettingsPage**: LangGraph Pipeline/CrewAI Experts/Fusion Weights 3탭 구성
+- **AutoGenDebatePage**: 토론 설정 (모델, 라운드, 임계값, 1v1/Group Chat), 토론 이력 및 대화 내역
+- **LLMSettingsPage**: Ollama 연결 관리, 모델 Pull/Delete, 성능 파라미터 설정
+- **ADAGRedTeamPage**: 4개 공격 모듈 파라미터 설정, 테스트 실행, 결과 대시보드
+- **AdminPage / OrganizationsPage / ApiKeysPage**: 사용자/조직/API 키 관리
+- **SettingsPage**: 다국어(4개국어) 설정, 프로필, 이메일 인증, 비밀번호 변경
+- **ApiDocsPage**: SDK 예제 (Python/TypeScript/cURL), 엔드포인트 목록
+- **LoginPage**: 인증 (로그인/회원가입)
+
+#### 2. 분석 이력 시스템 구현
+- 분석 완료 시 자동으로 이력이 기록되며 디스크에 영구 저장됨 (`logs/analysis_history.json`)
+- 동기(upload), 비동기(URL), 폴링(status/v2) 세 경로 모두에서 이력이 기록됨
+- 중복 방지, 최대 500건 보관, 서버 재시작 시 자동 복원
+
+#### 3. 실시간 BI 대시보드
+- `/ai/detect/analytics`: 실제 분석 데이터 기반 verdict 분포, 일별 성능 추이 생성
+- `/ai/usage/stats`: 실제 평균 응답 시간, 일별 요청 수 집계
+- 프론트엔드 10초 간격 자동 갱신 (`refetchInterval`)
+
+#### 4. 백엔드 안정성 개선
+- NaN/Inf JSON 직렬화 오류 수정 (`_sanitize_floats`)
+- YouTube URL 분석 시 yt-dlp 통합 (동영상 플랫폼 자동 감지)
+- URL 다운로드 실패 시 `__failed__` 상태 반환 (무한 PROCESSING 방지)
+- 45개 REST API + 2 WebSocket 엔드포인트
+
+#### 5. 사용자 가이드
+- [TruthLens_Users_Guide.md](TruthLens_Users_Guide.md) — 전체 대시보드 사용자 가이드 (문어체)
+- 14개 페이지별 상세 사용법, Agent/AutoGen/LLM/ADAG 파라미터 설명 포함
+
+---
+
+### 이전 업데이트 (2026-02-19)
 
 **Editor: Brian Lee - A3 Security AITF Working Group | Date: February 19, 2026**
 
@@ -383,6 +430,48 @@ else: verdict = "UNCERTAIN"  # → AutoGen 토론 트리거
 
 ---
 
+## React 대시보드
+
+TruthLens v2.8.0은 React/Vite 기반 프로덕션 대시보드를 제공합니다.
+
+### 실행 방법
+
+```bash
+# 1. AI Core 백엔드 실행 (포트 7000)
+cd services/ai-core
+python3 -m uvicorn api.server:app --host 0.0.0.0 --port 7000
+
+# 2. Dashboard 프론트엔드 실행 (포트 7001)
+cd services/dashboard
+npm install
+npm run dev
+```
+
+브라우저에서 `http://localhost:7001` 으로 접속합니다.
+
+### 대시보드 구성 (14개 페이지)
+
+| 카테고리 | 페이지 | 경로 | 기능 |
+|---------|--------|------|------|
+| **Detection** | Analyze | `/` | 파일 업로드/URL 분석, WebSocket 실시간 진행 |
+| | Results | `/results/:jobId` | 판정 카드, 레이더 차트, 증거 체인, 리포트 |
+| | History | `/history` | 분석 이력 테이블, 검색, 페이지네이션 |
+| | BI Dashboard | `/bi` | KPI 4종, 차트 3종, 10초 자동 갱신 |
+| **Management** | Admin | `/admin` | 사용자 역할 관리 |
+| | Organizations | `/admin/organizations` | 조직/구독 플랜 관리 |
+| | API Keys | `/admin/api-keys` | API 키 발급/재생성 |
+| **Agentic AI** | Agent Settings | `/agent-settings` | LangGraph Pipeline + CrewAI + Fusion |
+| | AutoGen Debate | `/autogen-debate` | 토론 설정/이력 (1v1/GroupChat) |
+| | LLM / Ollama | `/llm-settings` | 모델 관리, 성능 파라미터 |
+| | ADAG Red Team | `/adag-redteam` | 4개 공격 모듈, 테스트 실행/결과 |
+| **System** | Settings | `/settings` | 다국어(4개), 프로필, 비밀번호 |
+| | API Docs | `/api-docs` | SDK 예제, 엔드포인트 목록 |
+| | Login | `/login` | 인증 (로그인/회원가입) |
+
+> 상세 사용법은 [TruthLens 사용자 가이드](TruthLens_Users_Guide.md)를 참조하세요.
+
+---
+
 ## 빠른 시작
 
 ### 1분 설치 및 실행
@@ -730,8 +819,15 @@ TruthLens/
 │   ├── audit/                              감사 로그 (JSONL)
 │   └── errors/                             에러 로그
 │
+├── services/                               마이크로서비스
+│   ├── ai-core/                            FastAPI AI Core 서버 (포트 7000)
+│   │   └── src/api/server.py              REST API + WebSocket (45개 엔드포인트)
+│   └── dashboard/                          React 대시보드 (포트 7001)
+│       └── src/pages/                     14개 페이지 컴포넌트
+│
 ├── requirements.txt                        Python 의존성
 ├── docker-compose.yml                      Docker 설정
+├── TruthLens_Users_Guide.md               대시보드 사용자 가이드
 ├── TEST_REPORT.md                          테스트 결과 리포트 (89/89 PASS)
 ├── Implement_Agentic_AI.md                 에이전틱 AI 구현 문서
 ├── Implement_multi-agent.md                멀티 에이전트 구현 문서
@@ -1009,9 +1105,37 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 - [x] 패키지 상태 모니터링 UI
 - [x] 89/89 테스트 100% PASS 달성
 
+### Phase 7: React Dashboard + 실시간 BI (완료 - v2.8.0)
+
+- [x] React/Vite 프로덕션 대시보드 14개 페이지
+- [x] WebSocket 실시간 분석 진행 상태 + 폴링 Fallback
+- [x] 분석 이력 영구 저장 (디스크 기반, 서버 재시작 복원)
+- [x] 실시간 BI 대시보드 (10초 자동 갱신, 실제 데이터 기반)
+- [x] 에이전트/LLM/ADAG 설정 관리 UI
+- [x] YouTube/동영상 플랫폼 URL 분석 (yt-dlp 통합)
+- [x] 45개 REST API + 2 WebSocket 엔드포인트
+- [x] 다국어(4개국어) 지원, RBAC 3단계 역할 관리
+- [x] [사용자 가이드](TruthLens_Users_Guide.md) 작성
+
 ---
 
 ## 변경 이력 (Changelog)
+
+### v2.8.0 (2026-03-06) - React Dashboard + 실시간 BI
+
+- React/Vite 프로덕션 대시보드 14개 페이지 구현
+- 분석 이력 시스템: 디스크 영구 저장, 서버 재시작 복원, 중복 방지
+- 실시간 BI: 실제 데이터 기반 KPI/차트, 10초 자동 갱신
+- Agent Settings: LangGraph Pipeline (12노드) + CrewAI (6에이전트) + Fusion 가중치
+- AutoGen Debate: 1v1/GroupChat 토론 설정, 토론 이력 및 Transcript
+- LLM/Ollama: 모델 Pull/Delete, 성능 파라미터 (Temperature, Top P, Context Window)
+- ADAG Red Team: 4개 공격 모듈 파라미터 설정, 테스트 실행, 결과 대시보드
+- YouTube URL 분석: yt-dlp 통합, 동영상 플랫폼 자동 감지
+- NaN/Inf 직렬화 오류 수정, URL 다운로드 실패 상태 처리
+- 45개 REST API + 2 WebSocket 엔드포인트
+- [TruthLens 사용자 가이드](TruthLens_Users_Guide.md) 작성
+
+---
 
 ### v2.6.0 (2026-02-19) - Multi-Agentic AI 통합
 

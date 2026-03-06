@@ -1,0 +1,139 @@
+{
+  "app": {
+    "name": "TruthLens",
+    "subtitle": "深度伪造检测平台 v2.0"
+  },
+  "nav": {
+    "analyze": "分析",
+    "results": "结果",
+    "history": "历史记录",
+    "bi": "BI仪表盘",
+    "admin": "管理员",
+    "settings": "设置",
+    "profile": "个人资料",
+    "apiDocs": "API文档",
+    "logout": "退出登录"
+  },
+  "analyze": {
+    "title": "媒体分析",
+    "mode": {
+      "rapid": "快速",
+      "standard": "标准",
+      "precise": "精密"
+    },
+    "dropzone": {
+      "active": "将文件拖放到此处",
+      "default": "拖放或点击上传文件",
+      "hint": "视频、图片、音频（最大500MB）"
+    },
+    "url": {
+      "label": "或通过URL分析",
+      "placeholder": "https://youtube.com/watch?v=...",
+      "submit": "开始分析"
+    },
+    "started": "分析已开始",
+    "uploadFailed": "上传失败"
+  },
+  "results": {
+    "title": "分析结果",
+    "verdict": {
+      "REAL": "真实",
+      "FAKE": "检测到深度伪造",
+      "UNCERTAIN": "无法判定"
+    },
+    "confidence": "置信度",
+    "processedIn": "处理时间：{time}秒",
+    "analyzing": "分析中...",
+    "processing": "处理中",
+    "modalityScores": "模态评分",
+    "evidenceChain": "证据链",
+    "explanation": "AI分析说明",
+    "download": {
+      "pdf": "PDF",
+      "excel": "Excel"
+    },
+    "reportFailed": "报告下载失败"
+  },
+  "history": {
+    "title": "分析历史",
+    "search": "搜索...",
+    "columns": {
+      "date": "日期",
+      "type": "类型",
+      "verdict": "判定",
+      "confidence": "置信度",
+      "time": "耗时"
+    },
+    "loading": "加载中...",
+    "empty": "暂无分析记录",
+    "page": "第 {current} 页 / 共 {total} 页",
+    "prev": "上一页",
+    "next": "下一页"
+  },
+  "bi": {
+    "title": "BI仪表盘",
+    "totalAnalyses": "总分析数",
+    "fakesDetected": "检测到的伪造",
+    "avgResponse": "平均响应时间",
+    "accuracy": "准确率",
+    "dailyRequests": "每日请求（30天）",
+    "verdictDist": "判定分布",
+    "performance": "模型性能趋势"
+  },
+  "admin": {
+    "title": "管理面板",
+    "users": {
+      "title": "用户管理",
+      "name": "姓名",
+      "email": "邮箱",
+      "role": "角色",
+      "status": "状态",
+      "actions": "操作",
+      "active": "活跃",
+      "inactive": "未激活",
+      "roleUpdated": "角色已更新",
+      "roleUpdateFailed": "角色更新失败"
+    },
+    "apiKey": {
+      "title": "我的API密钥",
+      "regenerate": "重新生成API密钥",
+      "regenerating": "生成中...",
+      "regenerated": "API密钥已重新生成",
+      "regenerateFailed": "重新生成失败",
+      "warning": "警告：重新生成将使当前API密钥失效。"
+    },
+    "org": {
+      "title": "组织管理",
+      "plan": "计划",
+      "quota": "月度配额",
+      "used": "已使用",
+      "remaining": "剩余"
+    }
+  },
+  "settings": {
+    "title": "设置",
+    "language": "语言",
+    "theme": "主题",
+    "notifications": "通知设置",
+    "profile": "个人信息",
+    "changePassword": "修改密码",
+    "emailVerification": "邮箱验证",
+    "verified": "已验证",
+    "unverified": "未验证",
+    "requestCode": "发送验证码",
+    "verifyCode": "验证",
+    "codeSent": "验证码已发送",
+    "verifySuccess": "邮箱验证成功"
+  },
+  "common": {
+    "loading": "加载中...",
+    "error": "发生错误",
+    "save": "保存",
+    "cancel": "取消",
+    "confirm": "确认",
+    "delete": "删除",
+    "edit": "编辑",
+    "close": "关闭",
+    "na": "N/A"
+  }
+}

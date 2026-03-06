@@ -1,0 +1,425 @@
+"""
+crewai_verdict.py - CrewAI Multi-Expert Verdict System
+
+Replaces simple threshold-based verdict with a CrewAI Crew of 4 specialist agents
+that deliberate on detection evidence using local Ollama models.
+"""
+import asyncio
+import json
+from typing import Dict, Any, Optional
+from pathlib import Path
+from loguru import logger
+import yaml
+
+# Graceful import with availability flag
+CREWAI_AVAILABLE = False
+try:
+    from crewai import Agent, Task, Crew, Process, LLM
+    CREWAI_AVAILABLE = True
+    logger.info("CrewAI loaded successfully")
+except ImportError:
+    logger.warning("CrewAI not available - will use fallback verdict logic")
+
+
+def _load_agents_config() -> Dict[str, Any]:
+    """Load agent configuration from YAML."""
+    config_path = Path(__file__).resolve().parent.parent / "config" / "agents_config.yaml"
+    if config_path.exists():
+        with open(config_path, 'r', encoding='utf-8') as f:
+            return yaml.safe_load(f) or {}
+    return {}
+
+
+class CrewAIVerdictSystem:
+    """CrewAI-based multi-expert verdict deliberation system."""
+
+    def __init__(self):
+        self.config = _load_agents_config().get("crewai", {})
+        self.enabled = self.config.get("enabled", False) and CREWAI_AVAILABLE
+        self._llm = None
+
+        if self.enabled:
+            try:
+                model_name = self.config.get("model_name", "ollama/llama3.2:3b")
+                self._llm = LLM(
+                    model=model_name,
+                    base_url="http://localhost:11434",
+                )
+                logger.info(f"CrewAI verdict system initialized with model: {model_name}")
+            except Exception as e:
+                logger.warning(f"CrewAI LLM initialization failed: {e}")
+                self.enabled = False
+        else:
+            logger.info("CrewAI verdict system disabled or unavailable")
+
+    def _build_evidence_summary(self, state: Dict[str, Any]) -> str:
+        """Build a text summary of all detection evidence for the agents."""
+        parts = []
+
+        fusion_scores = state.get("fusion_scores", {})
+        if fusion_scores:
+            parts.append("=== Fusion Scores ===")
+            for k, v in fusion_scores.items():
+                parts.append(f"  {k}: {v:.3f}" if isinstance(v, (int, float)) else f"  {k}: {v}")
+
+        visual = state.get("visual_result", {})
+        if visual and not visual.get("skipped"):
+            parts.append("\n=== Visual Analysis ===")
+            parts.append(f"  Fake probability: {visual.get('fake_probability', 'N/A')}")
+            parts.append(f"  Method: {visual.get('method', 'N/A')}")
+            parts.append(f"  Suspicious: {visual.get('is_suspicious', 'N/A')}")
+            parts.append(f"  Laplacian: {visual.get('average_laplacian', 'N/A')}")
+            parts.append(f"  Face detection rate: {visual.get('face_detection_rate', 'N/A')}")
+
+        audio = state.get("audio_result", {})
+        if audio and not audio.get("skipped"):
+            parts.append("\n=== Audio Analysis ===")
+            parts.append(f"  Fake probability: {audio.get('fake_probability', 'N/A')}")
+            parts.append(f"  MFCC std: {audio.get('mfcc_std', 'N/A')}")
+            parts.append(f"  Suspicious: {audio.get('is_suspicious', 'N/A')}")
+
+        bio = state.get("biological_result", {})
+        if bio and not bio.get("skipped"):
+            parts.append("\n=== Biological Signal Analysis ===")
+            parts.append(f"  Fake probability: {bio.get('fake_probability', 'N/A')}")
+            rppg = bio.get("rppg", {})
+            if rppg:
+                parts.append(f"  Heart rate: {rppg.get('heart_rate', 'N/A')} BPM")
+                parts.append(f"  HRV: {rppg.get('hrv', 'N/A')}")
+                parts.append(f"  SNR: {rppg.get('snr', 'N/A')} dB")
+                parts.append(f"  Valid: {rppg.get('is_valid', 'N/A')}")
+            validity = bio.get("physiological_validity", {})
+            if validity:
+                parts.append(f"  Physiological validity confidence: {validity.get('confidence', 'N/A')}")
+
+        # OCR / Text Forensics results
+        ocr = state.get("ocr_result", {})
+        if ocr and not ocr.get("skipped"):
+            parts.append("\n=== OCR / Text Forensics ===")
+            parts.append(f"  Total text regions: {ocr.get('total_regions', 0)}")
+            parts.append(f"  OCR fake probability: {ocr.get('fake_probability', 'N/A')}")
+            consistency = ocr.get("consistency", {})
+            parts.append(f"  Text consistency score: {consistency.get('score', 'N/A')}")
+            if consistency.get("anomalies"):
+                for a in consistency["anomalies"][:3]:
+                    parts.append(f"  Anomaly: {a.get('type', '')}: {a.get('text', '')[:50]}")
+
+        text_forensics = state.get("text_forensics_result", {})
+        if text_forensics and not text_forensics.get("skipped"):
+            parts.append(f"  Forgery score: {text_forensics.get('forgery_score', 'N/A')}")
+            for f in text_forensics.get("findings", [])[:3]:
+                parts.append(f"  Finding: [{f.get('severity', '')}] {f.get('description', '')}")
+
+        # A/V Sync results
+        av_sync = state.get("av_sync_result", {})
+        if av_sync and not av_sync.get("skipped"):
+            parts.append("\n=== A/V Synchronization ===")
+            parts.append(f"  Fake probability: {av_sync.get('fake_probability', 'N/A')}")
+            parts.append(f"  Suspicious: {av_sync.get('is_suspicious', 'N/A')}")
+            lip_sync = av_sync.get("lip_sync", {})
+            if lip_sync:
+                parts.append(f"  Lip sync correlation: {lip_sync.get('correlation', 'N/A')}")
+                parts.append(f"  Lip sync delay: {lip_sync.get('delay_ms', 'N/A')}ms")
+            speaker = av_sync.get("speaker_consistency", {})
+            if speaker:
+                parts.append(f"  Speaker consistent: {speaker.get('is_consistent', 'N/A')}")
+
+        # Cross-modal results
+        cross_modal = state.get("cross_modal_result", {})
+        if cross_modal and not cross_modal.get("skipped"):
+            parts.append("\n=== Cross-Modal Verification ===")
+            parts.append(f"  Verdict: {cross_modal.get('verdict', 'N/A')}")
+            parts.append(f"  Overall score: {cross_modal.get('overall_score', 'N/A')}")
+            anomaly_summary = cross_modal.get("anomaly_summary", {})
+            if anomaly_summary:
+                parts.append(f"  Anomalies: {anomaly_summary.get('total', 0)} "
+                            f"(critical={anomaly_summary.get('critical', 0)}, "
+                            f"high={anomaly_summary.get('high', 0)})")
+
+        explanation = state.get("explanation", "")
+        if explanation:
+            parts.append(f"\n=== XAI Explanation ===\n{explanation}")
+
+        return "\n".join(parts) if parts else "No detection evidence available."
+
+    def _fallback_verdict(self, state: Dict[str, Any]) -> Dict[str, Any]:
+        """Original threshold-based verdict logic as fallback."""
+        fusion_scores = state.get("fusion_scores", {})
+        final_prob = fusion_scores.get("final", 0.5)
+
+        if final_prob >= 0.65:
+            verdict = "FAKE"
+        elif final_prob <= 0.35:
+            verdict = "REAL"
+        else:
+            verdict = "UNCERTAIN"
+
+        confidence = abs(final_prob - 0.5) * 2
+
+        evidence = []
+        if bio := state.get("biological_result"):
+            if not bio.get("skipped"):
+                if anomalies := bio.get("eye_blink", {}).get("anomalies"):
+                    evidence.extend([
+                        {"type": "biological", "finding": a["description"], "severity": a["severity"]}
+                        for a in anomalies
+                    ])
+
+        return {
+            "verdict": verdict,
+            "confidence": confidence,
+            "evidence": evidence,
+            "method": "threshold_fallback",
+            "reasoning": f"Threshold-based verdict: final_prob={final_prob:.3f}"
+        }
+
+    async def deliberate(self, state: Dict[str, Any],
+                         rag_context: str = "") -> Dict[str, Any]:
+        """
+        Run CrewAI multi-expert deliberation on detection results.
+
+        Args:
+            state: Current DetectionState dictionary
+            rag_context: Optional RAG similar case context
+
+        Returns:
+            Dict with verdict, confidence, evidence, and reasoning
+        """
+        if not self.enabled:
+            logger.info("CrewAI disabled, using fallback verdict")
+            return self._fallback_verdict(state)
+
+        try:
+            evidence_summary = self._build_evidence_summary(state)
+            if rag_context:
+                evidence_summary += f"\n{rag_context}"
+
+            agents_config = self.config.get("agents", {})
+            verbose = self.config.get("verbose", False)
+            max_iter = self.config.get("max_iter", 3)
+            process_mode = self.config.get("process_mode", "sequential")
+            enable_memory = self.config.get("enable_memory", False)
+
+            # Create 6 specialist agents (Phase 1.4 expansion)
+            visual_expert = Agent(
+                role=agents_config.get("visual_forensics_expert", {}).get("role", "Visual Forensics Expert"),
+                goal=agents_config.get("visual_forensics_expert", {}).get("goal", "Analyze visual artifacts"),
+                backstory=agents_config.get("visual_forensics_expert", {}).get("backstory", "Senior visual forensics analyst"),
+                llm=self._llm, verbose=verbose, allow_delegation=False, max_iter=max_iter,
+            )
+
+            audio_expert = Agent(
+                role=agents_config.get("audio_forensics_expert", {}).get("role", "Audio Forensics Expert"),
+                goal=agents_config.get("audio_forensics_expert", {}).get("goal", "Analyze audio signals"),
+                backstory=agents_config.get("audio_forensics_expert", {}).get("backstory", "Audio forensics specialist"),
+                llm=self._llm, verbose=verbose, allow_delegation=False, max_iter=max_iter,
+            )
+
+            biometric_analyst = Agent(
+                role=agents_config.get("biometric_analyst", {}).get("role", "Biometric Analyst"),
+                goal=agents_config.get("biometric_analyst", {}).get("goal", "Evaluate biological signals"),
+                backstory=agents_config.get("biometric_analyst", {}).get("backstory", "Biometric signal analyst"),
+                llm=self._llm, verbose=verbose, allow_delegation=False, max_iter=max_iter,
+            )
+
+            # NEW: OCR/Document Expert (Phase 1.4)
+            ocr_expert = Agent(
+                role=agents_config.get("ocr_document_expert", {}).get("role", "OCR/Document Forensics Expert"),
+                goal=agents_config.get("ocr_document_expert", {}).get("goal",
+                    "Analyze text overlays, subtitles, document authenticity, and font consistency"),
+                backstory=agents_config.get("ocr_document_expert", {}).get("backstory",
+                    "You specialize in document forensics and text analysis. You examine OCR-extracted text "
+                    "for manipulation signs, font inconsistencies, and subtitle tampering."),
+                llm=self._llm, verbose=verbose, allow_delegation=False, max_iter=max_iter,
+            )
+
+            # NEW: A/V Sync Expert (Phase 1.4)
+            av_sync_expert = Agent(
+                role=agents_config.get("av_sync_expert", {}).get("role", "Audio-Visual Synchronization Expert"),
+                goal=agents_config.get("av_sync_expert", {}).get("goal",
+                    "Analyze lip-sync accuracy, speaker consistency, and cross-modal coherence"),
+                backstory=agents_config.get("av_sync_expert", {}).get("backstory",
+                    "You are an expert in audio-visual synchronization analysis. You detect mismatches "
+                    "between lip movements and speech, speaker voice consistency, and cross-modal anomalies."),
+                llm=self._llm, verbose=verbose, allow_delegation=False, max_iter=max_iter,
+            )
+
+            chief_analyst = Agent(
+                role=agents_config.get("chief_analyst", {}).get("role", "Chief Analyst"),
+                goal=agents_config.get("chief_analyst", {}).get("goal", "Synthesize final verdict"),
+                backstory=agents_config.get("chief_analyst", {}).get("backstory", "Lead analyst"),
+                llm=self._llm, verbose=verbose,
+                allow_delegation=(process_mode == "hierarchical"),
+                max_iter=max_iter,
+            )
+
+            # Create tasks for each specialist
+            visual_task = Task(
+                description=f"Analyze the following detection evidence from a visual forensics perspective. "
+                            f"Focus on visual artifacts, face manipulation traces, and image quality anomalies.\n\n"
+                            f"Evidence:\n{evidence_summary}\n\n"
+                            f"Provide your assessment: is this media REAL or FAKE? Include confidence level.",
+                expected_output="Visual forensics assessment with verdict (REAL/FAKE/UNCERTAIN) and reasoning",
+                agent=visual_expert,
+            )
+
+            audio_task = Task(
+                description=f"Analyze the following detection evidence from an audio forensics perspective. "
+                            f"Focus on voice cloning indicators, TTS artifacts, and A/V sync.\n\n"
+                            f"Evidence:\n{evidence_summary}\n\n"
+                            f"Provide your assessment: is this media REAL or FAKE? Include confidence level.",
+                expected_output="Audio forensics assessment with verdict (REAL/FAKE/UNCERTAIN) and reasoning",
+                agent=audio_expert,
+            )
+
+            biometric_task = Task(
+                description=f"Analyze the following detection evidence from a biometric perspective. "
+                            f"Focus on rPPG heart rate validity, eye blink patterns, and physiological consistency.\n\n"
+                            f"Evidence:\n{evidence_summary}\n\n"
+                            f"Provide your assessment: is this media REAL or FAKE? Include confidence level.",
+                expected_output="Biometric assessment with verdict (REAL/FAKE/UNCERTAIN) and reasoning",
+                agent=biometric_analyst,
+            )
+
+            ocr_task = Task(
+                description=f"Analyze the following detection evidence from an OCR/document forensics perspective. "
+                            f"Focus on text overlay manipulation, font inconsistencies, subtitle tampering, and "
+                            f"cross-modal text anomalies.\n\n"
+                            f"Evidence:\n{evidence_summary}\n\n"
+                            f"Provide your assessment: is this media REAL or FAKE? Include confidence level.",
+                expected_output="OCR/Document forensics assessment with verdict (REAL/FAKE/UNCERTAIN) and reasoning",
+                agent=ocr_expert,
+            )
+
+            av_sync_task = Task(
+                description=f"Analyze the following detection evidence from an A/V synchronization perspective. "
+                            f"Focus on lip-sync accuracy, speaker voice consistency, and cross-modal coherence.\n\n"
+                            f"Evidence:\n{evidence_summary}\n\n"
+                            f"Provide your assessment: is this media REAL or FAKE? Include confidence level.",
+                expected_output="A/V sync assessment with verdict (REAL/FAKE/UNCERTAIN) and reasoning",
+                agent=av_sync_expert,
+            )
+
+            chief_task = Task(
+                description=f"You have received assessments from five forensic specialists analyzing the same media. "
+                            f"Synthesize their findings into a final verdict.\n\n"
+                            f"Original evidence:\n{evidence_summary}\n\n"
+                            f"Provide your FINAL VERDICT in this exact format:\n"
+                            f"VERDICT: [REAL/FAKE/UNCERTAIN]\n"
+                            f"CONFIDENCE: [0.0-1.0]\n"
+                            f"REASONING: [your explanation]",
+                expected_output="Final verdict with VERDICT, CONFIDENCE, and REASONING fields",
+                agent=chief_analyst,
+            )
+
+            # Phase 2.3: Support hierarchical process mode
+            all_specialists = [visual_expert, audio_expert, biometric_analyst,
+                               ocr_expert, av_sync_expert]
+            all_tasks = [visual_task, audio_task, biometric_task,
+                         ocr_task, av_sync_task, chief_task]
+
+            if process_mode == "hierarchical":
+                crew = Crew(
+                    agents=all_specialists,
+                    tasks=[chief_task],  # Chief delegates to specialists
+                    process=Process.hierarchical,
+                    manager_agent=chief_analyst,
+                    memory=enable_memory,
+                    verbose=verbose,
+                )
+            else:
+                crew = Crew(
+                    agents=all_specialists + [chief_analyst],
+                    tasks=all_tasks,
+                    process=Process.sequential,
+                    memory=enable_memory,
+                    verbose=verbose,
+                )
+
+            # crew.kickoff() is sync, wrap in executor with 180s timeout
+            loop = asyncio.get_event_loop()
+            try:
+                result = await asyncio.wait_for(
+                    loop.run_in_executor(None, crew.kickoff),
+                    timeout=180
+                )
+            except asyncio.TimeoutError:
+                logger.warning("CrewAI deliberation timed out (180s), using fallback")
+                return self._fallback_verdict(state)
+
+            # Parse the chief analyst's output
+            result_text = str(result)
+            parsed = self._parse_verdict_output(result_text, state)
+
+            logger.info(f"CrewAI verdict: {parsed['verdict']} (confidence: {parsed['confidence']:.2f})")
+            return parsed
+
+        except Exception as e:
+            logger.error(f"CrewAI deliberation failed: {e}, falling back to threshold")
+            return self._fallback_verdict(state)
+
+    def _parse_verdict_output(self, text: str, state: Dict[str, Any]) -> Dict[str, Any]:
+        """Parse the chief analyst's output into structured result."""
+        text_upper = text.upper()
+
+        # Extract verdict
+        verdict = "UNCERTAIN"
+        if "VERDICT:" in text_upper:
+            after_verdict = text_upper.split("VERDICT:")[1].strip()
+            if after_verdict.startswith("FAKE"):
+                verdict = "FAKE"
+            elif after_verdict.startswith("REAL"):
+                verdict = "REAL"
+            elif after_verdict.startswith("UNCERTAIN"):
+                verdict = "UNCERTAIN"
+        elif "FAKE" in text_upper and "REAL" not in text_upper:
+            verdict = "FAKE"
+        elif "REAL" in text_upper and "FAKE" not in text_upper:
+            verdict = "REAL"
+
+        # Extract confidence
+        confidence = 0.5
+        if "CONFIDENCE:" in text_upper:
+            try:
+                conf_str = text_upper.split("CONFIDENCE:")[1].strip().split()[0]
+                conf_val = float(conf_str.strip("[]"))
+                if 0.0 <= conf_val <= 1.0:
+                    confidence = conf_val
+            except (ValueError, IndexError):
+                pass
+
+        # If no explicit confidence, derive from fusion scores
+        if confidence == 0.5:
+            fusion_scores = state.get("fusion_scores", {})
+            final_prob = fusion_scores.get("final", 0.5)
+            confidence = abs(final_prob - 0.5) * 2
+
+        # Build evidence from state
+        evidence = []
+        if bio := state.get("biological_result"):
+            if not bio.get("skipped"):
+                if anomalies := bio.get("eye_blink", {}).get("anomalies"):
+                    evidence.extend([
+                        {"type": "biological", "finding": a["description"], "severity": a["severity"]}
+                        for a in anomalies
+                    ])
+
+        return {
+            "verdict": verdict,
+            "confidence": confidence,
+            "evidence": evidence,
+            "method": "crewai_deliberation",
+            "reasoning": text[:500],
+        }
+
+
+# Module-level singleton
+_crewai_verdict_system: Optional[CrewAIVerdictSystem] = None
+
+
+def get_crewai_verdict_system() -> CrewAIVerdictSystem:
+    """Get or create the CrewAI verdict system singleton."""
+    global _crewai_verdict_system
+    if _crewai_verdict_system is None:
+        _crewai_verdict_system = CrewAIVerdictSystem()
+    return _crewai_verdict_system

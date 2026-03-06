@@ -12,3 +12,10 @@ __pycache__/
 *.onnx
 data/
 datasets/
+
+# Runtime artifacts
+src/.cache/
+src/logs/
+uploads/
+logs/errors/
+*.jsonl

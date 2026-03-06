@@ -1,0 +1,66 @@
+llm:
+  primary:
+    model: llama3.2:3b
+    context_length: 8192
+    temperature: 0.1
+  korean:
+    model: qwen2.5:7b
+    context_length: 8192
+    temperature: 0.1
+  fast:
+    model: llama3.2:3b
+    context_length: 4096
+    temperature: 0.1
+vlm:
+  primary:
+    model: llama3.2-vision:latest
+    context_length: 4096
+    temperature: 0.1
+  high_precision:
+    model: llama3.2-vision:latest
+    context_length: 8192
+    temperature: 0.05
+    use_cases:
+    - 미세 아티팩트 탐지
+    - 고해상도 분석
+  fast:
+    model: llama3.2-vision:latest
+    context_length: 2048
+    temperature: 0.1
+    use_cases:
+    - 대량 스크리닝
+    - 실시간 탐지
+embedding:
+  text:
+    model: nomic-embed-text
+    dimensions: 768
+    use_cases:
+    - 텍스트 유사도
+    - RAG 검색
+model_profiles:
+  lightweight:
+    llm_primary: llama3.2:3b
+    llm_korean: qwen2.5:7b
+    vlm: llama3.2-vision:latest
+    description: Fastest inference, lowest resource usage
+  balanced:
+    llm_primary: llama3.2:8b
+    llm_korean: qwen2.5:14b
+    vlm: llama3.2-vision:latest
+    description: Good balance of speed and accuracy
+  high_accuracy:
+    llm_primary: llama3.3:70b
+    llm_korean: qwen2.5:32b
+    vlm: llama3.2-vision:latest
+    description: Highest accuracy, requires more resources
+ollama:
+  host: http://localhost:11434
+  timeout: 300
+  retry_count: 3
+  servers:
+  - host: http://localhost:11434
+    role: primary
+    models:
+    - llama3.2:3b
+    - qwen2.5:7b
+  load_balancing: round_robin

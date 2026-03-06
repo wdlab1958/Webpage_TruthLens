@@ -1,0 +1,26 @@
+apiVersion: v2
+name: truthlens
+description: TruthLens AaaS - AI-powered Deepfake Detection Platform
+type: application
+version: 2.0.0
+appVersion: "2.0.0"
+keywords:
+  - deepfake
+  - detection
+  - ai
+  - aas
+maintainers:
+  - name: TruthLens Team
+dependencies:
+  - name: postgresql
+    version: "~13.2"
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: redis
+    version: "~18.4"
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
+  - name: minio
+    version: "~13.3"
+    repository: https://charts.bitnami.com/bitnami
+    condition: minio.enabled

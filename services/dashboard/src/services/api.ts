@@ -1,0 +1,161 @@
+import axios, { AxiosError } from 'axios';
+import { useAuthStore } from '../stores/authStore';
+
+/**
+ * Extract a human-readable error message from an API error response.
+ * Handles FastAPI validation errors ({detail: [{type,loc,msg,input}]}),
+ * custom error responses ({message: "..."}), and plain string details.
+ */
+export function getErrorMessage(err: unknown, fallback = 'An error occurred'): string {
+  if (!err || typeof err !== 'object') return fallback;
+  const axiosErr = err as AxiosError<any>;
+  const data = axiosErr.response?.data;
+  if (!data) return axiosErr.message || fallback;
+
+  // Custom error format: {message: "..."}
+  if (typeof data.message === 'string') return data.message;
+
+  // FastAPI detail: string
+  if (typeof data.detail === 'string') return data.detail;
+
+  // FastAPI validation errors: {detail: [{msg: "...", loc: [...]}]}
+  if (Array.isArray(data.detail)) {
+    return data.detail
+      .map((d: any) => {
+        const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
+        return field ? `${field}: ${d.msg}` : d.msg;
+      })
+      .join(', ');
+  }
+
+  // Fallback: try to stringify if it's an object
+  if (typeof data.detail === 'object') return JSON.stringify(data.detail);
+
+  return fallback;
+}
+
+const api = axios.create({
+  baseURL: '/api/v1',
+  timeout: 300000,
+});
+
+api.interceptors.request.use((config) => {
+  const token = useAuthStore.getState().token;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      useAuthStore.getState().logout();
+      window.location.href = '/login';
+    }
+    // Normalize FastAPI validation errors so .message is always a string
+    if (err.response?.data && Array.isArray(err.response.data.detail)) {
+      err.response.data.message = err.response.data.detail
+        .map((d: any) => {
+          const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
+          return field ? `${field}: ${d.msg}` : (d.msg || String(d));
+        })
+        .join(', ');
+    }
+    return Promise.reject(err);
+  },
+);
+
+export const authApi = {
+  login: (email: string, password: string) =>
+    api.post('/auth/login', { email, password }),
+  register: (email: string, password: string, name: string) =>
+    api.post('/auth/register', { email, password, name }),
+  requestCode: (email: string) =>
+    api.post('/auth/request-code', { email }),
+  verifyCode: (email: string, code: string) =>
+    api.post('/auth/verify-code', { email, code }),
+};
+
+export const detectApi = {
+  upload: (file: File, mode = 'standard') => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post(`/detect/upload?analysis_mode=${mode}`, form);
+  },
+  asyncAnalyze: (url: string, mode = 'standard') =>
+    api.post('/detect/url', { url, analysis_mode: mode }),
+  getStatus: (jobId: string) => api.get(`/detect/status/v2/${jobId}`),
+};
+
+export const reportApi = {
+  generate: (jobId: string, language = 'ko', format = 'pdf') =>
+    api.post(`/report/generate/${jobId}`, null, {
+      params: { language, report_format: format },
+    }),
+  download: (jobId: string, format = 'pdf') =>
+    api.get(`/report/download/${jobId}`, {
+      params: { format },
+      responseType: 'blob',
+    }),
+};
+
+export const usageApi = {
+  getStats: (start?: string, end?: string) =>
+    api.get('/usage/stats', { params: { start, end } }),
+};
+
+export const usersApi = {
+  getProfile: () => api.get('/users/me'),
+  listUsers: () => api.get('/users'),
+  updateRole: (userId: string, role: string) =>
+    api.put(`/users/${userId}/role`, { role }),
+  regenerateApiKey: () => api.put('/users/me/api-key'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.put('/users/me/password', { currentPassword, newPassword }),
+};
+
+export const organizationsApi = {
+  getMyOrg: () => api.get('/organizations/me'),
+  getMyQuota: () => api.get('/organizations/me/quota'),
+  listAll: () => api.get('/organizations'),
+  create: (data: { name: string; description?: string; plan?: string }) =>
+    api.post('/organizations', data),
+  updatePlan: (orgId: string, plan: string, monthlyQuota: number) =>
+    api.put(`/organizations/${orgId}/plan`, { plan, monthlyQuota }),
+};
+
+export const agentsApi = {
+  getConfig: () => api.get('/agents/config'),
+  updateConfig: (data: any) => api.put('/agents/config', data),
+  getComparison: () => api.get('/agents/comparison'),
+};
+
+export const pipelineApi = {
+  getConfig: () => api.get('/pipeline/config'),
+  updateConfig: (data: any) => api.put('/pipeline/config', data),
+};
+
+export const autogenApi = {
+  getConfig: () => api.get('/autogen/config'),
+  updateConfig: (data: any) => api.put('/autogen/config', data),
+  getDebateHistory: () => api.get('/debate/history'),
+};
+
+export const ollamaApi = {
+  getConfig: () => api.get('/ollama/config'),
+  updateConfig: (data: any) => api.put('/ollama/config', data),
+  getStatus: () => api.get('/ollama/status'),
+  getModels: () => api.get('/ollama/models'),
+  pullModel: (name: string) => api.post('/ollama/pull', { name }),
+  deleteModel: (name: string) => api.delete(`/ollama/models/${name}`),
+};
+
+export const adagApi = {
+  getStatus: () => api.get('/adag/status'),
+  getResults: () => api.get('/adag/results'),
+  runTest: (data: any) => api.post('/adag/run', data),
+};
+
+export default api;

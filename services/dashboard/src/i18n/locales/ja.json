@@ -1,0 +1,139 @@
+{
+  "app": {
+    "name": "TruthLens",
+    "subtitle": "ディープフェイク検出プラットフォーム v2.0"
+  },
+  "nav": {
+    "analyze": "分析",
+    "results": "結果",
+    "history": "履歴",
+    "bi": "BIダッシュボード",
+    "admin": "管理者",
+    "settings": "設定",
+    "profile": "プロフィール",
+    "apiDocs": "APIドキュメント",
+    "logout": "ログアウト"
+  },
+  "analyze": {
+    "title": "メディア分析",
+    "mode": {
+      "rapid": "高速",
+      "standard": "標準",
+      "precise": "精密"
+    },
+    "dropzone": {
+      "active": "ここにファイルをドロップ",
+      "default": "ドラッグ＆ドロップまたはクリックしてアップロード",
+      "hint": "動画、画像、音声（最大500MB）"
+    },
+    "url": {
+      "label": "またはURLで分析",
+      "placeholder": "https://youtube.com/watch?v=...",
+      "submit": "分析開始"
+    },
+    "started": "分析を開始しました",
+    "uploadFailed": "アップロード失敗"
+  },
+  "results": {
+    "title": "分析結果",
+    "verdict": {
+      "REAL": "本物",
+      "FAKE": "ディープフェイク検出",
+      "UNCERTAIN": "判定不能"
+    },
+    "confidence": "信頼度",
+    "processedIn": "処理時間: {time}秒",
+    "analyzing": "分析中...",
+    "processing": "処理中",
+    "modalityScores": "モダリティスコア",
+    "evidenceChain": "証拠チェーン",
+    "explanation": "AI分析説明",
+    "download": {
+      "pdf": "PDF",
+      "excel": "Excel"
+    },
+    "reportFailed": "レポートのダウンロードに失敗しました"
+  },
+  "history": {
+    "title": "分析履歴",
+    "search": "検索...",
+    "columns": {
+      "date": "日付",
+      "type": "タイプ",
+      "verdict": "判定",
+      "confidence": "信頼度",
+      "time": "所要時間"
+    },
+    "loading": "読み込み中...",
+    "empty": "分析記録がありません",
+    "page": "{current} / {total} ページ",
+    "prev": "前へ",
+    "next": "次へ"
+  },
+  "bi": {
+    "title": "BIダッシュボード",
+    "totalAnalyses": "総分析数",
+    "fakesDetected": "検出されたフェイク",
+    "avgResponse": "平均応答時間",
+    "accuracy": "精度",
+    "dailyRequests": "日別リクエスト（30日）",
+    "verdictDist": "判定分布",
+    "performance": "モデル性能推移"
+  },
+  "admin": {
+    "title": "管理者パネル",
+    "users": {
+      "title": "ユーザー管理",
+      "name": "名前",
+      "email": "メール",
+      "role": "役割",
+      "status": "ステータス",
+      "actions": "操作",
+      "active": "アクティブ",
+      "inactive": "非アクティブ",
+      "roleUpdated": "役割が更新されました",
+      "roleUpdateFailed": "役割の更新に失敗しました"
+    },
+    "apiKey": {
+      "title": "マイAPIキー",
+      "regenerate": "APIキーを再生成",
+      "regenerating": "再生成中...",
+      "regenerated": "APIキーが再生成されました",
+      "regenerateFailed": "再生成に失敗しました",
+      "warning": "警告：再生成すると現在のAPIキーが無効になります。"
+    },
+    "org": {
+      "title": "組織管理",
+      "plan": "プラン",
+      "quota": "月間クォータ",
+      "used": "使用量",
+      "remaining": "残り"
+    }
+  },
+  "settings": {
+    "title": "設定",
+    "language": "言語",
+    "theme": "テーマ",
+    "notifications": "通知設定",
+    "profile": "プロフィール情報",
+    "changePassword": "パスワード変更",
+    "emailVerification": "メール認証",
+    "verified": "認証済み",
+    "unverified": "未認証",
+    "requestCode": "認証コードを送信",
+    "verifyCode": "認証する",
+    "codeSent": "認証コードを送信しました",
+    "verifySuccess": "メール認証が完了しました"
+  },
+  "common": {
+    "loading": "読み込み中...",
+    "error": "エラーが発生しました",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "confirm": "確認",
+    "delete": "削除",
+    "edit": "編集",
+    "close": "閉じる",
+    "na": "N/A"
+  }
+}

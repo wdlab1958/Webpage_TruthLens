@@ -1,0 +1,244 @@
+"""Celery task definitions for TruthLens async processing."""
+
+import os
+import time
+import uuid
+import hashlib
+import json
+from datetime import datetime, timedelta
+from typing import Optional
+from loguru import logger
+
+from core.celery_app import app
+
+
+@app.task(bind=True, name="api.celery_tasks.analyze_media_task", queue="analysis",
+          max_retries=2, default_retry_delay=30)
+def analyze_media_task(self, job_id: str, file_path: str, options: dict = None):
+    """Main analysis task - runs the full detection pipeline."""
+    import asyncio
+    from core.database import async_session, AnalysisJob, AnalysisResult, AuditLog
+
+    options = options or {}
+
+    def update_progress(progress: int, step: str):
+        self.update_state(state="PROGRESS", meta={"progress": progress, "step": step})
+        try:
+            from core.redis_client import RedisClient
+            import redis as sync_redis
+            r = sync_redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True)
+            r.setex(f"progress:{job_id}", 3600, json.dumps({"progress": progress, "step": step}))
+        except Exception:
+            pass
+
+    try:
+        update_progress(5, "Initializing pipeline")
+
+        # Import the detector
+        from agents.langgraph_orchestrator import TruthLensDeepfakeDetector
+        detector = TruthLensDeepfakeDetector()
+
+        update_progress(10, "Preprocessing")
+
+        # Run analysis
+        start_time = time.time()
+        result = asyncio.get_event_loop().run_until_complete(
+            detector.analyze(file_path, options=options)
+        ) if not asyncio.get_event_loop().is_running() else asyncio.run(
+            detector.analyze(file_path, options=options)
+        )
+
+        processing_time_ms = int((time.time() - start_time) * 1000)
+        update_progress(90, "Analysis complete")
+
+        # Save to database
+        async def save_results():
+            async with async_session() as session:
+                job = await session.get(AnalysisJob, uuid.UUID(job_id))
+                if job:
+                    job.status = "DONE"
+                    job.verdict = result.get("verdict", "UNCERTAIN")
+                    job.confidence_score = result.get("confidence", 0.0)
+                    job.processing_time_ms = processing_time_ms
+                    job.model_version = result.get("model_version", "v2.0")
+
+                    # Save per-modality results
+                    for modality, data in result.get("modality_scores", {}).items():
+                        ar = AnalysisResult(
+                            job_id=job.id,
+                            modality=modality,
+                            score=data.get("score", 0.0),
+                            verdict=data.get("verdict"),
+                            evidence=data.get("evidence", {}),
+                            processing_time_ms=data.get("processing_time_ms"),
+                        )
+                        session.add(ar)
+
+                    # Audit log
+                    file_hash = job.file_hash
+                    audit = AuditLog(
+                        job_id=job.id,
+                        user_id=job.user_id,
+                        action="ANALYSIS_COMPLETE",
+                        input_media_hash=file_hash,
+                        verdict=job.verdict,
+                        confidence=job.confidence_score,
+                        risk_level=result.get("risk_level", "MEDIUM"),
+                        human_review_required=job.confidence_score < 0.7 if job.confidence_score else True,
+                        model_version=job.model_version,
+                        processing_node=os.getenv("HOSTNAME", "worker-1"),
+                        data_retention_until=datetime.utcnow() + timedelta(days=365 * 5),
+                    )
+                    session.add(audit)
+                    await session.commit()
+
+        asyncio.run(save_results())
+
+        update_progress(95, "Saved to database")
+        return {
+            "job_id": job_id,
+            "verdict": result.get("verdict"),
+            "confidence": result.get("confidence"),
+            "processing_time_ms": processing_time_ms,
+        }
+
+    except Exception as exc:
+        logger.error(f"Analysis task failed for job {job_id}: {exc}")
+        # Mark job as failed
+        try:
+            import asyncio
+            async def mark_failed():
+                async with async_session() as session:
+                    job = await session.get(AnalysisJob, uuid.UUID(job_id))
+                    if job:
+                        job.status = "FAILED"
+                        job.error_message = str(exc)
+                        await session.commit()
+            asyncio.run(mark_failed())
+        except Exception:
+            pass
+        raise self.retry(exc=exc)
+
+
+@app.task(bind=True, name="api.celery_tasks.generate_report_task", queue="reports")
+def generate_report_task(self, job_id: str, language: str = "ko", report_format: str = "pdf"):
+    """Generate analysis report (PDF, Excel, HTML)."""
+    logger.info(f"Generating {report_format} report for job {job_id} in {language}")
+
+    try:
+        import asyncio
+        from core.database import async_session, AnalysisJob, AnalysisResult
+        from reporters.report_generator import ReportGenerator
+
+        async def generate():
+            async with async_session() as session:
+                job = await session.get(AnalysisJob, uuid.UUID(job_id))
+                if not job:
+                    raise ValueError(f"Job {job_id} not found")
+
+                generator = ReportGenerator()
+                report_bytes = await generator.generate(
+                    job=job,
+                    language=language,
+                    output_format=report_format,
+                )
+
+                # Save to MinIO
+                from core.minio_client import get_storage_client, BUCKET_REPORTS
+                storage = get_storage_client()
+                ext = report_format
+                object_name = f"{job_id}/report.{ext}"
+                content_type = {
+                    "pdf": "application/pdf",
+                    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "html": "text/html",
+                }.get(ext, "application/octet-stream")
+
+                storage_path = storage.upload_bytes(
+                    BUCKET_REPORTS, object_name, report_bytes, content_type
+                )
+                return {"storage_path": storage_path, "format": report_format}
+
+        return asyncio.run(generate())
+    except Exception as exc:
+        logger.error(f"Report generation failed for job {job_id}: {exc}")
+        raise
+
+
+@app.task(name="api.celery_tasks.notify_completion_task", queue="notifications")
+def notify_completion_task(job_id: str, webhook_url: str = None, email: str = None):
+    """Send completion notification via webhook or email."""
+    logger.info(f"Sending notification for job {job_id}")
+
+    if webhook_url:
+        import httpx
+        try:
+            httpx.post(webhook_url, json={"job_id": job_id, "status": "DONE"}, timeout=10)
+        except Exception as e:
+            logger.error(f"Webhook notification failed: {e}")
+
+    if email:
+        logger.info(f"Email notification to {email} for job {job_id}")
+        # Email sending via SMTP would go here
+
+
+@app.task(name="api.celery_tasks.adag_auto_loop_task")
+def adag_auto_loop_task():
+    """ADAG Red/Blue team auto loop - runs daily at 2 AM."""
+    logger.info("Starting ADAG auto loop")
+    try:
+        import asyncio
+        from agents.adag_manager import ADAGManager, ADAGConfig
+        config = ADAGConfig()
+        manager = ADAGManager(config)
+        asyncio.run(manager.run_auto_loop())
+        logger.info("ADAG auto loop completed")
+    except Exception as e:
+        logger.error(f"ADAG auto loop failed: {e}")
+
+
+@app.task(name="api.celery_tasks.db_backup_task")
+def db_backup_task():
+    """Daily PostgreSQL backup to MinIO."""
+    import subprocess
+    from core.minio_client import get_storage_client, BUCKET_BACKUPS
+
+    db_url = os.getenv("DATABASE_URL", "")
+    timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    backup_file = f"/tmp/truthlens_backup_{timestamp}.sql"
+
+    try:
+        subprocess.run(
+            ["pg_dump", db_url, "-f", backup_file],
+            check=True, timeout=300,
+        )
+        storage = get_storage_client()
+        storage.upload_file(BUCKET_BACKUPS, f"db/{timestamp}.sql", backup_file)
+        os.remove(backup_file)
+        logger.info(f"DB backup completed: {timestamp}")
+    except Exception as e:
+        logger.error(f"DB backup failed: {e}")
+
+
+@app.task(name="api.celery_tasks.cleanup_expired_files_task")
+def cleanup_expired_files_task():
+    """Clean up expired upload files."""
+    logger.info("Cleaning up expired files")
+
+
+@app.task(name="api.celery_tasks.reset_monthly_quotas_task")
+def reset_monthly_quotas_task():
+    """Reset monthly API usage quotas for all organizations."""
+    import asyncio
+    from core.database import async_session, Organization
+    from sqlalchemy import update
+
+    async def reset():
+        async with async_session() as session:
+            await session.execute(
+                update(Organization).values(used_quota=0)
+            )
+            await session.commit()
+            logger.info("Monthly quotas reset")
+
+    asyncio.run(reset())

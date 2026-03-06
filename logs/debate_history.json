@@ -1,0 +1,58 @@
+[
+  {
+    "timestamp": 1771485893.8986433,
+    "fusion_final": 0.5,
+    "debate_verdict": "REAL",
+    "debate_confidence": 0.85,
+    "debate_mode": "1v1",
+    "rounds": 7
+  },
+  {
+    "timestamp": 1771500858.4178138,
+    "fusion_final": 0.48526315789473684,
+    "debate_verdict": "REAL",
+    "debate_confidence": 0.85,
+    "debate_mode": "1v1",
+    "rounds": 7
+  },
+  {
+    "timestamp": 1771502929.5981145,
+    "fusion_final": 0.4221052631578947,
+    "debate_verdict": "REAL",
+    "debate_confidence": 0.65,
+    "debate_mode": "1v1",
+    "rounds": 7
+  },
+  {
+    "timestamp": 1771503826.2244828,
+    "fusion_final": 0.5378947368421053,
+    "debate_verdict": "REAL",
+    "debate_confidence": 0.62,
+    "debate_mode": "1v1",
+    "rounds": 7
+  },
+  {
+    "timestamp": 1771519845.3880239,
+    "fusion_final": 0.46011995582959564,
+    "debate_verdict": "FAKE",
+    "debate_confidence": 0.95,
+    "debate_mode": "1v1",
+    "rounds": 7
+  },
+  {
+    "timestamp": 1771520441.480786,
+    "fusion_final": 0.48096206109275347,
+    "debate_verdict": "REAL",
+    "debate_confidence": 0.72,
+    "debate_mode": "1v1",
+    "rounds": 7
+  },
+  {
+    "timestamp": 1771520720.7151241,
+    "fusion_final": 0.5706462716190693,
+    "debate_verdict": "REAL",
+    "debate_confidence": 0.55,
+    "debate_mode": "1v1",
+    "rounds": 7
+  }
+]

@@ -1,0 +1,55 @@
+{
+  "verdict": {
+    "REAL": "真实",
+    "FAKE": "深度伪造",
+    "UNCERTAIN": "无法判定"
+  },
+  "risk": {
+    "LOW": "低",
+    "MEDIUM": "中",
+    "HIGH": "高",
+    "CRITICAL": "严重"
+  },
+  "report": {
+    "title": "TruthLens 深度伪造检测报告",
+    "subtitle": "AI基本法合规分析报告",
+    "verdict_section": "判定结果",
+    "modality_section": "模态分析评分",
+    "evidence_section": "证据链",
+    "xai_section": "AI决策依据 (XAI)",
+    "compliance_section": "AI基本法合规事项",
+    "detail_section": "详细分析结果",
+    "generated_by": "生成: TruthLens v{version}",
+    "page": "第{current}页 / 共{total}页",
+    "hash_footer": "文档完整性哈希: {hash}",
+    "confidence": "置信度",
+    "processing_time": "处理时间",
+    "analysis_date": "分析日期",
+    "media_type": "媒体类型",
+    "file_hash": "文件哈希 (SHA256)"
+  },
+  "modality": {
+    "visual": "视觉分析",
+    "audio": "音频分析",
+    "biosignal": "生物信号分析",
+    "temporal": "时间一致性",
+    "text": "文本/OCR分析",
+    "c2pa": "C2PA来源验证",
+    "synthid": "SynthID水印"
+  },
+  "compliance": {
+    "notice": "本分析依据AI基本法第15条高风险AI系统判定。",
+    "automated": "这是自动化AI判定结果，最终判断可能需要专家审查。",
+    "human_review": "此案件需要专家审查。",
+    "audit_id": "审计记录ID",
+    "retention": "数据保留期限: {years}年"
+  },
+  "error": {
+    "file_not_found": "未找到文件",
+    "analysis_failed": "分析过程中发生错误",
+    "unsupported_format": "不支持的文件格式",
+    "file_too_large": "文件大小超过限制（最大{max_mb}MB）",
+    "session_expired": "会话已过期",
+    "rate_limited": "请求次数超限，请{seconds}秒后重试。"
+  }
+}

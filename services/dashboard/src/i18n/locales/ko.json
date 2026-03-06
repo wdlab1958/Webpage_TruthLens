@@ -1,0 +1,139 @@
+{
+  "app": {
+    "name": "TruthLens",
+    "subtitle": "딥페이크 탐지 플랫폼 v2.0"
+  },
+  "nav": {
+    "analyze": "분석",
+    "results": "결과",
+    "history": "분석 이력",
+    "bi": "BI 대시보드",
+    "admin": "관리자",
+    "settings": "설정",
+    "profile": "프로필",
+    "apiDocs": "API 문서",
+    "logout": "로그아웃"
+  },
+  "analyze": {
+    "title": "미디어 분석",
+    "mode": {
+      "rapid": "신속 분석",
+      "standard": "표준 분석",
+      "precise": "정밀 분석"
+    },
+    "dropzone": {
+      "active": "여기에 파일을 놓으세요",
+      "default": "파일을 드래그하거나 클릭하여 업로드",
+      "hint": "비디오, 이미지, 오디오 (최대 500MB)"
+    },
+    "url": {
+      "label": "또는 URL로 분석",
+      "placeholder": "https://youtube.com/watch?v=...",
+      "submit": "분석 시작"
+    },
+    "started": "분석이 시작되었습니다",
+    "uploadFailed": "업로드 실패"
+  },
+  "results": {
+    "title": "분석 결과",
+    "verdict": {
+      "REAL": "진본",
+      "FAKE": "딥페이크 탐지됨",
+      "UNCERTAIN": "판정 불가"
+    },
+    "confidence": "신뢰도",
+    "processedIn": "처리 시간: {time}초",
+    "analyzing": "분석 중...",
+    "processing": "처리 중",
+    "modalityScores": "모달리티 점수",
+    "evidenceChain": "증거 체인",
+    "explanation": "AI 분석 설명",
+    "download": {
+      "pdf": "PDF",
+      "excel": "Excel"
+    },
+    "reportFailed": "보고서 다운로드 실패"
+  },
+  "history": {
+    "title": "분석 이력",
+    "search": "검색...",
+    "columns": {
+      "date": "날짜",
+      "type": "유형",
+      "verdict": "판정",
+      "confidence": "신뢰도",
+      "time": "소요 시간"
+    },
+    "loading": "로딩 중...",
+    "empty": "분석 기록이 없습니다",
+    "page": "{current} / {total} 페이지",
+    "prev": "이전",
+    "next": "다음"
+  },
+  "bi": {
+    "title": "BI 대시보드",
+    "totalAnalyses": "총 분석 수",
+    "fakesDetected": "탐지된 페이크",
+    "avgResponse": "평균 응답 시간",
+    "accuracy": "정확도",
+    "dailyRequests": "일별 요청 (30일)",
+    "verdictDist": "판정 분포",
+    "performance": "모델 성능 추이"
+  },
+  "admin": {
+    "title": "관리자 패널",
+    "users": {
+      "title": "사용자 관리",
+      "name": "이름",
+      "email": "이메일",
+      "role": "역할",
+      "status": "상태",
+      "actions": "작업",
+      "active": "활성",
+      "inactive": "비활성",
+      "roleUpdated": "역할이 변경되었습니다",
+      "roleUpdateFailed": "역할 변경 실패"
+    },
+    "apiKey": {
+      "title": "내 API 키",
+      "regenerate": "API 키 재생성",
+      "regenerating": "재생성 중...",
+      "regenerated": "API 키가 재생성되었습니다",
+      "regenerateFailed": "재생성 실패",
+      "warning": "경고: 재생성 시 기존 API 키가 무효화됩니다."
+    },
+    "org": {
+      "title": "조직 관리",
+      "plan": "플랜",
+      "quota": "월간 할당량",
+      "used": "사용량",
+      "remaining": "잔여"
+    }
+  },
+  "settings": {
+    "title": "설정",
+    "language": "언어",
+    "theme": "테마",
+    "notifications": "알림 설정",
+    "profile": "프로필 정보",
+    "changePassword": "비밀번호 변경",
+    "emailVerification": "이메일 인증",
+    "verified": "인증됨",
+    "unverified": "미인증",
+    "requestCode": "인증 코드 요청",
+    "verifyCode": "인증 확인",
+    "codeSent": "인증 코드가 전송되었습니다",
+    "verifySuccess": "이메일 인증이 완료되었습니다"
+  },
+  "common": {
+    "loading": "로딩 중...",
+    "error": "오류가 발생했습니다",
+    "save": "저장",
+    "cancel": "취소",
+    "confirm": "확인",
+    "delete": "삭제",
+    "edit": "편집",
+    "close": "닫기",
+    "na": "N/A"
+  }
+}

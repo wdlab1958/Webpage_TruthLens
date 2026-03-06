@@ -1,0 +1,139 @@
+{
+  "app": {
+    "name": "TruthLens",
+    "subtitle": "Deepfake Detection Platform v2.0"
+  },
+  "nav": {
+    "analyze": "Analyze",
+    "results": "Results",
+    "history": "History",
+    "bi": "BI Dashboard",
+    "admin": "Admin",
+    "settings": "Settings",
+    "profile": "Profile",
+    "apiDocs": "API Docs",
+    "logout": "Logout"
+  },
+  "analyze": {
+    "title": "Analyze Media",
+    "mode": {
+      "rapid": "Rapid",
+      "standard": "Standard",
+      "precise": "Precise"
+    },
+    "dropzone": {
+      "active": "Drop file here",
+      "default": "Drag & drop or click to upload",
+      "hint": "Video, Image, Audio (max 500MB)"
+    },
+    "url": {
+      "label": "Or analyze from URL",
+      "placeholder": "https://youtube.com/watch?v=...",
+      "submit": "Analyze"
+    },
+    "started": "Analysis started",
+    "uploadFailed": "Upload failed"
+  },
+  "results": {
+    "title": "Analysis Results",
+    "verdict": {
+      "REAL": "Authentic",
+      "FAKE": "Deepfake Detected",
+      "UNCERTAIN": "Uncertain"
+    },
+    "confidence": "Confidence",
+    "processedIn": "Processed in {time}s",
+    "analyzing": "Analyzing...",
+    "processing": "Processing",
+    "modalityScores": "Modality Scores",
+    "evidenceChain": "Evidence Chain",
+    "explanation": "AI Explanation",
+    "download": {
+      "pdf": "PDF",
+      "excel": "Excel"
+    },
+    "reportFailed": "Report download failed"
+  },
+  "history": {
+    "title": "Analysis History",
+    "search": "Search...",
+    "columns": {
+      "date": "Date",
+      "type": "Type",
+      "verdict": "Verdict",
+      "confidence": "Confidence",
+      "time": "Time"
+    },
+    "loading": "Loading...",
+    "empty": "No analysis records found",
+    "page": "Page {current} of {total}",
+    "prev": "Previous",
+    "next": "Next"
+  },
+  "bi": {
+    "title": "BI Dashboard",
+    "totalAnalyses": "Total Analyses",
+    "fakesDetected": "Fakes Detected",
+    "avgResponse": "Avg Response",
+    "accuracy": "Accuracy",
+    "dailyRequests": "Daily Requests (30d)",
+    "verdictDist": "Verdict Distribution",
+    "performance": "Model Performance Trend"
+  },
+  "admin": {
+    "title": "Admin Panel",
+    "users": {
+      "title": "User Management",
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "status": "Status",
+      "actions": "Actions",
+      "active": "Active",
+      "inactive": "Inactive",
+      "roleUpdated": "Role updated",
+      "roleUpdateFailed": "Failed to update role"
+    },
+    "apiKey": {
+      "title": "My API Key",
+      "regenerate": "Regenerate API Key",
+      "regenerating": "Regenerating...",
+      "regenerated": "API key regenerated",
+      "regenerateFailed": "Failed to regenerate",
+      "warning": "Warning: regenerating will invalidate your current API key."
+    },
+    "org": {
+      "title": "Organization Management",
+      "plan": "Plan",
+      "quota": "Monthly Quota",
+      "used": "Used",
+      "remaining": "Remaining"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "theme": "Theme",
+    "notifications": "Notifications",
+    "profile": "Profile Information",
+    "changePassword": "Change Password",
+    "emailVerification": "Email Verification",
+    "verified": "Verified",
+    "unverified": "Unverified",
+    "requestCode": "Request Code",
+    "verifyCode": "Verify Code",
+    "codeSent": "Verification code sent",
+    "verifySuccess": "Email verified successfully"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "An error occurred",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "close": "Close",
+    "na": "N/A"
+  }
+}

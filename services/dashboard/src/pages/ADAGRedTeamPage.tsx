@@ -1,0 +1,364 @@
+import { useState, useEffect } from 'react';
+import {
+  Crosshair, Shield, AlertTriangle, Activity, Zap,
+  Target, Play, RefreshCw, CheckCircle, XCircle,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import api from '../services/api';
+import clsx from 'clsx';
+
+interface AttackModule {
+  enabled: boolean;
+  params: Record<string, number | string>;
+}
+
+interface RedTeamResult {
+  test_id: string;
+  date: string;
+  attack_type: string;
+  original_verdict: string;
+  post_attack_verdict: string;
+  evasion_success: boolean;
+}
+
+const MODULE_DEFS = {
+  BiologicalSignalInjector: {
+    label: 'Biological Signal Injector',
+    description: 'Injects fake rPPG heart rate and blink signals to bypass biological detection.',
+    icon: Activity,
+    color: 'red',
+    params: {
+      target_heart_rate_min: { label: 'Heart Rate Min (BPM)', type: 'number', default: 60, min: 40, max: 120 },
+      target_heart_rate_max: { label: 'Heart Rate Max (BPM)', type: 'number', default: 80, min: 50, max: 150 },
+      blink_frequency: { label: 'Blink Frequency (per min)', type: 'number', default: 15, min: 5, max: 30 },
+    },
+  },
+  GANFingerprintDisruptor: {
+    label: 'GAN Fingerprint Disruptor',
+    description: 'Removes or modifies GAN fingerprints to evade visual forensic detection.',
+    icon: Zap,
+    color: 'orange',
+    params: {
+      disruption_strength: { label: 'Disruption Strength', type: 'range', default: 0.5, min: 0, max: 1, step: 0.05 },
+      target_arch: { label: 'Target Architecture', type: 'select', default: 'StyleGAN', options: ['StyleGAN', 'ProGAN', 'StarGAN', 'DALL-E', 'Midjourney'] },
+    },
+  },
+  TemporalManipulator: {
+    label: 'Temporal Manipulator',
+    description: 'Exploits frame-level temporal inconsistencies in video analysis.',
+    icon: Target,
+    color: 'yellow',
+    params: {
+      frame_skip_min: { label: 'Frame Skip Min', type: 'number', default: 1, min: 0, max: 5 },
+      frame_skip_max: { label: 'Frame Skip Max', type: 'number', default: 3, min: 1, max: 10 },
+      smoothing_strength: { label: 'Temporal Smoothing', type: 'range', default: 0.7, min: 0, max: 1, step: 0.05 },
+    },
+  },
+  TextHumanizer: {
+    label: 'Text Humanizer',
+    description: 'Makes AI-generated text appear human-written to bypass text detection.',
+    icon: Shield,
+    color: 'purple',
+    params: {
+      humanization_level: { label: 'Humanization Level', type: 'range', default: 0.8, min: 0, max: 1, step: 0.05 },
+      style: { label: 'Writing Style', type: 'select', default: 'casual', options: ['casual', 'formal', 'academic', 'conversational'] },
+    },
+  },
+} as const;
+
+export default function ADAGRedTeamPage() {
+  // ADAG status
+  const [adagConnected, setAdagConnected] = useState<boolean | null>(null);
+  const [adagVersion, setAdagVersion] = useState('');
+  const [lastSync, setLastSync] = useState('');
+
+  // Modules
+  const [modules, setModules] = useState<Record<string, AttackModule>>(() => {
+    const init: Record<string, AttackModule> = {};
+    for (const [key, def] of Object.entries(MODULE_DEFS)) {
+      const params: Record<string, number | string> = {};
+      for (const [pk, pv] of Object.entries(def.params)) {
+        params[pk] = (pv as any).default;
+      }
+      init[key] = { enabled: true, params };
+    }
+    init.TextHumanizer.enabled = false;
+    return init;
+  });
+
+  // Results
+  const [results, setResults] = useState<RedTeamResult[]>([]);
+  const [summary, setSummary] = useState<{ total_tests: number; evasion_rate: number; most_vulnerable: string } | null>(null);
+
+  // Run test
+  const [selectedAttack, setSelectedAttack] = useState('BiologicalSignalInjector');
+  const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    loadStatus();
+    loadResults();
+  }, []);
+
+  const loadStatus = async () => {
+    try {
+      const res = await api.get('/adag/status');
+      setAdagConnected(res.data.connected);
+      setAdagVersion(res.data.version || '');
+      setLastSync(res.data.last_sync || '');
+      if (res.data.modules) {
+        setModules((prev) => {
+          const next = { ...prev };
+          for (const [key, val] of Object.entries(res.data.modules as Record<string, any>)) {
+            if (next[key]) {
+              next[key] = { ...next[key], enabled: val.enabled };
+            }
+          }
+          return next;
+        });
+      }
+    } catch {
+      setAdagConnected(false);
+    }
+  };
+
+  const loadResults = async () => {
+    try {
+      const res = await api.get('/adag/results');
+      setResults(res.data.items || []);
+      setSummary(res.data.summary || null);
+    } catch { /* ignore */ }
+  };
+
+  const runTest = async () => {
+    setRunning(true);
+    try {
+      const res = await api.post('/adag/run', {
+        attack_type: selectedAttack,
+        params: modules[selectedAttack]?.params || {},
+      });
+      toast.success(`Red team test queued: ${res.data.test_id}`);
+      setTimeout(loadResults, 3000);
+    } catch {
+      toast.error('Failed to run test');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const colorMap: Record<string, string> = {
+    red: 'border-red-300 bg-red-50',
+    orange: 'border-orange-300 bg-orange-50',
+    yellow: 'border-yellow-300 bg-yellow-50',
+    purple: 'border-purple-300 bg-purple-50',
+  };
+
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-6">
+        <Crosshair className="w-7 h-7 text-red-600" />
+        <h1 className="text-2xl font-bold text-gray-900">ADAG Red Team</h1>
+      </div>
+
+      {/* System Status */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+        <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2 mb-4">
+          <Shield className="w-5 h-5 text-red-600" />
+          ADAG System Status
+        </h2>
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2">
+            {adagConnected ? <CheckCircle className="w-5 h-5 text-green-500" /> : <XCircle className="w-5 h-5 text-red-500" />}
+            <span className={clsx('text-sm font-medium', adagConnected ? 'text-green-600' : 'text-red-600')}>
+              {adagConnected ? 'Connected' : 'Disconnected'}
+            </span>
+          </div>
+          {adagVersion && <span className="text-sm text-gray-500">v{adagVersion}</span>}
+          {lastSync && <span className="text-sm text-gray-400">Last sync: {new Date(lastSync).toLocaleString()}</span>}
+          <button onClick={loadStatus} className="ml-auto flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
+            <RefreshCw className="w-4 h-4" />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* Attack Modules */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        {Object.entries(MODULE_DEFS).map(([key, def]) => {
+          const Icon = def.icon;
+          const mod = modules[key];
+          return (
+            <div key={key} className={clsx('rounded-xl border p-5', mod?.enabled ? colorMap[def.color] : 'bg-gray-50 border-gray-200')}>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Icon className={clsx('w-5 h-5', mod?.enabled ? `text-${def.color}-600` : 'text-gray-400')} />
+                  <h3 className="text-sm font-semibold text-gray-800">{def.label}</h3>
+                </div>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={mod?.enabled ?? false}
+                    onChange={(e) => setModules({ ...modules, [key]: { ...mod, enabled: e.target.checked } })}
+                    className="rounded text-red-600"
+                  />
+                  <span className="text-xs text-gray-500">Enabled</span>
+                </label>
+              </div>
+              <p className="text-xs text-gray-500 mb-3">{def.description}</p>
+              {mod?.enabled && (
+                <div className="space-y-2">
+                  {Object.entries(def.params).map(([pk, pv]) => {
+                    const paramDef = pv as any;
+                    const val = mod.params[pk] ?? paramDef.default;
+                    if (paramDef.type === 'range') {
+                      return (
+                        <div key={pk}>
+                          <label className="text-xs text-gray-600 block mb-1">{paramDef.label}: {typeof val === 'number' ? val.toFixed(2) : val}</label>
+                          <input
+                            type="range"
+                            min={paramDef.min}
+                            max={paramDef.max}
+                            step={paramDef.step || 0.05}
+                            value={val as number}
+                            onChange={(e) => setModules({ ...modules, [key]: { ...mod, params: { ...mod.params, [pk]: parseFloat(e.target.value) } } })}
+                            className="w-full"
+                          />
+                        </div>
+                      );
+                    }
+                    if (paramDef.type === 'select') {
+                      return (
+                        <div key={pk}>
+                          <label className="text-xs text-gray-600 block mb-1">{paramDef.label}</label>
+                          <select
+                            value={val as string}
+                            onChange={(e) => setModules({ ...modules, [key]: { ...mod, params: { ...mod.params, [pk]: e.target.value } } })}
+                            className="w-full border rounded px-2 py-1 text-xs"
+                          >
+                            {paramDef.options.map((o: string) => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={pk}>
+                        <label className="text-xs text-gray-600 block mb-1">{paramDef.label}</label>
+                        <input
+                          type="number"
+                          value={val as number}
+                          min={paramDef.min}
+                          max={paramDef.max}
+                          onChange={(e) => setModules({ ...modules, [key]: { ...mod, params: { ...mod.params, [pk]: parseInt(e.target.value) || paramDef.default } } })}
+                          className="w-full border rounded px-2 py-1 text-xs"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Run Test */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+        <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2 mb-4">
+          <Play className="w-5 h-5 text-red-600" />
+          Run Red Team Test
+        </h2>
+        <div className="flex items-center gap-4">
+          <select value={selectedAttack} onChange={(e) => setSelectedAttack(e.target.value)} className="border rounded-lg px-3 py-2 text-sm">
+            {Object.entries(MODULE_DEFS).map(([key, def]) => (
+              <option key={key} value={key}>{def.label}</option>
+            ))}
+          </select>
+          <button
+            onClick={runTest}
+            disabled={running}
+            className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 disabled:opacity-50"
+          >
+            <Play className="w-4 h-4" />
+            {running ? 'Running...' : 'Execute Test'}
+          </button>
+        </div>
+      </div>
+
+      {/* Results */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-yellow-600" />
+            Red Team Results
+          </h2>
+          <button onClick={loadResults} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
+            <RefreshCw className="w-4 h-4" />
+            Refresh
+          </button>
+        </div>
+
+        {/* Summary */}
+        {summary && (
+          <div className="grid grid-cols-3 gap-4 mb-4">
+            <div className="p-3 bg-gray-50 rounded-lg text-center">
+              <p className="text-2xl font-bold text-gray-800">{summary.total_tests}</p>
+              <p className="text-xs text-gray-500">Total Tests</p>
+            </div>
+            <div className="p-3 bg-gray-50 rounded-lg text-center">
+              <p className={clsx('text-2xl font-bold', summary.evasion_rate > 0.5 ? 'text-red-600' : 'text-green-600')}>
+                {(summary.evasion_rate * 100).toFixed(0)}%
+              </p>
+              <p className="text-xs text-gray-500">Evasion Rate</p>
+            </div>
+            <div className="p-3 bg-gray-50 rounded-lg text-center">
+              <p className="text-sm font-bold text-red-600">{summary.most_vulnerable}</p>
+              <p className="text-xs text-gray-500">Most Vulnerable</p>
+            </div>
+          </div>
+        )}
+
+        {results.length === 0 ? (
+          <p className="text-sm text-gray-400 py-8 text-center">No test results yet.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Test ID</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Date</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Attack Type</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Original</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Post-Attack</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Evasion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((r) => (
+                <tr key={r.test_id} className="border-b hover:bg-gray-50">
+                  <td className="py-2 px-3 font-mono text-xs">{r.test_id}</td>
+                  <td className="py-2 px-3">{new Date(r.date).toLocaleString()}</td>
+                  <td className="py-2 px-3">{r.attack_type}</td>
+                  <td className="py-2 px-3">
+                    <span className={clsx('px-2 py-0.5 rounded text-xs font-medium', r.original_verdict === 'FAKE' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700')}>
+                      {r.original_verdict}
+                    </span>
+                  </td>
+                  <td className="py-2 px-3">
+                    <span className={clsx('px-2 py-0.5 rounded text-xs font-medium', r.post_attack_verdict === 'FAKE' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700')}>
+                      {r.post_attack_verdict}
+                    </span>
+                  </td>
+                  <td className="py-2 px-3">
+                    {r.evasion_success ? (
+                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Evaded</span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">Blocked</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}

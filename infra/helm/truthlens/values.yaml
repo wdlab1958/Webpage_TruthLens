@@ -1,0 +1,124 @@
+replicaCount:
+  aiCore: 2
+  gateway: 2
+  dashboard: 1
+  celeryWorker: 3
+
+image:
+  aiCore:
+    repository: truthlens/ai-core
+    tag: "2.0.0"
+    pullPolicy: IfNotPresent
+  gateway:
+    repository: truthlens/gateway
+    tag: "2.0.0"
+    pullPolicy: IfNotPresent
+  dashboard:
+    repository: truthlens/dashboard
+    tag: "2.0.0"
+    pullPolicy: IfNotPresent
+
+service:
+  aiCore:
+    type: ClusterIP
+    port: 8000
+  gateway:
+    type: ClusterIP
+    port: 7000
+  dashboard:
+    type: ClusterIP
+    port: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "500m"
+  hosts:
+    - host: api.truthlens.ai
+      paths:
+        - path: /
+          pathType: Prefix
+          service: gateway
+    - host: app.truthlens.ai
+      paths:
+        - path: /
+          pathType: Prefix
+          service: dashboard
+  tls:
+    - secretName: truthlens-tls
+      hosts:
+        - api.truthlens.ai
+        - app.truthlens.ai
+
+resources:
+  aiCore:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "4Gi"
+  gateway:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "512Mi"
+  dashboard:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+  celeryWorker:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "4Gi"
+
+env:
+  DATABASE_URL: postgresql://truthlens:truthlens@truthlens-postgresql:5432/truthlens
+  REDIS_URL: redis://truthlens-redis-master:6379/0
+  MINIO_ENDPOINT: truthlens-minio:9000
+  MINIO_ACCESS_KEY: truthlens
+  MINIO_SECRET_KEY: truthlens_secret
+  JWT_SECRET: change-me-in-production
+  OLLAMA_HOST: http://ollama:11434
+
+postgresql:
+  enabled: true
+  auth:
+    database: truthlens
+    username: truthlens
+    password: truthlens
+
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+
+minio:
+  enabled: true
+  auth:
+    rootUser: truthlens
+    rootPassword: truthlens_secret
+  defaultBuckets: "uploads,reports,models"
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+monitoring:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    interval: 30s

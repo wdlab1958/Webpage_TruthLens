@@ -595,3 +595,32 @@ TruthLens의 현행 아키텍처와의 호환성, detection 역량 향상 효과
 ---
 
 > **결론**: TruthLens의 핵심 탐지력 향상을 위해서는 **DSPy를 통한 prompt 최적화**가 가장 높은 ROI를 제공하며, 기존 인프라 호환성을 유지하면서 **MS Agent Framework(AutoGen 업그레이드)**로 adversarial debate를 고도화하는 것이 현실적으로 가장 효과적인 전략이다. LlamaIndex Workflows의 RAG 기반 case-based reasoning과 CAMEL-AI/OWL의 red team 자동화는 중기적으로 TruthLens의 지속적 성장을 뒷받침할 보완재로 도입을 권장한다.
+
+
+
+https://www.youtube.com/watch?v=x-emzK0sDkA
+
+https://www.youtube.com/shorts/7-4QEinx930
+
+https://www.youtube.com/watch?v=7akzhpx0EIU
+
+https://www.youtube.com/watch?v=t6dcyyrBn0Y
+
+대시보드의 모든 메뉴와 연동하는 워크스페이스의 모든 세션에 대해서 정밀하게 분석 후 사용자 가이드를 문어체를 사용해서 작성하시오.
+출력 파일 ; TruthLens_Users_Guide.md
+Agent Settings, AutoGen Debate System, LLM / Ollama Settings, ADAG Red Team 에 대해서는 설정되는 파라메타 값이 의미하는 바도 정확히 명시해 주시오.
+모든 구현이 완료되면 README.md 파일도 업데이트 시켜 주시오. Update; March 6,2026 / Editor; Brian Lee
+
+아래 내용을 참고하여 TruthLens 소개용 웹 페이지를 구현해 주시오.
+Project Folder; ~/ai_project/TruthLens/
+- 참고 문서; ~/ai_project/TruthLens/TruthLens_Users_Guide.md,  ~/ai_project/TruthLens/README.md
+- Frontend Side Bar Menu & Workspace
+Reference Design & Style;  ~/ai_project/webpage_truthlens/
+
+
+
+첨부 문서를 docx 포맷으로 변환시켜 주시오.
+대 제목; font 16 size, bold, dark blue
+중 제목; font 14 size, bold, dark blue
+소 제목; font 12 size, bold, dark blue
+표 ; 깔끔하게 정리하시오.
