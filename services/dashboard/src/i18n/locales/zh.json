@@ -32,6 +32,7 @@
       "submit": "开始分析"
     },
     "started": "分析已开始",
+    "uploading": "文件上传中...",
     "uploadFailed": "上传失败"
   },
   "results": {
@@ -52,7 +53,8 @@
       "pdf": "PDF",
       "excel": "Excel"
     },
-    "reportFailed": "报告下载失败"
+    "reportFailed": "报告下载失败",
+    "reportSaved": "PDF报告已保存至: {path}"
   },
   "history": {
     "title": "分析历史",
@@ -68,7 +70,9 @@
     "empty": "暂无分析记录",
     "page": "第 {current} 页 / 共 {total} 页",
     "prev": "上一页",
-    "next": "下一页"
+    "next": "下一页",
+    "previewReport": "报告预览",
+    "generatingReport": "正在生成报告..."
   },
   "bi": {
     "title": "BI仪表盘",

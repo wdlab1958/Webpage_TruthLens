@@ -75,7 +75,7 @@ autogen:
 
         '
   max_rounds: 3
-  model_name: mistral:7b
+  model_name: deepseek-r1:8b
 crewai:
   agents:
     audio_forensics_expert:
@@ -139,7 +139,7 @@ crewai:
   enabled: true
   max_iter: 3
   memory_backend: sqlite
-  model_name: ollama/llama3.2:3b
+  model_name: ollama/deepseek-r1:8b
   process_mode: sequential
   verbose: true
 langgraph:

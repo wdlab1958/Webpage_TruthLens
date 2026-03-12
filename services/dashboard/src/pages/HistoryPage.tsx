@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle, XCircle, AlertTriangle, Search, Plus, Pencil, Trash2, X } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, Search, Plus, Pencil, Trash2, X, Eye, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { useT } from '../i18n';
-import { historyApi, getErrorMessage } from '../services/api';
+import { historyApi, reportApi, getErrorMessage } from '../services/api';
 
 interface HistoryItem {
   id: string;
@@ -51,6 +51,9 @@ export default function HistoryPage() {
   const [editingItem, setEditingItem] = useState<HistoryItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<HistoryItem | null>(null);
   const [showClearAll, setShowClearAll] = useState(false);
+  const [previewItem, setPreviewItem] = useState<HistoryItem | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [form, setForm] = useState<HistoryFormData>({ ...defaultForm });
 
   const { data, isLoading } = useQuery({
@@ -114,6 +117,30 @@ export default function HistoryPage() {
       processing_time_ms: item.processing_time_ms,
     });
     setEditingItem(item);
+  };
+
+  const openPreview = async (item: HistoryItem) => {
+    setPreviewItem(item);
+    setPreviewLoading(true);
+    setPreviewUrl(null);
+    try {
+      await reportApi.generate(item.job_id, 'ko', 'pdf');
+      await new Promise((r) => setTimeout(r, 3000));
+      const res = await reportApi.download(item.job_id, 'pdf');
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      setPreviewUrl(URL.createObjectURL(blob));
+    } catch {
+      toast.error(t('results.reportFailed'));
+      setPreviewItem(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPreviewItem(null);
   };
 
   const handleCreate = (e: React.FormEvent) => {
@@ -227,6 +254,13 @@ export default function HistoryPage() {
                         title={t('history.deleteEntry')}
                       >
                         <Trash2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); openPreview(item); }}
+                        className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded transition-colors"
+                        title={t('history.previewReport')}
+                      >
+                        <Eye className="w-4 h-4" />
                       </button>
                     </div>
                   </td>
@@ -435,6 +469,44 @@ export default function HistoryPage() {
             </div>
           </div>
         </Modal>
+      )}
+
+      {/* PDF Preview Modal */}
+      {previewItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" onClick={closePreview} />
+          <div className="relative bg-white rounded-xl shadow-xl w-full max-w-5xl mx-4 h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 border-b">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900">{t('history.previewReport')}</h3>
+                <p className="text-sm text-gray-500">
+                  {previewItem.verdict} · {(previewItem.confidence * 100).toFixed(1)}% · {format(new Date(previewItem.created_at), 'yyyy-MM-dd HH:mm')}
+                </p>
+              </div>
+              <button onClick={closePreview} className="p-1 hover:bg-gray-100 rounded">
+                <X className="w-5 h-5 text-gray-400" />
+              </button>
+            </div>
+            <div className="flex-1 p-4 overflow-hidden">
+              {previewLoading ? (
+                <div className="flex flex-col items-center justify-center h-full gap-3">
+                  <Loader2 className="w-10 h-10 animate-spin text-primary-500" />
+                  <p className="text-gray-500">{t('history.generatingReport')}</p>
+                </div>
+              ) : previewUrl ? (
+                <iframe
+                  src={previewUrl}
+                  className="w-full h-full rounded-lg border"
+                  title="PDF Preview"
+                />
+              ) : (
+                <div className="flex items-center justify-center h-full text-gray-400">
+                  {t('results.reportFailed')}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Clear All Confirmation Modal */}

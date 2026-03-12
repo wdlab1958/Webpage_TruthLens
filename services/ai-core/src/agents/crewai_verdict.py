@@ -156,39 +156,59 @@ class CrewAIVerdictSystem:
         evidence_boost = 0.0  # Additional suspicion from qualitative evidence
 
         # Visual evidence: check VLM descriptions for suspicion keywords
+        # NOTE: VLM fake_probability is already in the fusion score,
+        # so evidence_boost should only add for STRONG qualitative signals
+        # to avoid double-counting.
         visual = state.get("visual_result", {})
         if visual and not visual.get("skipped"):
             vis_prob = visual.get("fake_probability", 0.5)
-            # Check if VLM descriptions contain suspicion keywords
+            # Only strong manipulation keywords (not general compression artifacts)
             suspicion_keywords = [
-                'distorted', 'unnatural', 'fake', 'manipulated', 'artifact',
-                'blurry', 'pixelated', 'irregular', 'misplaced', 'inconsisten',
-                'warped', 'morphed', 'synthetic', 'anomal',
+                'distorted', 'unnatural', 'fake', 'manipulated',
+                'warped', 'morphed', 'synthetic', 'deepfake', 'face swap',
+                'cloned', 'generated',
+            ]
+            # Exclude generic descriptions that VLM produces for normal video
+            exclude_phrases = [
+                'unable to analyze', 'image not provided', 'cannot determine',
+                'compression artifact', 'encoding artifact', 'video artifact',
+                'moderate block', 'slight',
             ]
             negation_prefixes = ['no ', 'not ', 'no_', 'without ', 'none ', "doesn't ", "don't ", "isn't ", "aren't "]
             vis_text_hits = 0
             for cat_key in ['face_anomalies', 'lighting_inconsistencies',
                            'texture_artifacts', 'anatomical_issues']:
                 desc = str(visual.get(cat_key, {}).get('description', '')).lower()
+                # Skip descriptions that indicate analysis was not possible
+                if any(excl in desc for excl in exclude_phrases):
+                    continue
+                cat_hit = False  # Only count max 1 hit per category
                 for kw in suspicion_keywords:
+                    if cat_hit:
+                        break
                     idx = desc.find(kw)
                     if idx < 0:
                         continue
-                    # Check if keyword is preceded by a negation within a small window
                     prefix_window = desc[max(0, idx - 15):idx]
                     if any(neg in prefix_window for neg in negation_prefixes):
-                        continue  # Negated keyword — skip
+                        continue
                     vis_text_hits += 1
+                    cat_hit = True
 
+            # Reduced boost: VLM score is already in fusion, only add small boost
+            # for strong textual evidence (>=3 categories flagged with manipulation keywords)
             if vis_text_hits >= 3:
-                evidence_boost += 0.15
-                evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicators", "severity": "HIGH"})
-            elif vis_text_hits >= 1:
                 evidence_boost += 0.08
+                evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicators", "severity": "HIGH"})
+            elif vis_text_hits >= 2:
+                evidence_boost += 0.04
                 evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicators", "severity": "MEDIUM"})
+            # Single keyword hit: record as evidence but no boost (already in fusion score)
+            elif vis_text_hits >= 1:
+                evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicator", "severity": "LOW"})
 
-            if visual.get("is_suspicious"):
-                evidence_boost += 0.05
+            if visual.get("is_suspicious") and vis_prob >= 0.7:
+                evidence_boost += 0.03
                 evidence.append({"type": "visual", "finding": "Visual metrics flagged suspicious", "severity": "MEDIUM"})
 
         # Audio evidence

@@ -91,16 +91,20 @@ export default function ResultsPage() {
   const handleDownload = async (format: 'pdf' | 'xlsx') => {
     if (!jobId) return;
     try {
-      await reportApi.generate(jobId, 'ko', format);
+      const genRes = await reportApi.generate(jobId, 'ko', format);
       await new Promise((r) => setTimeout(r, 3000));
-      const res = await reportApi.download(jobId, format);
-      const blob = new Blob([res.data]);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `truthlens_report_${jobId}.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      if (format === 'pdf' && genRes.data?.saved_path) {
+        toast.success(t('results.reportSaved', { path: genRes.data.saved_path }));
+      } else {
+        const res = await reportApi.download(jobId, format);
+        const blob = new Blob([res.data]);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `truthlens_report_${jobId}.${format}`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
     } catch {
       toast.error(t('results.reportFailed'));
     }

@@ -597,14 +597,19 @@ TruthLens의 현행 아키텍처와의 호환성, detection 역량 향상 효과
 > **결론**: TruthLens의 핵심 탐지력 향상을 위해서는 **DSPy를 통한 prompt 최적화**가 가장 높은 ROI를 제공하며, 기존 인프라 호환성을 유지하면서 **MS Agent Framework(AutoGen 업그레이드)**로 adversarial debate를 고도화하는 것이 현실적으로 가장 효과적인 전략이다. LlamaIndex Workflows의 RAG 기반 case-based reasoning과 CAMEL-AI/OWL의 red team 자동화는 중기적으로 TruthLens의 지속적 성장을 뒷받침할 보완재로 도입을 권장한다.
 
 
-
+아래 4개의 URL은 모두 Deep Fake 영상이며, 이전에 테스트 시 Deepfake 영상임을 탐지하였는데, 현재는 모두 판독 불가(UNCERTAIN)로만 판정하고 있습니다.
+CRUD를 구현한 후 이러한 현상이 나오고 있으며, 현재 LLM 모듈을 변경한 것 이외에는 없습니다.
+판독과정의 워크플로우가 잘못된 것인지, LLM에 학습된 dataset이 없어서 그러한 것인지 분석을 해 주시오.
 https://www.youtube.com/watch?v=x-emzK0sDkA
-
 https://www.youtube.com/shorts/7-4QEinx930
-
 https://www.youtube.com/watch?v=7akzhpx0EIU
-
 https://www.youtube.com/watch?v=t6dcyyrBn0Y
+https://www.youtube.com/shorts/XXb21y7vAVM
+https://www.youtube.com/watch?v=H4Xmy3-XK-U
+
+https://www.youtube.com/watch?v=JrhbioZ37zM
+
+https://www.youtube.com/shorts/bawFou35mOQ
 
 대시보드의 모든 메뉴와 연동하는 워크스페이스의 모든 세션에 대해서 정밀하게 분석 후 사용자 가이드를 문어체를 사용해서 작성하시오.
 출력 파일 ; TruthLens_Users_Guide.md
@@ -624,3 +629,51 @@ Reference Design & Style;  ~/ai_project/webpage_truthlens/
 중 제목; font 14 size, bold, dark blue
 소 제목; font 12 size, bold, dark blue
 표 ; 깔끔하게 정리하시오.
+
+분석의 미어어 분석 워크스페이스에 분석할려는 URL을 입력하면 아래에 모달창을 만들어서 영상 이미지를 미리 보기 할 수 있도록 구현해 주시오. 화면 사이즈는 맨 위의 '파일을 드래그하거나 클릭하여 업로드' 창의 넓이와 동일하게 하시오.
+
+
+/home/ubuntu-02/Downloads 의 모든 *.txt 파일을 검색 후 /home2/txt/ 폴더로 copy 하시오
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오
+
+/home/ubuntu-02/Downloads 의 모든 *.md 파일을 검색 후 /home2/md/ 폴더로 copy 하시오     
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오 
+
+/home/ubuntu-02/Downloads 의 모든 *.odp 파일을 검색 후 /home2/odp/ 폴더로 copy 하시오   
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오
+
+/home/ubuntu-02/Downloads 의 모든 *.ods 파일을 검색 후 /home2/ods/ 폴더로 copy 하시오
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오 
+
+/home/ubuntu-02/Documents 의 모든 *.ods 파일을 검색 후 /home2/ods/ 폴더로 copy 하시오
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오 
+
+/home/ubuntu-02/Downloads 의 모든 *.odt 파일을 검색 후 /home2/odt/ 폴더로 copy 하시오   
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오  
+
+/home/ubuntu-02/Downloads 의 모든 *.pdf 파일을 검색 후 /home2/pdf/ 폴더로 copy 하시오   
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오
+
+/home/ubuntu-02/Documents 의 모든 *.pptx 파일을 검색 후 /home2/pptx/ 폴더로 copy 하시오   
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오
+
+/home/ubuntu-02/Downloads 의 모든 *.pptx 파일을 검색 후 /home2/pptx/ 폴더로 copy 하시오   
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오
+
+/home/ubuntu-02/Downloads 의 모든 *.txt 파일을 검색 후 /home2/txt/ 폴더로 copy 하시오   
+동일한 파일의 경우 최종 수정일 기준으로 카피하시오
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

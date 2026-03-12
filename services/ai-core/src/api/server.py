@@ -46,6 +46,11 @@ ALLOWED_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localh
 _default_upload = "/app/uploads" if Path("/app").exists() else str(Path.home() / "ai_project/TruthLens/uploads")
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", _default_upload))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+# PDF Report output directory
+_default_pdf_report = "/app/PDF-Report" if Path("/app").exists() else str(Path.home() / "ai_project/TruthLens/PDF-Report")
+PDF_REPORT_DIR = Path(os.getenv("PDF_REPORT_DIR", _default_pdf_report))
+PDF_REPORT_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_MAX_SIZE = int(os.getenv("UPLOAD_MAX_SIZE", 524288000))  # 500MB
 
 ALLOWED_MIME_TYPES = {
@@ -821,13 +826,29 @@ async def get_debate_history():
 
 @app.get("/ai/ollama/config")
 async def get_ollama_config():
-    """Return Ollama/LLM connection settings."""
+    """Return Ollama/LLM connection settings from actual config."""
     om = ollama_manager
-    base_url = "http://localhost:11434"
     if om:
-        base_url = getattr(om, "base_url", base_url)
+        cfg = om.config
+        ollama_cfg = cfg.get("ollama", {})
+        llm_cfg = cfg.get("llm", {})
+        vlm_cfg = cfg.get("vlm", {})
+        emb_cfg = cfg.get("embedding", {})
+        primary_llm = llm_cfg.get("primary", {})
+        primary_vlm = vlm_cfg.get("primary", {})
+        return {
+            "base_url": ollama_cfg.get("host", "http://localhost:11434"),
+            "llm_model": primary_llm.get("model", "llama3.2:3b"),
+            "vlm_model": primary_vlm.get("model", "llava:7b"),
+            "embedding_model": emb_cfg.get("text", {}).get("model", "nomic-embed-text"),
+            "context_window": primary_llm.get("context_length", 4096),
+            "temperature": primary_llm.get("temperature", 0.1),
+            "top_p": 0.9,
+            "max_tokens": 2048,
+            "num_gpu": -1,
+        }
     return {
-        "base_url": base_url,
+        "base_url": "http://localhost:11434",
         "llm_model": "llama3.2:3b",
         "vlm_model": "llava:7b",
         "embedding_model": "nomic-embed-text",
@@ -841,9 +862,78 @@ async def get_ollama_config():
 
 @app.put("/ai/ollama/config")
 async def update_ollama_config(req: dict):
-    """Update Ollama/LLM settings."""
-    # In production this would persist and reconfigure the ollama client
-    logger.info(f"Ollama config updated: {req}")
+    """Update Ollama/LLM settings and persist to config files."""
+    om = ollama_manager
+    if not om:
+        return {"status": "error", "message": "Ollama manager not initialized"}
+
+    llm_model = req.get("llm_model")
+    vlm_model = req.get("vlm_model")
+    embedding_model = req.get("embedding_model")
+    base_url = req.get("base_url")
+    context_window = req.get("context_window")
+    temperature = req.get("temperature")
+
+    # Build partial config update
+    new_cfg: dict = {}
+
+    if llm_model:
+        # Update primary and fast LLM roles (keep korean separate)
+        new_cfg["llm"] = {k: dict(v) for k, v in om.config.get("llm", {}).items()}
+        for role in ("primary", "fast"):
+            if role in new_cfg["llm"]:
+                new_cfg["llm"][role]["model"] = llm_model
+            else:
+                new_cfg["llm"][role] = {"model": llm_model}
+            if context_window:
+                new_cfg["llm"][role]["context_length"] = context_window
+            if temperature is not None:
+                new_cfg["llm"][role]["temperature"] = temperature
+
+    if vlm_model:
+        new_cfg["vlm"] = om.config.get("vlm", {}).copy()
+        for role in new_cfg["vlm"]:
+            new_cfg["vlm"][role] = dict(new_cfg["vlm"][role])
+            new_cfg["vlm"][role]["model"] = vlm_model
+
+    if embedding_model:
+        new_cfg["embedding"] = {"text": {"model": embedding_model}}
+
+    if base_url:
+        new_cfg["ollama"] = om.config.get("ollama", {}).copy()
+        new_cfg["ollama"]["host"] = base_url
+
+    # Persist to ollama_models.yaml and reload model cache
+    om.save_config(new_cfg)
+    om.reload_models()
+
+    # Also update agents_config.yaml model references (update all known locations)
+    if llm_model:
+        agents_paths = [
+            _CONFIG_PATH,  # project root config/agents_config.yaml
+            om.config_path.parent / "agents_config.yaml",  # services/ai-core/config/
+        ]
+        for agents_cfg_path in agents_paths:
+            try:
+                if not agents_cfg_path.exists():
+                    continue
+                with open(agents_cfg_path, 'r', encoding='utf-8') as f:
+                    agents_cfg = _yaml.safe_load(f) or {}
+                changed = False
+                if "crewai" in agents_cfg:
+                    agents_cfg["crewai"]["model_name"] = f"ollama/{llm_model}"
+                    changed = True
+                if "autogen" in agents_cfg:
+                    agents_cfg["autogen"]["model_name"] = llm_model
+                    changed = True
+                if changed:
+                    with open(agents_cfg_path, 'w', encoding='utf-8') as f:
+                        _yaml.dump(agents_cfg, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
+                    logger.info(f"Updated {agents_cfg_path} with model: {llm_model}")
+            except Exception as e:
+                logger.warning(f"Failed to update {agents_cfg_path}: {e}")
+
+    logger.info(f"Ollama config saved: llm={llm_model}, vlm={vlm_model}")
     return {"status": "saved"}
 
 
@@ -1785,6 +1875,18 @@ async def generate_report(
         with open(report_path, "wb") as f:
             f.write(report_bytes)
 
+        # Also save to PDF-Report directory with human-readable filename
+        if report_format == "pdf":
+            file_name = result_data.get("file_name", "unknown")
+            safe_name = "".join(c if c.isalnum() or c in ".-_ " else "_" for c in file_name)
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            pdf_filename = f"truthlens_{safe_name}_{timestamp}.pdf"
+            pdf_report_path = PDF_REPORT_DIR / pdf_filename
+            with open(pdf_report_path, "wb") as f:
+                f.write(report_bytes)
+            logger.info(f"PDF report saved to: {pdf_report_path}")
+            return {"status": "completed", "job_id": job_id, "format": report_format, "saved_path": str(pdf_report_path)}
+
         return {"status": "completed", "job_id": job_id, "format": report_format}
     except Exception as e:
         logger.error(f"Report generation failed: {e}")
@@ -1815,6 +1917,24 @@ async def download_report(
         content=_stream(),
         media_type=media_types.get(format, "application/octet-stream"),
         headers={"Content-Disposition": f"attachment; filename=truthlens_report_{job_id}.{format}"},
+    )
+
+
+@app.get("/report/preview/{job_id}")
+async def preview_report(job_id: str):
+    """Preview a generated PDF report (inline display, no download)."""
+    report_path = UPLOAD_DIR / "reports" / f"{job_id}.pdf"
+    if not report_path.exists():
+        raise HTTPException(404, "PDF report not found. Generate it first.")
+
+    def _stream():
+        with open(report_path, "rb") as f:
+            yield f.read()
+
+    return StreamingResponse(
+        content=_stream(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename=truthlens_report_{job_id}.pdf"},
     )
 
 

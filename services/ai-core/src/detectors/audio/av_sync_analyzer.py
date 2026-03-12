@@ -461,14 +461,32 @@ class AVSyncAnalyzer:
         speaker_result = self.analyze_speaker_consistency(audio_data)
 
         # Combine results - if speaker analysis unavailable, rely on lip sync alone
+        lip_status = lip_sync_result.get('status', '')
         speaker_available = speaker_result.get('status') != 'unavailable'
-        if speaker_available:
+        lip_available = lip_status == 'success'
+
+        # If BOTH lip sync and speaker are unavailable, mark entire AV sync as skipped
+        # so it doesn't bias fusion scoring (0.0 would pull score toward REAL)
+        if not lip_available and not speaker_available:
+            return {
+                'lip_sync': lip_sync_result,
+                'speaker_consistency': speaker_result,
+                'fake_probability': 0.0,
+                'is_suspicious': False,
+                'skipped': True,
+                'reason': f'Both lip-sync ({lip_status}) and speaker analysis unavailable',
+                'summary': self._generate_summary(lip_sync_result, speaker_result)
+            }
+
+        if speaker_available and lip_available:
             combined_fake_prob = (
                 lip_sync_result['fake_probability'] * 0.6 +
                 speaker_result['fake_probability'] * 0.4
             )
-        else:
+        elif lip_available:
             combined_fake_prob = lip_sync_result['fake_probability']
+        else:
+            combined_fake_prob = speaker_result['fake_probability']
 
         overall_result = {
             'lip_sync': lip_sync_result,

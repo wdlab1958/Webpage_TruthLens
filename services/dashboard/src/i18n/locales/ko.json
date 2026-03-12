@@ -36,6 +36,7 @@
       "unsupported": "미리보기를 지원하지 않는 URL 형식입니다"
     },
     "started": "분석이 시작되었습니다",
+    "uploading": "파일 업로드 중...",
     "uploadFailed": "업로드 실패"
   },
   "results": {
@@ -56,7 +57,8 @@
       "pdf": "PDF",
       "excel": "Excel"
     },
-    "reportFailed": "보고서 다운로드 실패"
+    "reportFailed": "보고서 다운로드 실패",
+    "reportSaved": "PDF 보고서가 저장되었습니다: {path}"
   },
   "history": {
     "title": "분석 이력",
@@ -90,7 +92,9 @@
     "deleteFailed": "분석 이력 삭제 실패",
     "clearAllSuccess": "모든 분석 이력이 삭제되었습니다",
     "clearAllFailed": "전체 삭제 실패",
-    "jobId": "작업 ID"
+    "jobId": "작업 ID",
+    "previewReport": "보고서 미리보기",
+    "generatingReport": "보고서 생성 중..."
   },
   "bi": {
     "title": "BI 대시보드",

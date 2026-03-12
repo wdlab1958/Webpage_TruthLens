@@ -32,6 +32,7 @@
       "submit": "分析開始"
     },
     "started": "分析を開始しました",
+    "uploading": "ファイルアップロード中...",
     "uploadFailed": "アップロード失敗"
   },
   "results": {
@@ -52,7 +53,8 @@
       "pdf": "PDF",
       "excel": "Excel"
     },
-    "reportFailed": "レポートのダウンロードに失敗しました"
+    "reportFailed": "レポートのダウンロードに失敗しました",
+    "reportSaved": "PDFレポートが保存されました: {path}"
   },
   "history": {
     "title": "分析履歴",
@@ -68,7 +70,9 @@
     "empty": "分析記録がありません",
     "page": "{current} / {total} ページ",
     "prev": "前へ",
-    "next": "次へ"
+    "next": "次へ",
+    "previewReport": "レポートプレビュー",
+    "generatingReport": "レポート生成中..."
   },
   "bi": {
     "title": "BIダッシュボード",

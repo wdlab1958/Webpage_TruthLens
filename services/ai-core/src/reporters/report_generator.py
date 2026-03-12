@@ -119,16 +119,17 @@ class XAIImageGenerator:
         return None
 
     @staticmethod
-    def extract_green_channel_rppg(job_id: str, max_frames: int = 300,
+    def extract_green_channel_rppg(job_id: str, max_frames: int = 600,
                                     target_fps: float = 30.0) -> Optional[Dict[str, Any]]:
         """Extract basic rPPG signal using green-channel averaging (no MediaPipe needed).
 
-        This provides a per-video unique signal for visualization when
-        the full biological analysis pipeline is unavailable.
+        Reads CONSECUTIVE frames (not evenly spaced) to preserve temporal
+        frequency information needed for heart-rate spectrum analysis.
         """
         if not CV2_AVAILABLE:
             return None
 
+        # Find uploaded video file (supports both URL-downloaded and direct uploads)
         video_path = None
         for pattern in [f"{job_id}_download.mp4", f"{job_id}_download.webm",
                         f"{job_id}_download.mkv"]:
@@ -136,7 +137,12 @@ class XAIImageGenerator:
             if path.exists():
                 video_path = path
                 break
-
+        if not video_path:
+            # Also try direct-upload filenames (job_id_originalname.ext)
+            for f in UPLOAD_DIR.glob(f"{job_id}_*"):
+                if f.suffix.lower() in ('.mp4', '.webm', '.mkv', '.avi', '.mov'):
+                    video_path = f
+                    break
         if not video_path:
             return None
 
@@ -147,14 +153,17 @@ class XAIImageGenerator:
 
             fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
             total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-
-            # Sample frames evenly across the video
-            sample_count = min(max_frames, total_frames)
-            if sample_count < 30:
+            if total_frames < 30:
                 cap.release()
                 return None
 
-            frame_indices = np.linspace(0, total_frames - 1, sample_count, dtype=int)
+            # Read CONSECUTIVE frames from the middle of the video
+            # to preserve original fps for proper frequency analysis
+            sample_count = min(max_frames, total_frames)
+            start_frame = max(0, (total_frames - sample_count) // 2)
+
+            cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+
             green_means = []
             red_means = []
 
@@ -162,39 +171,46 @@ class XAIImageGenerator:
                 cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
             )
 
-            # Try to detect face region in first frame for ROI
-            cap.set(cv2.CAP_PROP_POS_FRAMES, frame_indices[len(frame_indices) // 3])
+            # Detect face ROI from a frame near the start of our segment
             ret, sample_frame = cap.read()
             roi_rect = None
             if ret:
                 gray = cv2.cvtColor(sample_frame, cv2.COLOR_BGR2GRAY)
                 faces = face_cascade.detectMultiScale(gray, 1.3, 5)
                 if len(faces) > 0:
-                    # Use forehead region (upper 40% of face) for better rPPG
                     fx, fy, fw, fh = max(faces, key=lambda f: f[2] * f[3])
                     forehead_h = int(fh * 0.4)
                     roi_rect = (fx, fy, fw, forehead_h)
+                # Process this first frame too
+                if roi_rect:
+                    rx, ry, rw, rh = roi_rect
+                    roi = sample_frame[ry:ry+rh, rx:rx+rw]
+                else:
+                    h, w = sample_frame.shape[:2]
+                    roi = sample_frame[h//4:3*h//4, w//4:3*w//4]
+                green_means.append(np.mean(roi[:, :, 1]))
+                red_means.append(np.mean(roi[:, :, 2]))
 
-            for idx in frame_indices:
-                cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            # Read remaining consecutive frames
+            for _ in range(sample_count - 1):
                 ret, frame = cap.read()
                 if not ret:
-                    green_means.append(green_means[-1] if green_means else 0)
-                    red_means.append(red_means[-1] if red_means else 0)
-                    continue
+                    break
 
                 if roi_rect:
                     rx, ry, rw, rh = roi_rect
                     roi = frame[ry:ry+rh, rx:rx+rw]
                 else:
-                    # Use center region
                     h, w = frame.shape[:2]
                     roi = frame[h//4:3*h//4, w//4:3*w//4]
 
-                green_means.append(np.mean(roi[:, :, 1]))  # Green channel
-                red_means.append(np.mean(roi[:, :, 2]))    # Red channel
+                green_means.append(np.mean(roi[:, :, 1]))
+                red_means.append(np.mean(roi[:, :, 2]))
 
             cap.release()
+
+            if len(green_means) < 30:
+                return None
 
             green_signal = np.array(green_means, dtype=np.float64)
             red_signal = np.array(red_means, dtype=np.float64)
@@ -204,8 +220,8 @@ class XAIImageGenerator:
             green_detrended = detrend(green_signal)
             red_detrended = detrend(red_signal)
 
-            effective_fps = fps * (sample_count / total_frames) if total_frames > 0 else fps
-            nyq = effective_fps / 2
+            # Use original fps since we read consecutive frames
+            nyq = fps / 2
             if nyq > 0.8:
                 low = 0.7 / nyq
                 high = min(4.0 / nyq, 0.99)
@@ -228,11 +244,12 @@ class XAIImageGenerator:
             if r_std > 0:
                 red_filtered = red_filtered / r_std
 
+            duration = len(green_means) / fps
             return {
                 "green_signal": green_filtered.tolist(),
                 "red_signal": red_filtered.tolist(),
-                "fps": effective_fps,
-                "duration": total_frames / fps if fps > 0 else 10.0,
+                "fps": fps,
+                "duration": duration,
                 "has_face_roi": roi_rect is not None,
             }
         except Exception as e:
@@ -503,37 +520,62 @@ class XAIImageGenerator:
             axes[0].legend(fontsize=10, loc="upper right")
             axes[0].grid(True, alpha=0.3)
 
-            # Frequency domain analysis
-            nperseg = min(128, len(g_sig))
-            if nperseg >= 8:
+            # Frequency domain analysis — use larger nperseg for better resolution
+            nperseg = min(len(g_sig), max(256, len(g_sig) // 2))
+            if nperseg >= 16:
                 freqs, psd = welch(g_sig, fs=g_fps, nperseg=nperseg)
                 bpm_axis = freqs * 60
-                mask = bpm_axis <= 250
-                axes[1].fill_between(bpm_axis[mask], 0, psd[mask], alpha=0.3, color="#2ecc71")
-                axes[1].plot(bpm_axis[mask], psd[mask], color="#2ecc71", linewidth=1.5,
-                             label="녹색 채널 스펙트럼" if ko else "Green Channel Spectrum")
 
-                # Find dominant frequency in HR range
-                hr_mask = (bpm_axis >= 40) & (bpm_axis <= 200)
-                if np.any(hr_mask) and np.max(psd[hr_mask]) > 0:
-                    peak_bpm = bpm_axis[hr_mask][np.argmax(psd[hr_mask])]
-                    axes[1].axvline(x=peak_bpm, color="#e74c3c", linestyle="--",
-                                    linewidth=1.5,
-                                    label=f"추정 심박: {peak_bpm:.0f} BPM" if ko
-                                    else f"Est. HR: {peak_bpm:.0f} BPM")
+                # Focus on physiological range (30-250 BPM)
+                mask = (bpm_axis >= 30) & (bpm_axis <= 250)
+                if np.any(mask):
+                    bpm_plot = bpm_axis[mask]
+                    psd_plot = psd[mask]
 
-                axes[1].axvspan(40, 200, alpha=0.06, color="blue",
-                                label="정상 심박 범위" if ko else "Normal HR Range")
+                    # Normalize PSD for cleaner display
+                    psd_max = np.max(psd_plot)
+                    if psd_max > 0:
+                        psd_norm = psd_plot / psd_max * 100
+                    else:
+                        psd_norm = psd_plot
+
+                    axes[1].fill_between(bpm_plot, 0, psd_norm, alpha=0.2, color="#2ecc71")
+                    axes[1].plot(bpm_plot, psd_norm, color="#2ecc71", linewidth=1.8,
+                                 label="녹색 채널 스펙트럼" if ko else "Green Channel Spectrum")
+
+                    # Normal resting HR range (60-100 BPM) — narrower and more meaningful
+                    axes[1].axvspan(60, 100, alpha=0.08, color="blue",
+                                    label="정상 안정시 심박 범위 (60-100)" if ko
+                                    else "Normal Resting HR (60-100)")
+
+                    # Find and mark dominant peak in HR range
+                    hr_mask_local = (bpm_plot >= 40) & (bpm_plot <= 200)
+                    if np.any(hr_mask_local) and np.max(psd_norm[hr_mask_local]) > 0:
+                        peak_idx = np.argmax(psd_norm[hr_mask_local])
+                        peak_bpm = bpm_plot[hr_mask_local][peak_idx]
+                        peak_val = psd_norm[hr_mask_local][peak_idx]
+                        axes[1].axvline(x=peak_bpm, color="#e74c3c", linestyle="--",
+                                        linewidth=2.0,
+                                        label=f"주파수 피크: {peak_bpm:.0f} BPM" if ko
+                                        else f"Peak: {peak_bpm:.0f} BPM")
+                        axes[1].annotate(f"{peak_bpm:.0f} BPM",
+                                         xy=(peak_bpm, peak_val),
+                                         xytext=(peak_bpm + 15, peak_val * 0.85),
+                                         fontsize=11, fontweight="bold", color="#e74c3c",
+                                         arrowprops=dict(arrowstyle="->", color="#e74c3c"))
+                else:
+                    axes[1].text(0.5, 0.5, "주파수 범위 부족" if ko else "Insufficient frequency range",
+                                 transform=axes[1].transAxes, ha="center", fontsize=14, color="gray")
             else:
                 axes[1].text(0.5, 0.5, "데이터 부족" if ko else "Insufficient data",
                              transform=axes[1].transAxes, ha="center", fontsize=14, color="gray")
 
             axes[1].set_xlabel("심박수 (BPM)" if ko else "Heart Rate (BPM)", fontsize=11)
-            axes[1].set_ylabel("파워 스펙트럼 밀도" if ko else "Power Spectral Density", fontsize=11)
+            axes[1].set_ylabel("정규화 파워 (%)" if ko else "Normalized Power (%)", fontsize=11)
             axes[1].set_title("rPPG 주파수 스펙트럼 (녹색 채널)" if ko
                               else "rPPG Frequency Spectrum (Green Channel)",
                               fontsize=13, fontweight="bold")
-            axes[1].set_xlim(20, 250)
+            axes[1].set_xlim(30, 220)
             axes[1].legend(fontsize=10)
             axes[1].grid(True, alpha=0.3)
 

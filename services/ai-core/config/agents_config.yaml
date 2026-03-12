@@ -4,7 +4,7 @@ langgraph:
   human_review_threshold: 0.4
 crewai:
   enabled: true
-  model_name: ollama/llama3.2:3b
+  model_name: ollama/deepseek-r1:8b
   verbose: false
   max_iter: 3
   process_mode: sequential
@@ -70,7 +70,7 @@ crewai:
         '
 autogen:
   enabled: true
-  model_name: llama3.2:3b
+  model_name: deepseek-r1:8b
   max_rounds: 3
   debate_threshold_low: 0.35
   debate_threshold_high: 0.65
