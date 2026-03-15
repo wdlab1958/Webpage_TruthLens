@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-2.9.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.11.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
@@ -448,6 +448,36 @@ elif final_score <= 0.35: verdict = "REAL"
 else: verdict = "UNCERTAIN"  # → AutoGen 토론 트리거
 ```
 
+#### MC Fusion Simulation — 가중치 최적화
+
+4가지 최적화 방법으로 Visual/Audio/Biological 최적 가중치를 자동 탐색합니다:
+
+| 방법 | 알고리즘 | 특징 |
+|------|---------|------|
+| **Grid Search** | 전수 조합 탐색 | 스텝 간격 기반, 재현성 100% |
+| **Bayesian (Optuna TPE)** | Tree-structured Parzen Estimator | 효율적 탐색, 소수 trial로 수렴 |
+| **Differential Evolution** | 진화 알고리즘 (scipy) | 전역 최적화, 비볼록 문제에 강건 |
+| **Monte Carlo** | 확률적 반복 시뮬레이션 | 노이즈 내성 평가, 신뢰구간 산출 |
+
+**Decision Engine 전략:**
+
+| 전략 | 조건 | 설명 |
+|------|------|------|
+| `CONSENSUS_MEAN` | 수렴도 HIGH (≤3%) | 모든 방법의 가중 평균 채택 |
+| `ROBUSTNESS_PRIORITY` | 수렴도 MEDIUM (≤8%) | 안정성 최상위 방법 채택 |
+| `RELIABILITY_TOP` | 수렴도 LOW (>8%) | 신뢰도 점수 최고 방법 채택 |
+| `META_ENSEMBLE` | 4개 방법 모두 활성 | 신뢰도 가중 메타 앙상블 |
+| `SINGLE_METHOD` | 1개 방법만 활성 | 해당 방법 결과 직접 채택 |
+
+**신뢰도 5축 평가 (100점 만점):**
+- 성능(Performance): 30pt — F1-Score 기반
+- 강건성(Robustness): 25pt — MC 표준편차 역수
+- 재현성(Reproducibility): 20pt — 반복 실행 일관성
+- 합의도(Consensus): 15pt — 다른 방법들과의 일치도
+- 교차검증(Cross-validation): 10pt — 홀드아웃 검증
+
+API: `POST /ai/mc-fusion/simulate` (시뮬레이션), `POST /ai/mc-fusion/apply` (가중치 적용)
+
 ---
 
 ## React 대시보드
@@ -469,7 +499,7 @@ npm run dev
 
 브라우저에서 `http://localhost:7001` 으로 접속합니다.
 
-### 대시보드 구성 (14개 페이지)
+### 대시보드 구성 (15개 페이지)
 
 | 카테고리 | 페이지 | 경로 | 기능 |
 |---------|--------|------|------|
@@ -484,6 +514,7 @@ npm run dev
 | | AutoGen Debate | `/autogen-debate` | 토론 설정/이력 (1v1/GroupChat) |
 | | LLM / Ollama | `/llm-settings` | 모델 관리, 성능 파라미터 |
 | | ADAG Red Team | `/adag-redteam` | 4개 공격 모듈, 테스트 실행/결과 |
+| | **MC Fusion Sim** | `/mc-simulation` | **4가지 최적화 방법, Decision Engine, 가중치 적용** |
 | **System** | Settings | `/settings` | 다국어(4개), 프로필, 비밀번호 |
 | | API Docs | `/api-docs` | SDK 예제, 엔드포인트 목록 |
 | | Login | `/login` | 인증 (로그인/회원가입) |
@@ -741,6 +772,8 @@ uvicorn src.api_server:app --host 0.0.0.0 --port 8000
 | `GET` | `/detect/status/{task_id}` | 작업 상태 조회 |
 | `GET` | `/health` | 헬스 체크 |
 | `GET` | `/models` | 사용 가능한 모델 목록 |
+| `POST` | `/ai/mc-fusion/simulate` | MC Fusion 가중치 최적화 시뮬레이션 |
+| `POST` | `/ai/mc-fusion/apply` | 최적화된 가중치 즉시 적용 |
 | `POST` | `/compliance/report` | AI 기본법 준수 보고서 |
 
 ### 사용 예시
@@ -840,15 +873,20 @@ TruthLens/
 │   └── errors/                             에러 로그
 │
 ├── services/                               마이크로서비스
-│   ├── ai-core/                            FastAPI AI Core 서버 (포트 7000)
-│   │   └── src/api/server.py              REST API + WebSocket (45개 엔드포인트)
-│   └── dashboard/                          React 대시보드 (포트 7001)
-│       └── src/pages/                     14개 페이지 컴포넌트
+│   ├── ai-core/                            FastAPI AI Core 서버 (포트 8000)
+│   │   ├── src/api/server.py              REST API + WebSocket (47개 엔드포인트)
+│   │   └── tests/test_api.py              API 테스트 (67개)
+│   ├── dashboard/                          React 대시보드 (포트 7001)
+│   │   └── src/pages/                     15개 페이지 컴포넌트
+│   │       └── MCSimulationPage.tsx       MC Fusion Simulation 페이지
+│   └── gateway/                            NestJS API Gateway (포트 7000)
 │
+├── PDF-Report/                             PDF 보고서 자동 저장 폴더
 ├── requirements.txt                        Python 의존성
 ├── docker-compose.yml                      Docker 설정
-├── TruthLens_Users_Guide_Rev2.md               대시보드 사용자 가이드
-├── TEST_REPORT.md                          테스트 결과 리포트 (89/89 PASS)
+├── TruthLens_Users_Guide_Rev2.md           사용자 가이드 (Rev2, 전면 개정)
+├── Fusion_Simulation_Rev2.md               MC Fusion Simulation 상세 문서
+├── TEST_REPORT.md                          테스트 결과 리포트
 ├── Implement_Agentic_AI.md                 에이전틱 AI 구현 문서
 ├── Implement_multi-agent.md                멀티 에이전트 구현 문서
 └── README.md                               이 파일
@@ -1137,9 +1175,56 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 - [x] 다국어(4개국어) 지원, RBAC 3단계 역할 관리
 - [x] [사용자 가이드](TruthLens_Users_Guide_Rev2.md) 작성
 
+### Phase 8: MC Fusion Simulation + 보고서 강화 (완료 - v2.11.0)
+
+- [x] MC Fusion Simulation 페이지 (React) — 4가지 최적화 방법 (Grid Search, Optuna TPE, Differential Evolution, Monte Carlo)
+- [x] 방법별 Enable/Disable 토글 선택 (최소 1개 필수)
+- [x] Decision Engine 5가지 전략 (CONSENSUS_MEAN, ROBUSTNESS_PRIORITY, RELIABILITY_TOP, META_ENSEMBLE, SINGLE_METHOD)
+- [x] 신뢰도 5축 평가 체계 (성능/강건성/재현성/합의도/교차검증, A~F 등급)
+- [x] 수렴도 검증 (HIGH ≤3% / MEDIUM ≤8% / LOW >8%)
+- [x] 기본값 비교 및 가중치 원클릭 적용
+- [x] PDF 보고서 서버 저장 (`~/ai_project/TruthLens/PDF-Report/`)
+- [x] 분석 이력 보고서 미리보기 모달
+- [x] 분석 이력 CRUD (추가/편집/삭제/전체삭제)
+- [x] XAI 보고서 품질 개선, False Positive 보정
+- [x] API: `POST /ai/mc-fusion/simulate`, `POST /ai/mc-fusion/apply`
+- [x] 13개 MC Fusion 테스트 추가 (총 67/67 PASS)
+- [x] i18n 4개국어 (ko/en/ja/zh) MC Fusion 번역 추가
+- [x] [사용자 가이드 Rev2](TruthLens_Users_Guide_Rev2.md) 전면 개정
+
 ---
 
 ## 변경 이력 (Changelog)
+
+### v2.11.0 (2026-03-16) - MC Fusion Simulation + WDLAB License
+
+- MC Fusion Simulation 페이지: 4가지 최적화 방법 Enable/Disable 토글, Decision Engine 5전략
+- 신뢰도 5축 평가 (Performance/Robustness/Reproducibility/Consensus/Cross-validation)
+- 수렴도 검증 (HIGH/MEDIUM/LOW), 기본값 비교, 가중치 원클릭 적용
+- 13개 MC Fusion 테스트 추가 (총 67/67 PASS)
+- Vite dev proxy + NestJS gateway proxy for mc-fusion 엔드포인트
+- AutoGen Debate 페이지 React key prop 수정
+- i18n 4개국어 MC Fusion 번역 추가
+- TruthLens Users Guide Rev2 전면 개정
+- 라이선스 MIT → WDLAB License 변경
+
+---
+
+### v2.10.0 (2026-03-16) - PDF 보고서 폴더 저장 + History 미리보기
+
+- PDF 보고서 서버 저장: `~/ai_project/TruthLens/PDF-Report/` 자동 저장
+- 분석 이력 보고서 미리보기 모달 (눈 아이콘)
+- 분석 이력 CRUD 기능 완성 (추가/편집/삭제/전체삭제)
+
+---
+
+### v2.9.0 (2026-03-16) - False Positive 수정 + XAI 보고서 개선
+
+- XAI 보고서 증거 기반 자연어 설명 강화
+- YouTube URL 입력 시 썸네일 자동 미리보기
+- False Positive 오탐 사례 보정
+
+---
 
 ### v2.8.0 (2026-03-06) - React Dashboard + 실시간 BI
 
