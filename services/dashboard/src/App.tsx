@@ -22,6 +22,7 @@ import AgentSettingsPage from './pages/AgentSettingsPage';
 import AutoGenDebatePage from './pages/AutoGenDebatePage';
 import LLMSettingsPage from './pages/LLMSettingsPage';
 import ADAGRedTeamPage from './pages/ADAGRedTeamPage';
+import MCSimulationPage from './pages/MCSimulationPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -63,6 +64,7 @@ const router = createBrowserRouter(
             { path: 'autogen-debate', element: <AutoGenDebatePage /> },
             { path: 'llm-settings', element: <LLMSettingsPage /> },
             { path: 'adag-redteam', element: <ADAGRedTeamPage /> },
+            { path: 'mc-simulation', element: <MCSimulationPage /> },
             {
               path: 'admin',
               element: <AdminRoute />,

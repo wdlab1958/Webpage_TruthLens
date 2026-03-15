@@ -17,6 +17,7 @@ import {
   Server,
   Crosshair,
   Cpu,
+  FlaskConical,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { useI18nStore, useT, LOCALE_LABELS, Locale } from '../i18n';
@@ -40,6 +41,7 @@ const agentItems = [
   { path: '/autogen-debate', labelKey: 'AutoGen Debate', icon: MessageSquare },
   { path: '/llm-settings', labelKey: 'LLM / Ollama', icon: Server },
   { path: '/adag-redteam', labelKey: 'ADAG Red Team', icon: Crosshair },
+  { path: '/mc-simulation', labelKey: 'MC Fusion Sim', icon: FlaskConical },
 ];
 
 const bottomItems = [

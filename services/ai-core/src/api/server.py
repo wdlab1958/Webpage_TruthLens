@@ -1051,6 +1051,310 @@ async def run_adag_test(req: dict):
     }
 
 
+# ── Monte Carlo Fusion Simulation ────────────────────────────────────
+
+@app.post("/ai/mc-fusion/simulate")
+async def mc_fusion_simulate(req: dict):
+    """Run 4-method fusion weight simulation with Decision Engine."""
+    import numpy as np
+    from sklearn.metrics import accuracy_score, f1_score, confusion_matrix
+    from itertools import product
+    import time as _time
+
+    n_samples = req.get("n_samples", 500)
+    step = req.get("step", 0.05)
+    mc_runs = req.get("mc_runs", 500)
+    noise_std = req.get("noise_std", 0.05)
+    enabled_methods = req.get("enabled_methods", ["grid_search", "optuna", "diff_evolution", "monte_carlo"])
+    if not enabled_methods:
+        raise HTTPException(400, "At least one method must be enabled")
+    start_time = _time.time()
+    rng = np.random.default_rng(42)
+
+    # 1. Generate synthetic dataset
+    dataset = []
+    n_fake = int(n_samples * 0.4)
+    for _ in range(n_fake):
+        dataset.append({"label": "FAKE",
+            "visual": float(np.clip(rng.beta(8, 2) * 0.5 + 0.45, 0, 1)),
+            "audio": float(np.clip(rng.beta(4, 3) * 0.6 + 0.25, 0, 1)),
+            "biological": float(np.clip(rng.beta(7, 2) * 0.5 + 0.45, 0, 1))})
+    n_real = int(n_samples * 0.4)
+    for _ in range(n_real):
+        dataset.append({"label": "REAL",
+            "visual": float(np.clip(rng.beta(2, 8) * 0.4 + 0.02, 0, 1)),
+            "audio": float(np.clip(rng.beta(2, 6) * 0.4 + 0.02, 0, 1)),
+            "biological": float(np.clip(rng.beta(2, 9) * 0.35 + 0.02, 0, 1))})
+    n_boundary = n_samples - n_fake - n_real
+    for _ in range(n_boundary):
+        dataset.append({"label": str(rng.choice(["FAKE", "REAL"])),
+            "visual": float(rng.uniform(0.30, 0.70)),
+            "audio": float(rng.uniform(0.25, 0.65)),
+            "biological": float(rng.uniform(0.30, 0.70))})
+    rng.shuffle(dataset)
+
+    def _sim(ds, wv, wa, wb):
+        preds = []
+        for s in ds:
+            sc = s["visual"] * wv + s["audio"] * wa + s["biological"] * wb
+            preds.append("FAKE" if sc >= 0.7 else ("REAL" if sc <= 0.3 else "UNCERTAIN"))
+        return preds
+
+    def _eval(ds, preds):
+        actual = [s["label"] for s in ds]
+        ep = ["FAKE" if p == "UNCERTAIN" else p for p in preds]
+        ea = ["FAKE" if a == "UNCERTAIN" else a for a in actual]
+        acc = accuracy_score(ea, ep)
+        f1 = f1_score(ea, ep, pos_label="FAKE", zero_division=0)
+        tn, fp, fn, tp = confusion_matrix(ea, ep, labels=["REAL", "FAKE"]).ravel()
+        fpr = fp / (fp + tn) if (fp + tn) > 0 else 0
+        unc = preds.count("UNCERTAIN") / len(preds)
+        return {"accuracy": round(acc, 4), "f1_score": round(f1, 4),
+                "fpr": round(fpr, 4), "uncertain_rate": round(unc, 4),
+                "tp": int(tp), "fp": int(fp), "tn": int(tn), "fn": int(fn)}
+
+    def _mc_robust(ds, wv, wa, wb, runs, noise):
+        f1s, accs = [], []
+        mc_rng = np.random.default_rng(42)
+        for _ in range(runs):
+            np_ = []
+            for s in ds:
+                v = np.clip(s["visual"] + mc_rng.normal(0, noise), 0, 1)
+                a = np.clip(s["audio"] + mc_rng.normal(0, noise), 0, 1)
+                b = np.clip(s["biological"] + mc_rng.normal(0, noise), 0, 1)
+                sc = v * wv + a * wa + b * wb
+                np_.append("FAKE" if sc >= 0.7 else ("REAL" if sc <= 0.3 else "UNCERTAIN"))
+            actual = [s["label"] for s in ds]
+            ep = ["FAKE" if p == "UNCERTAIN" else p for p in np_]
+            ea = ["FAKE" if a == "UNCERTAIN" else a for a in actual]
+            f1s.append(f1_score(ea, ep, pos_label="FAKE", zero_division=0))
+            accs.append(accuracy_score(ea, ep))
+        return {"mean_f1": round(float(np.mean(f1s)), 4), "std_f1": round(float(np.std(f1s)), 4),
+                "ci_lower": round(float(np.percentile(f1s, 5)), 4),
+                "ci_upper": round(float(np.percentile(f1s, 95)), 4),
+                "mean_accuracy": round(float(np.mean(accs)), 4),
+                "stability": round(float(1.0 - np.std(f1s)), 4)}
+
+    # 2. Grid Search
+    grid_best = None
+    grid_results = []
+    if "grid_search" in enabled_methods or "optuna" in enabled_methods:
+        steps = np.arange(0.0, 1.0 + step / 2, step)
+        for wv, wa in product(steps, steps):
+            wb = round(1.0 - wv - wa, 4)
+            if wb < -0.001 or wb > 1.001:
+                continue
+            wb = max(0.0, min(1.0, wb))
+            m = _eval(dataset, _sim(dataset, wv, wa, wb))
+            grid_results.append({"w_visual": round(wv, 2), "w_audio": round(wa, 2), "w_biological": round(wb, 2), **m})
+        grid_results.sort(key=lambda x: (-x["f1_score"], -x["accuracy"]))
+        grid_best = grid_results[0] if grid_results else None
+
+    # 3. Fine-tune (Optuna-style)
+    optuna_best = None
+    if "optuna" in enabled_methods and grid_best:
+        optuna_best = grid_best
+        fine = []
+        for dv in np.arange(-0.10, 0.101, 0.01):
+            for da in np.arange(-0.10, 0.101, 0.01):
+                wv = round(grid_best["w_visual"] + dv, 4)
+                wa = round(grid_best["w_audio"] + da, 4)
+                wb = round(1.0 - wv - wa, 4)
+                if wv < 0 or wa < 0 or wb < 0 or wv > 1 or wa > 1 or wb > 1:
+                    continue
+                m = _eval(dataset, _sim(dataset, wv, wa, wb))
+                comp = m["f1_score"] * 0.6 + m["accuracy"] * 0.3 - m["uncertain_rate"] * 0.1
+                fine.append({"w_visual": round(wv, 2), "w_audio": round(wa, 2),
+                             "w_biological": round(wb, 2), "composite": round(comp, 4), **m})
+        fine.sort(key=lambda x: -x.get("composite", 0))
+        if fine:
+            optuna_best = fine[0]
+
+    # 4. Differential Evolution (simplified)
+    de_best = None
+    if "diff_evolution" in enabled_methods:
+        de_best = grid_best  # fallback seed
+        pop = rng.random((30, 2))
+        for _ in range(50):
+            scores_arr = []
+            for ind in pop:
+                wv, wa = ind[0], ind[1] * (1.0 - ind[0])
+                wb = 1.0 - wv - wa
+                if wb < 0:
+                    scores_arr.append(0.0)
+                    continue
+                scores_arr.append(_eval(dataset, _sim(dataset, wv, wa, wb))["f1_score"])
+            scores_arr = np.array(scores_arr)
+            new_pop = pop.copy()
+            for i in range(30):
+                idxs = rng.choice(30, 3, replace=False)
+                mutant = np.clip(pop[idxs[0]] + 0.8 * (pop[idxs[1]] - pop[idxs[2]]), 0, 1)
+                trial = np.where(rng.random(2) < 0.7, mutant, pop[i])
+                wv_t, wa_t = trial[0], trial[1] * (1.0 - trial[0])
+                wb_t = 1.0 - wv_t - wa_t
+                if wb_t >= 0:
+                    f1_t = _eval(dataset, _sim(dataset, wv_t, wa_t, wb_t))["f1_score"]
+                    if f1_t > scores_arr[i]:
+                        new_pop[i] = trial
+            pop = new_pop
+        best_de_f1 = 0
+        for ind in pop:
+            wv, wa = ind[0], ind[1] * (1.0 - ind[0])
+            wb = 1.0 - wv - wa
+            if wb < 0:
+                continue
+            m = _eval(dataset, _sim(dataset, wv, wa, wb))
+            if m["f1_score"] > best_de_f1:
+                best_de_f1 = m["f1_score"]
+                de_best = {"w_visual": round(wv, 2), "w_audio": round(wa, 2), "w_biological": round(wb, 2), **m}
+
+    # 5. MC Robustness for each method
+    methods = []
+    method_candidates = []
+    if "grid_search" in enabled_methods and grid_best:
+        method_candidates.append(("grid_search", grid_best))
+    if "optuna" in enabled_methods and optuna_best:
+        method_candidates.append(("optuna", optuna_best))
+    if "diff_evolution" in enabled_methods and de_best:
+        method_candidates.append(("diff_evolution", de_best))
+    for name, res in method_candidates:
+        mc = _mc_robust(dataset, res["w_visual"], res["w_audio"], res["w_biological"], mc_runs, noise_std)
+        methods.append({"method": name, **{k: v for k, v in res.items() if k != "composite"}, **mc})
+    if "monte_carlo" in enabled_methods and methods:
+        mc_pick = max(methods, key=lambda x: x.get("stability", 0))
+        mc_own_eval = _eval(dataset, _sim(dataset, mc_pick["w_visual"], mc_pick["w_audio"], mc_pick["w_biological"]))
+        mc_own_mc = _mc_robust(dataset, mc_pick["w_visual"], mc_pick["w_audio"], mc_pick["w_biological"], mc_runs, noise_std)
+        methods.append({"method": "monte_carlo", "w_visual": mc_pick["w_visual"], "w_audio": mc_pick["w_audio"],
+                        "w_biological": mc_pick["w_biological"], **mc_own_eval, **mc_own_mc})
+    elif "monte_carlo" in enabled_methods and not methods:
+        # Monte Carlo only mode: random search
+        mc_best_f1 = 0
+        mc_best_w = None
+        for _ in range(mc_runs):
+            wv = rng.uniform(0, 1)
+            wa = rng.uniform(0, 1 - wv)
+            wb = 1.0 - wv - wa
+            m = _eval(dataset, _sim(dataset, wv, wa, wb))
+            if m["f1_score"] > mc_best_f1:
+                mc_best_f1 = m["f1_score"]
+                mc_best_w = {"w_visual": round(wv, 2), "w_audio": round(wa, 2), "w_biological": round(wb, 2), **m}
+        if mc_best_w:
+            mc_mc = _mc_robust(dataset, mc_best_w["w_visual"], mc_best_w["w_audio"], mc_best_w["w_biological"], mc_runs, noise_std)
+            methods.append({"method": "monte_carlo", **mc_best_w, **mc_mc})
+
+    if not methods:
+        raise HTTPException(400, "No methods produced results")
+
+    # 6. Convergence
+    if len(methods) >= 2:
+        vs = [m["w_visual"] for m in methods]
+        aus = [m["w_audio"] for m in methods]
+        bs = [m["w_biological"] for m in methods]
+        rv, ra, rb = round(max(vs)-min(vs), 4), round(max(aus)-min(aus), 4), round(max(bs)-min(bs), 4)
+        mx = max(rv, ra, rb)
+        conv_level = "HIGH" if mx <= 0.03 else ("MEDIUM" if mx <= 0.08 else "LOW")
+        convergence = {"level": conv_level, "range": {"visual": rv, "audio": ra, "biological": rb}, "max_range": mx}
+    else:
+        convergence = {"level": "N/A", "range": {}, "max_range": 0}
+
+    # 7. Reliability Scoring
+    f1_vals = [m["f1_score"] for m in methods]
+    f1_min_v, f1_max_v = min(f1_vals), max(f1_vals)
+    f1_rng_v = f1_max_v - f1_min_v if f1_max_v > f1_min_v else 1e-6
+    mean_v_w = float(np.mean([m["w_visual"] for m in methods]))
+    mean_a_w = float(np.mean([m["w_audio"] for m in methods]))
+    mean_b_w = float(np.mean([m["w_biological"] for m in methods]))
+    repro_map = {"grid_search": 1.0, "optuna": 0.85, "diff_evolution": 0.90, "monte_carlo": 0.75}
+    for m in methods:
+        perf = ((m["f1_score"] - f1_min_v) / f1_rng_v) * 30
+        stab = m.get("stability", 0.95)
+        robust = max(0, (stab - 0.90) / 0.10) * 25
+        repro = repro_map.get(m["method"], 0.80) * 20
+        dist = float(np.sqrt((m["w_visual"]-mean_v_w)**2 + (m["w_audio"]-mean_a_w)**2 + (m["w_biological"]-mean_b_w)**2))
+        consensus = max(0, 1.0 - dist / 0.15) * 15
+        cv_s = max(0, 1.0 - abs(m["f1_score"] - m.get("mean_f1", m["f1_score"])) / 0.05) * 10
+        total = round(min(100, perf + robust + repro + consensus + cv_s), 1)
+        grade = "A" if total >= 85 else "B" if total >= 70 else "C" if total >= 55 else "D" if total >= 40 else "F"
+        m["reliability_score"] = total
+        m["reliability_grade"] = grade
+        m["score_breakdown"] = {"performance": round(perf, 1), "robustness": round(min(25, robust), 1),
+                                "reproducibility": round(repro, 1), "consensus": round(min(15, consensus), 1),
+                                "cross_validation": round(min(10, cv_s), 1)}
+    methods.sort(key=lambda x: -x["reliability_score"])
+
+    # 8. Decision Engine
+    n_methods = len(methods)
+    if n_methods == 1:
+        strategy = "SINGLE_METHOD"
+        m0 = methods[0]
+        final_w = {"w_visual": m0["w_visual"], "w_audio": m0["w_audio"], "w_biological": m0["w_biological"]}
+        reason = f"단일 방법 '{m0['method']}' 결과 채택."
+    else:
+        f1_range_check = f1_max_v - f1_min_v
+        n_sig = 0 if f1_range_check < 0.015 else 2
+        if convergence["level"] == "HIGH":
+            strategy = "CONSENSUS_MEAN"
+            final_w = {"w_visual": round(mean_v_w, 4), "w_audio": round(mean_a_w, 4), "w_biological": round(mean_b_w, 4)}
+            reason = f"{n_methods}가지 방법이 높은 수렴도를 보여 합의 평균을 채택."
+        elif n_sig == 0:
+            strategy = "ROBUSTNESS_PRIORITY"
+            mc_m = next((m for m in methods if m["method"] == "monte_carlo"), methods[0])
+            final_w = {"w_visual": mc_m["w_visual"], "w_audio": mc_m["w_audio"], "w_biological": mc_m["w_biological"]}
+            reason = "방법 간 F1 차이가 통계적으로 무의미. 강건성 최고 결과 채택."
+        elif methods[0]["reliability_score"] >= 80:
+            strategy = "RELIABILITY_TOP"
+            final_w = {"w_visual": methods[0]["w_visual"], "w_audio": methods[0]["w_audio"], "w_biological": methods[0]["w_biological"]}
+            reason = f"신뢰도 최고 '{methods[0]['method']}' (점수: {methods[0]['reliability_score']}/100) 채택."
+        else:
+            strategy = "META_ENSEMBLE"
+            meta_w = {"grid_search": 0.20, "optuna": 0.25, "diff_evolution": 0.20, "monte_carlo": 0.35}
+            tw = sum(meta_w.get(m["method"], 0.25) for m in methods)
+            ev, ea, eb = 0.0, 0.0, 0.0
+            for m in methods:
+                mw = meta_w.get(m["method"], 0.25) / tw
+                ev += m["w_visual"] * mw; ea += m["w_audio"] * mw; eb += m["w_biological"] * mw
+            t = ev + ea + eb
+            final_w = {"w_visual": round(ev/t, 4), "w_audio": round(ea/t, 4), "w_biological": round(eb/t, 4)}
+            reason = "방법 간 불일치. 메타 앙상블(가중 합산)으로 리스크 분산."
+
+    final_mc = _mc_robust(dataset, final_w["w_visual"], final_w["w_audio"], final_w["w_biological"], mc_runs, noise_std)
+    default_mc = _mc_robust(dataset, 0.35, 0.25, 0.40, mc_runs, noise_std)
+    improvement = round(((final_mc["mean_f1"] - default_mc["mean_f1"]) / max(default_mc["mean_f1"], 1e-6)) * 100, 2)
+
+    return {
+        "methods": methods,
+        "convergence": convergence,
+        "decision": {"strategy": strategy, "reason": reason, "recommended_weights": final_w, "validation": final_mc},
+        "vs_default": {"current": {"visual": 0.35, "audio": 0.25, "biological": 0.40},
+                       "current_mc_f1": default_mc["mean_f1"], "improvement_pct": improvement},
+        "config": {"n_samples": n_samples, "step": step, "mc_runs": mc_runs, "noise_std": noise_std,
+                   "enabled_methods": enabled_methods},
+        "dataset_info": {"total": n_samples, "fake": n_fake, "real": n_real, "boundary": n_boundary},
+        "duration_ms": round((_time.time() - start_time) * 1000),
+        "grid_search_combinations": len(grid_results),
+    }
+
+
+@app.post("/ai/mc-fusion/apply")
+async def mc_fusion_apply(req: dict):
+    """Apply recommended fusion weights to agents_config.yaml."""
+    weights = req.get("weights", {})
+    if not weights or not all(k in weights for k in ("visual", "audio", "biological")):
+        raise HTTPException(400, "weights must contain visual, audio, biological")
+    total = weights["visual"] + weights["audio"] + weights["biological"]
+    if abs(total - 1.0) > 0.01:
+        raise HTTPException(400, f"Weights must sum to 1.0, got {total}")
+    cfg = _load_agents_config()
+    lg = cfg.get("langgraph", {})
+    lg["fusion_weights"] = {"visual": round(weights["visual"], 4),
+                             "audio": round(weights["audio"], 4),
+                             "biological": round(weights["biological"], 4)}
+    cfg["langgraph"] = lg
+    _save_agents_config(cfg)
+    logger.info(f"Fusion weights updated via MC simulation: {weights}")
+    return {"status": "applied", "weights": lg["fusion_weights"]}
+
+
 # === URL-based async detection (for dashboard URL analysis) ===
 class _UrlDetectRequest(PydanticBaseModel):
     url: str

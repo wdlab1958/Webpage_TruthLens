@@ -186,4 +186,11 @@ export const adagApi = {
   runTest: (data: any) => api.post('/adag/run', data),
 };
 
+export const mcSimApi = {
+  simulate: (config: { n_samples: number; step: number; mc_runs: number; noise_std: number; enabled_methods: string[] }) =>
+    api.post('/mc-fusion/simulate', config, { timeout: 600000 }),
+  apply: (weights: { visual: number; audio: number; biological: number }) =>
+    api.post('/mc-fusion/apply', { weights }),
+};
+
 export default api;

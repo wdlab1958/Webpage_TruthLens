@@ -3,14 +3,14 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-2.8.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.9.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
 ![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
-![Test](https://img.shields.io/badge/tests-89%2F89%20PASS-brightgreen.svg)
-![Updated](https://img.shields.io/badge/updated-2026--03--06-green.svg)
+![Test](https://img.shields.io/badge/tests-67%2F67%20PASS-brightgreen.svg)
+![Updated](https://img.shields.io/badge/updated-2026--03--16-green.svg)
 
 차세대 멀티모달 에이전틱 AI 기반 딥페이크 탐지 시스템
 
@@ -21,13 +21,61 @@
 [사용법](#-사용-방법) •
 [API](#-api-문서) •
 [에이전트](#-멀티-에이전트-프레임워크) •
-[사용자 가이드](TruthLens_Users_Guide.md)
+[사용자 가이드](TruthLens_Users_Guide_Rev2.md)
 
 </div>
 
 ---
 
-## 최근 업데이트 (2026-03-06)
+## 최근 업데이트 (2026-03-16)
+
+**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 16, 2026**
+
+### v2.9.0 — MC Fusion Simulation + PDF 보고서 강화 + False Positive 수정
+
+TruthLens v2.9.0은 MC Fusion Simulation(4가지 최적화 방법 + Decision Engine)을 플랫폼에 통합하고, PDF 보고서 관리 체계를 강화하며, XAI 보고서 개선 및 URL 미리보기 기능을 추가한 업데이트입니다.
+
+#### 1. MC Fusion Simulation (신규)
+- **4가지 최적화 방법**: Grid Search, Bayesian (Optuna TPE), Differential Evolution, Monte Carlo
+- **방법 선택 기능**: 4가지 최적화 방법을 Enable/Disable 토글로 개별 선택 가능 (최소 1개 필수)
+- **Decision Engine**: 수렴도 기반 자동 전략 선택 (CONSENSUS_MEAN / ROBUSTNESS_PRIORITY / RELIABILITY_TOP / META_ENSEMBLE / SINGLE_METHOD)
+- **신뢰도 점수**: 5축 평가 체계 (성능 30pt + 강건성 25pt + 재현성 20pt + 합의도 15pt + 교차검증 10pt), A~F 등급
+- **수렴도 검증**: 방법 간 결과 일치도를 HIGH/MEDIUM/LOW로 시각화
+- **기본값 비교**: 현재 가중치 대비 개선율(%) 자동 산출
+- **가중치 즉시 적용**: Decision Engine 추천 가중치를 Agent Settings에 원클릭 반영
+- API: `POST /ai/mc-fusion/simulate`, `POST /ai/mc-fusion/apply`
+
+#### 2. PDF 보고서 관리 강화
+- PDF 보고서 서버 저장: `~/ai_project/TruthLens/PDF-Report/` 폴더에 자동 저장
+- 분석 이력 페이지에 **보고서 미리보기(눈 아이콘)** 추가 — 모달 창에서 PDF 즉시 열람
+- 보고서 파일명 규칙: `TruthLens_Report_{verdict}_{날짜}_{시간}.pdf`
+
+#### 3. 분석 이력(History) CRUD 기능 완성
+- **이력 추가**: 외부 분석 결과를 수동으로 등록
+- **이력 편집**: 판정, 신뢰도, 처리 시간, 미디어 유형 수정
+- **이력 삭제**: 개별 삭제 + 전체 삭제 (확인 대화 상자 포함)
+- 관리자(Admin) CRUD: 사용자 추가/편집/삭제/비밀번호 초기화, 조직 관리
+
+#### 4. XAI 보고서 개선 및 URL 미리보기
+- AI 분석 설명 품질 개선: 증거 기반 자연어 설명 강화
+- YouTube URL 입력 시 썸네일 자동 미리보기
+- False Positive 수정: 오탐 사례 보정
+
+#### 5. 테스트 결과: 67/67 PASS (100%)
+- 기존 54개 테스트 전체 PASS
+- MC Fusion Simulation 13개 테스트 추가 (시뮬레이션 구조, 4가지 방법, 가중치 합산, Decision Engine, 수렴도, 신뢰도, 데이터셋, 기본값 비교, 단일 방법, 2개 방법, 빈 메서드 거부, 가중치 적용, 무효 가중치 거부)
+
+#### 6. 사용자 가이드 Rev2
+- [TruthLens_Users_Guide_Rev2.md](TruthLens_Users_Guide_Rev2.md) — 전면 개정
+- 프로젝트 필요성/목적, 전체 아키텍처 다이어그램, 핵심 기술 스택
+- 딥페이크 분석 워크플로우 9단계 흐름도
+- ADAG Red Team 역할과 분석 강화, MC Fusion Simulation 방법론
+- 사이드바 12개 메뉴 전체 기능 상세 안내
+- 각 섹션별 AI/ML/XAI 용어 해설 첨부, 종합 용어 해설 40+ 항목
+
+---
+
+### 이전 업데이트 (2026-03-06)
 
 **Editor: Brian Lee - A3 Security AITF Working Group | Date: March 6, 2026**
 
@@ -35,39 +83,11 @@
 
 TruthLens v2.8.0은 React/Vite 기반 프로덕션 대시보드를 완성하고, 실시간 BI 통계와 분석 이력 기능을 구현한 업데이트입니다.
 
-#### 1. React Dashboard (14개 페이지)
-- **AnalyzePage**: 파일 업로드 및 URL(YouTube 등) 기반 미디어 분석, WebSocket 실시간 진행 상태 표시
-- **ResultsPage**: 판정 결과 카드, 모달리티 레이더 차트, 증거 체인, PDF/Excel 리포트 다운로드
-- **HistoryPage**: 분석 이력 테이블 (검색, 페이지네이션, 10초 자동 갱신)
-- **BIPage**: KPI 카드 4종, 일일 요청 차트, 판정 분포 파이 차트, 모델 성능 추이 (10초 자동 갱신)
-- **AgentSettingsPage**: LangGraph Pipeline/CrewAI Experts/Fusion Weights 3탭 구성
-- **AutoGenDebatePage**: 토론 설정 (모델, 라운드, 임계값, 1v1/Group Chat), 토론 이력 및 대화 내역
-- **LLMSettingsPage**: Ollama 연결 관리, 모델 Pull/Delete, 성능 파라미터 설정
-- **ADAGRedTeamPage**: 4개 공격 모듈 파라미터 설정, 테스트 실행, 결과 대시보드
-- **AdminPage / OrganizationsPage / ApiKeysPage**: 사용자/조직/API 키 관리
-- **SettingsPage**: 다국어(4개국어) 설정, 프로필, 이메일 인증, 비밀번호 변경
-- **ApiDocsPage**: SDK 예제 (Python/TypeScript/cURL), 엔드포인트 목록
-- **LoginPage**: 인증 (로그인/회원가입)
-
-#### 2. 분석 이력 시스템 구현
-- 분석 완료 시 자동으로 이력이 기록되며 디스크에 영구 저장됨 (`logs/analysis_history.json`)
-- 동기(upload), 비동기(URL), 폴링(status/v2) 세 경로 모두에서 이력이 기록됨
-- 중복 방지, 최대 500건 보관, 서버 재시작 시 자동 복원
-
-#### 3. 실시간 BI 대시보드
-- `/ai/detect/analytics`: 실제 분석 데이터 기반 verdict 분포, 일별 성능 추이 생성
-- `/ai/usage/stats`: 실제 평균 응답 시간, 일별 요청 수 집계
-- 프론트엔드 10초 간격 자동 갱신 (`refetchInterval`)
-
-#### 4. 백엔드 안정성 개선
-- NaN/Inf JSON 직렬화 오류 수정 (`_sanitize_floats`)
-- YouTube URL 분석 시 yt-dlp 통합 (동영상 플랫폼 자동 감지)
-- URL 다운로드 실패 시 `__failed__` 상태 반환 (무한 PROCESSING 방지)
+- React/Vite 프로덕션 대시보드 14개 페이지 구현
+- 분석 이력 시스템: 디스크 영구 저장, 서버 재시작 복원, 중복 방지
+- 실시간 BI: 실제 데이터 기반 KPI/차트, 10초 자동 갱신
+- YouTube URL 분석: yt-dlp 통합, 동영상 플랫폼 자동 감지
 - 45개 REST API + 2 WebSocket 엔드포인트
-
-#### 5. 사용자 가이드
-- [TruthLens_Users_Guide.md](TruthLens_Users_Guide.md) — 전체 대시보드 사용자 가이드 (문어체)
-- 14개 페이지별 상세 사용법, Agent/AutoGen/LLM/ADAG 파라미터 설명 포함
 
 ---
 
@@ -468,7 +488,7 @@ npm run dev
 | | API Docs | `/api-docs` | SDK 예제, 엔드포인트 목록 |
 | | Login | `/login` | 인증 (로그인/회원가입) |
 
-> 상세 사용법은 [TruthLens 사용자 가이드](TruthLens_Users_Guide.md)를 참조하세요.
+> 상세 사용법은 [TruthLens 사용자 가이드](TruthLens_Users_Guide_Rev2.md)를 참조하세요.
 
 ---
 
@@ -827,7 +847,7 @@ TruthLens/
 │
 ├── requirements.txt                        Python 의존성
 ├── docker-compose.yml                      Docker 설정
-├── TruthLens_Users_Guide.md               대시보드 사용자 가이드
+├── TruthLens_Users_Guide_Rev2.md               대시보드 사용자 가이드
 ├── TEST_REPORT.md                          테스트 결과 리포트 (89/89 PASS)
 ├── Implement_Agentic_AI.md                 에이전틱 AI 구현 문서
 ├── Implement_multi-agent.md                멀티 에이전트 구현 문서
@@ -1115,7 +1135,7 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 - [x] YouTube/동영상 플랫폼 URL 분석 (yt-dlp 통합)
 - [x] 45개 REST API + 2 WebSocket 엔드포인트
 - [x] 다국어(4개국어) 지원, RBAC 3단계 역할 관리
-- [x] [사용자 가이드](TruthLens_Users_Guide.md) 작성
+- [x] [사용자 가이드](TruthLens_Users_Guide_Rev2.md) 작성
 
 ---
 
@@ -1133,7 +1153,7 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 - YouTube URL 분석: yt-dlp 통합, 동영상 플랫폼 자동 감지
 - NaN/Inf 직렬화 오류 수정, URL 다운로드 실패 상태 처리
 - 45개 REST API + 2 WebSocket 엔드포인트
-- [TruthLens 사용자 가이드](TruthLens_Users_Guide.md) 작성
+- [TruthLens 사용자 가이드](TruthLens_Users_Guide_Rev2.md) 작성
 
 ---
 
@@ -1254,22 +1274,30 @@ ollama pull llama3.2-vision:latest
 
 ## 라이선스
 
-이 프로젝트는 MIT License 하에 배포됩니다.
+이 프로젝트는 WDLAB License 하에 배포됩니다.
 
 ```
-MIT License
+WDLAB License
 
-Copyright (c) 2024-2026 TruthLens Team
+Copyright (c) 2024-2026 WDLAB / TruthLens Team
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+of this software and associated documentation files (the "Software"), to use,
+copy, modify, and distribute the Software for non-commercial research and
+educational purposes, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software.
+
+2. Commercial use of this Software requires a separate written license
+   agreement from WDLAB.
+
+3. Redistribution of the Software in source or binary forms must retain the
+   above copyright notice and this list of conditions.
+
+4. The Software shall not be used for malicious purposes, including but not
+   limited to deepfake generation, disinformation campaigns, or any activity
+   that violates applicable laws.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

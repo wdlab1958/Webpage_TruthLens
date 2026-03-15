@@ -206,13 +206,15 @@ export default function AutoGenDebatePage() {
             Group Chat Agents
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {Object.entries(groupAgents).map(([key, agent]) =>
-              renderAgentCard(
-                agent.name,
-                agent,
-                (updated) => setGroupAgents({ ...groupAgents, [key]: updated }),
-              ),
-            )}
+            {Object.entries(groupAgents).map(([key, agent]) => (
+              <div key={key}>
+                {renderAgentCard(
+                  agent.name,
+                  agent,
+                  (updated) => setGroupAgents({ ...groupAgents, [key]: updated }),
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}

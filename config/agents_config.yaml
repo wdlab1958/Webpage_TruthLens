@@ -27,8 +27,8 @@ autogen:
         in your argumentation.
 
         '
-  always_debate: false
-  debate_mode: 1v1
+  always_debate: true
+  debate_mode: group
   debate_threshold_high: 0.65
   debate_threshold_low: 0.35
   enabled: true
@@ -145,8 +145,8 @@ crewai:
 langgraph:
   enable_checkpoint: true
   fusion_weights:
-    audio: 0.25
-    biological: 0.4
-    visual: 0.35
+    audio: 0.3
+    biological: 0.3
+    visual: 0.4
   human_review: true
   human_review_threshold: 0.4

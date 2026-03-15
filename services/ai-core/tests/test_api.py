@@ -154,3 +154,176 @@ class TestAgentComparisonEndpoints:
         res = client.post("/ai/agents/benchmark", json={"agent": "langgraph"})
         assert res.status_code == 200
         assert res.json()["status"] == "benchmark_queued"
+
+
+class TestMCFusionSimulation:
+    """MC Fusion weight optimization simulation tests."""
+
+    def test_simulate_default_config(self, client):
+        """Test simulation with default config returns valid results."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 50,
+            "step": 0.1,
+            "mc_runs": 100,
+            "noise_std": 0.05,
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert "methods" in data
+        assert "decision" in data
+        assert "convergence" in data
+        assert "dataset_info" in data
+
+    def test_simulate_methods_present(self, client):
+        """All 4 optimization methods should return results."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30,
+            "step": 0.2,
+            "mc_runs": 50,
+            "noise_std": 0.05,
+        })
+        data = res.json()
+        methods = data["methods"]
+        assert isinstance(methods, list)
+        assert len(methods) == 4
+        method_names = {m["method"] for m in methods}
+        assert "grid_search" in method_names
+        assert "monte_carlo" in method_names
+        assert "optuna" in method_names
+        assert "diff_evolution" in method_names
+
+    def test_simulate_weights_sum_to_one(self, client):
+        """Each method's optimal weights should sum to ~1.0."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30,
+            "step": 0.2,
+            "mc_runs": 50,
+            "noise_std": 0.05,
+        })
+        data = res.json()
+        for m in data["methods"]:
+            total = m["w_visual"] + m["w_audio"] + m["w_biological"]
+            assert abs(total - 1.0) < 0.05, f"{m['method']} weights sum={total}"
+
+    def test_simulate_decision_engine(self, client):
+        """Decision engine should recommend weights and a strategy."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30,
+            "step": 0.2,
+            "mc_runs": 50,
+            "noise_std": 0.05,
+        })
+        data = res.json()
+        de = data["decision"]
+        assert "strategy" in de
+        assert "recommended_weights" in de
+        assert "reason" in de
+        rw = de["recommended_weights"]
+        total = rw["w_visual"] + rw["w_audio"] + rw["w_biological"]
+        assert abs(total - 1.0) < 0.05
+
+    def test_simulate_convergence(self, client):
+        """Convergence check should return level and max_range."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30,
+            "step": 0.2,
+            "mc_runs": 50,
+            "noise_std": 0.05,
+        })
+        data = res.json()
+        conv = data["convergence"]
+        assert "level" in conv
+        assert "max_range" in conv
+        assert conv["level"] in ("HIGH", "MEDIUM", "LOW")
+
+    def test_simulate_reliability_scores(self, client):
+        """Each method should have a reliability score and grade."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30,
+            "step": 0.2,
+            "mc_runs": 50,
+            "noise_std": 0.05,
+        })
+        data = res.json()
+        for m in data["methods"]:
+            assert "reliability_score" in m, f"{m['method']} missing reliability_score"
+            assert "reliability_grade" in m, f"{m['method']} missing reliability_grade"
+            assert "score_breakdown" in m, f"{m['method']} missing score_breakdown"
+
+    def test_simulate_dataset_info(self, client):
+        """Dataset info should contain sample counts."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 50,
+            "step": 0.2,
+            "mc_runs": 50,
+            "noise_std": 0.05,
+        })
+        data = res.json()
+        di = data["dataset_info"]
+        assert "total" in di
+        assert di["total"] == 50
+
+    def test_simulate_vs_default(self, client):
+        """Response should include comparison with default weights."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30,
+            "step": 0.2,
+            "mc_runs": 50,
+            "noise_std": 0.05,
+        })
+        data = res.json()
+        assert "vs_default" in data
+        vd = data["vs_default"]
+        assert "current" in vd
+        assert "current_mc_f1" in vd
+
+    def test_simulate_single_method(self, client):
+        """Simulation with only one method enabled."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30, "step": 0.2, "mc_runs": 50, "noise_std": 0.05,
+            "enabled_methods": ["monte_carlo"],
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert len(data["methods"]) == 1
+        assert data["methods"][0]["method"] == "monte_carlo"
+        assert data["decision"]["strategy"] == "SINGLE_METHOD"
+
+    def test_simulate_two_methods(self, client):
+        """Simulation with two methods enabled."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30, "step": 0.2, "mc_runs": 50, "noise_std": 0.05,
+            "enabled_methods": ["grid_search", "diff_evolution"],
+        })
+        assert res.status_code == 200
+        data = res.json()
+        method_names = {m["method"] for m in data["methods"]}
+        assert "grid_search" in method_names
+        assert "diff_evolution" in method_names
+        assert "optuna" not in method_names
+        assert "monte_carlo" not in method_names
+
+    def test_simulate_empty_methods_rejected(self, client):
+        """Empty enabled_methods should be rejected."""
+        res = client.post("/ai/mc-fusion/simulate", json={
+            "n_samples": 30, "step": 0.2, "mc_runs": 50, "noise_std": 0.05,
+            "enabled_methods": [],
+        })
+        assert res.status_code == 400
+
+    def test_apply_weights(self, client):
+        """Apply endpoint should accept valid weights."""
+        res = client.post("/ai/mc-fusion/apply", json={
+            "weights": {"visual": 0.4, "audio": 0.3, "biological": 0.3},
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "applied"
+        assert data["weights"]["visual"] == 0.4
+
+    def test_apply_invalid_weights(self, client):
+        """Apply should reject weights that don't sum to ~1.0."""
+        res = client.post("/ai/mc-fusion/apply", json={
+            "weights": {"visual": 0.5, "audio": 0.5, "biological": 0.5},
+        })
+        assert res.status_code == 400

@@ -83,6 +83,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/adag/, '/ai/adag'),
       },
+      '/api/v1/mc-fusion': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/mc-fusion/, '/ai/mc-fusion'),
+        timeout: 600000,
+      },
       '/ws': {
         target: 'ws://localhost:8000',
         ws: true,

@@ -38,6 +38,18 @@ export class ProxyModule implements NestModule {
       )
       .forRoutes('api/v1/report/*');
 
+    // Proxy /api/v1/mc-fusion/* to ai-core
+    consumer
+      .apply(
+        createProxyMiddleware({
+          target: aiCoreUrl,
+          changeOrigin: true,
+          pathRewrite: { '^/api/v1/mc-fusion': '/ai/mc-fusion' },
+          timeout: 600000,
+        }),
+      )
+      .forRoutes('api/v1/mc-fusion/*');
+
     // Proxy WebSocket connections
     consumer
       .apply(
