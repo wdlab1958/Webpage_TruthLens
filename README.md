@@ -3,10 +3,11 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-2.11.0-blue.svg)
+![Version](https://img.shields.io/badge/version-2.13.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
+![Inference](https://img.shields.io/badge/Inference-Ollama%20%7C%20vLLM-orange.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
 ![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
 ![Test](https://img.shields.io/badge/tests-67%2F67%20PASS-brightgreen.svg)
@@ -30,6 +31,52 @@
 ## 최근 업데이트 (2026-03-16)
 
 **Editor: Brian Lee - A3 Security AITF Working Group | Date: March 16, 2026**
+
+### v2.13.0 — 하이브리드 추론 엔진 + 런타임 엔진 스위칭 + 대시보드 UX 개선
+
+TruthLens v2.13.0은 **Ollama ↔ vLLM 하이브리드 추론 엔진**을 구현하고, 대시보드에서 **런타임 엔진 스위칭 UI**를 제공하며, **사이드바/워크스페이스 UX를 전면 개선**한 업데이트입니다.
+
+#### 1. 하이브리드 추론 엔진 (Ollama ↔ vLLM)
+- **Factory 패턴 추상화 레이어**: `BaseLLMProvider` ABC → `OllamaProvider` / `VLLMProvider` 구현체
+- **환경 기반 전환**: `INFERENCE_ENGINE=ollama|vllm` 환경변수로 엔진 선택
+- **Model Registry**: Ollama GGUF ↔ HuggingFace 모델명 양방향 매핑 (15개 모델)
+- **전체 호출 경로 통합**: CrewAI, AutoGen, LangGraph, RAG, Korean Reporter, XAI Explainer 등 모든 추론 경로가 추상화 레이어를 통과
+- **vLLM 핵심 기술**: PagedAttention (KV Cache 최적화), Continuous Batching, Tensor Parallelism, CUDA Graph
+- **Backward-compatible**: 기존 Ollama 인터페이스 (`get_ollama_manager()`, `/ai/ollama/*`) 완전 유지
+
+#### 2. 런타임 엔진 스위칭 UI (신규)
+- **대시보드 엔진 선택 카드**: Ollama(파란색) / vLLM(보라색) 카드형 토글 + 엔진별 특성 표시
+- **서버 URL 독립 설정**: Ollama URL과 vLLM URL을 각각 독립적으로 관리
+- **서버 재시작 없이 즉시 전환**: `POST /ai/inference/switch` API로 런타임 스위칭
+- **모델 이름 매핑 테이블**: Ollama GGUF ↔ HuggingFace ID 15개 매핑 시각화
+- **엔진별 UI 분기**: Ollama에서만 Pull/Delete, vLLM에서만 HuggingFace ID 표시
+
+#### 3. 대시보드 UX 개선
+- **반응형 사이드바**: 모바일 햄버거 메뉴 + 슬라이드 인 드로어 (backdrop blur)
+- **상단 헤더 바**: 페이지 타이틀 브레드크럼, 알림/검색 아이콘
+- **접이식 네비게이션**: Management / Agentic AI 섹션 애니메이션 토글
+- **i18n 완전 국제화**: 모든 메뉴 라벨 4개국어(ko/en/ja/zh) 지원
+- **메뉴 라벨 업데이트**: "LLM / Ollama" → "LLM / Inference" (하이브리드 엔진 반영)
+
+#### 4. 사용 시나리오
+| 환경 | GPU | 엔진 | 특징 |
+|------|-----|------|------|
+| 개발/로컬 (12GB VRAM) | RTX 4070/5070 | **Ollama** | GGUF 양자화, 낮은 VRAM 사용 |
+| 프로덕션 (24GB+ VRAM) | RTX 4090/A100 | **vLLM** | PagedAttention, CUDA 최적화 |
+
+#### 5. 신규 API 엔드포인트
+| Method | Path | 설명 |
+|--------|------|------|
+| `POST` | `/ai/inference/switch` | 런타임 엔진 전환 (서버 재시작 불필요) |
+| `GET` | `/ai/inference/status` | 활성 추론 엔진 상태 + 헬스체크 |
+| `GET` | `/ai/inference/engine` | 현재 엔진 정보 (이름, URL, 지원 목록) |
+| `GET` | `/ai/inference/models` | 활성 엔진의 가용 모델 목록 |
+| `GET` | `/ai/inference/config` | 통합 추론 설정 |
+| `GET` | `/ai/inference/model-map` | Ollama ↔ HuggingFace 모델명 매핑 |
+
+---
+
+### 이전 업데이트 (2026-03-16)
 
 ### v2.9.0 — MC Fusion Simulation + PDF 보고서 강화 + False Positive 수정
 
@@ -186,13 +233,14 @@ TruthLens v2.6.0은 **3대 멀티 에이전트 프레임워크** (LangGraph, Cre
 
 ## 개요
 
-TruthLens DeepFake Detection System은 **LangGraph, CrewAI, AutoGen** 3대 멀티 에이전트 프레임워크와 **Ollama** 로컬 LLM을 활용한 차세대 에이전틱 AI 딥페이크 탐지 플랫폼입니다. 생체신호 분석, 시각적 포렌식, 오디오 분석, A/V 동기화, OCR 분석을 통합하여 비디오, 이미지, 오디오에서 합성 미디어를 고정밀도로 탐지합니다.
+TruthLens DeepFake Detection System은 **LangGraph, CrewAI, AutoGen** 3대 멀티 에이전트 프레임워크와 **Ollama/vLLM 하이브리드 추론 엔진**을 활용한 차세대 에이전틱 AI 딥페이크 탐지 플랫폼입니다. 생체신호 분석, 시각적 포렌식, 오디오 분석, A/V 동기화, OCR 분석을 통합하여 비디오, 이미지, 오디오에서 합성 미디어를 고정밀도로 탐지합니다.
 
 ### 핵심 차별화 요소
 
 - **생체신호 기반 검증** - rPPG 심박 추출과 눈 깜빡임 패턴 분석으로 생리학적 불가능성 탐지 (가장 강력한 증거)
 - **3중 에이전틱 AI** - LangGraph 오케스트레이션 + CrewAI 6인 전문가 합의 + AutoGen 적대적 토론
-- **프라이버시 보장** - Ollama 기반 로컬 LLM/VLM 추론으로 데이터 외부 전송 없음
+- **하이브리드 추론 엔진** - Ollama(개발/12GB GPU) ↔ vLLM(프로덕션/24GB+ GPU) 런타임 전환, CUDA 최적화
+- **프라이버시 보장** - 로컬 LLM/VLM 추론으로 데이터 외부 전송 없음 (Ollama/vLLM 모두 온프레미스)
 - **설명 가능한 AI** - 모든 판정에 대한 LLM 기반 상세 설명 및 증거 체인 제공
 - **ADAG Red Team** - 적대적 테스트 프레임워크로 탐지 시스템 견고성 자동 검증
 - **실시간 처리** - Send() 병렬 디스패치, 비동기 아키텍처, MemorySaver 체크포인트
@@ -480,6 +528,78 @@ API: `POST /ai/mc-fusion/simulate` (시뮬레이션), `POST /ai/mc-fusion/apply`
 
 ---
 
+## 하이브리드 추론 엔진 (Ollama ↔ vLLM)
+
+TruthLens v2.12.0+는 개발 환경(Ollama)과 프로덕션 환경(vLLM)을 투명하게 전환할 수 있는 하이브리드 추론 엔진을 제공합니다.
+
+### 아키텍처
+
+```
+환경변수: INFERENCE_ENGINE=ollama|vllm
+                    ↓
+Factory: get_inference_provider()  ← 런타임 os.getenv() 조회
+                    ↓
+         ┌─────────────────────┐
+         │   BaseLLMProvider   │  ← ABC (8개 추상 메서드)
+         ├─────────────────────┤
+         │   get_chat_model()  │  LangChain ChatModel 반환
+         │   chat()            │  직접 채팅 API 호출
+         │   embeddings()      │  텍스트 임베딩 생성
+         │   check_health()    │  서버 상태 확인
+         │   list_models()     │  가용 모델 목록
+         │   get_openai_compatible_config()  │  AutoGen용
+         │   get_crewai_model_string()       │  CrewAI용
+         └────────┬────────────┘
+                  │
+        ┌─────────┴─────────┐
+        ↓                   ↓
+┌───────────────┐  ┌────────────────┐
+│ OllamaProvider│  │  VLLMProvider   │
+├───────────────┤  ├────────────────┤
+│ ChatOllama    │  │ ChatOpenAI     │
+│ REST /api/chat│  │ /v1/chat/comp. │
+│ GGUF Q4_K_M  │  │ PagedAttention │
+│ ~3-6GB VRAM  │  │ CUDA Optimized │
+└───────────────┘  └────────────────┘
+        ↓                   ↓
+  Model Registry: resolve_model_name()
+  "deepseek-r1:8b" ↔ "deepseek-ai/DeepSeek-R1-Distill-Llama-8B"
+  (15개 모델 양방향 매핑)
+```
+
+### 엔진 비교
+
+| 항목 | Ollama (개발) | vLLM (프로덕션) |
+|------|-------------|---------------|
+| 양자화 | GGUF (Q4_K_M, Q8_0) | FP16 / BF16 |
+| VRAM 사용 | 3~8GB (모델별) | 8~16GB+ (모델별) |
+| 배치 처리 | 단일 요청 순차 | Continuous Batching |
+| KV Cache | 기본 | PagedAttention (80% 절감) |
+| GPU 병렬 | 단일 GPU | Tensor Parallelism |
+| API 형식 | Ollama REST API | OpenAI-compatible |
+| 모델 관리 | `ollama pull/rm` | HuggingFace 모델 직접 로드 |
+| 적합 GPU | RTX 3060~4070 (12GB) | RTX 4090/A100 (24GB+) |
+
+### 사용법
+
+```bash
+# 개발 환경 (기본값 — Ollama)
+export INFERENCE_ENGINE=ollama
+python3 -m uvicorn api.server:app --port 8000
+
+# 프로덕션 환경 (vLLM)
+export INFERENCE_ENGINE=vllm
+export VLLM_BASE_URL=http://gpu-server:8000
+python3 -m uvicorn api.server:app --port 8000
+
+# 또는 대시보드에서 클릭 한 번으로 전환 (서버 재시작 불필요)
+curl -X POST http://localhost:8000/ai/inference/switch \
+  -H "Content-Type: application/json" \
+  -d '{"engine": "vllm", "base_url": "http://gpu-server:8000"}'
+```
+
+---
+
 ## React 대시보드
 
 TruthLens v2.8.0은 React/Vite 기반 프로덕션 대시보드를 제공합니다.
@@ -512,9 +632,9 @@ npm run dev
 | | API Keys | `/admin/api-keys` | API 키 발급/재생성 |
 | **Agentic AI** | Agent Settings | `/agent-settings` | LangGraph Pipeline + CrewAI + Fusion |
 | | AutoGen Debate | `/autogen-debate` | 토론 설정/이력 (1v1/GroupChat) |
-| | LLM / Ollama | `/llm-settings` | 모델 관리, 성능 파라미터 |
+| | **LLM / Inference** | `/llm-settings` | **Ollama↔vLLM 런타임 스위칭, 모델 관리, 모델명 매핑** |
 | | ADAG Red Team | `/adag-redteam` | 4개 공격 모듈, 테스트 실행/결과 |
-| | **MC Fusion Sim** | `/mc-simulation` | **4가지 최적화 방법, Decision Engine, 가중치 적용** |
+| | MC Fusion Sim | `/mc-simulation` | 4가지 최적화 방법, Decision Engine, 가중치 적용 |
 | **System** | Settings | `/settings` | 다국어(4개), 프로필, 비밀번호 |
 | | API Docs | `/api-docs` | SDK 예제, 엔드포인트 목록 |
 | | Login | `/login` | 인증 (로그인/회원가입) |
@@ -874,10 +994,13 @@ TruthLens/
 │
 ├── services/                               마이크로서비스
 │   ├── ai-core/                            FastAPI AI Core 서버 (포트 8000)
-│   │   ├── src/api/server.py              REST API + WebSocket (47개 엔드포인트)
+│   │   ├── src/api/server.py              REST API + WebSocket (53개 엔드포인트)
+│   │   ├── src/core/inference_client.py   하이브리드 추론 추상화 (Ollama↔vLLM)
+│   │   ├── src/core/model_registry.py     모델명 양방향 매핑 (15개 모델)
 │   │   └── tests/test_api.py              API 테스트 (67개)
 │   ├── dashboard/                          React 대시보드 (포트 7001)
 │   │   └── src/pages/                     15개 페이지 컴포넌트
+│   │       ├── LLMSettingsPage.tsx        엔진 스위칭 + 모델 관리
 │   │       └── MCSimulationPage.tsx       MC Fusion Simulation 페이지
 │   └── gateway/                            NestJS API Gateway (포트 7000)
 │
@@ -896,7 +1019,7 @@ TruthLens/
 
 ## 고급 설정
 
-### Ollama 모델 설정
+### 추론 엔진 및 모델 설정
 
 파일: `config/ollama_models.yaml`
 
@@ -904,48 +1027,57 @@ TruthLens/
 # LLM 모델
 llm:
   primary:
-    model: "llama3.2:3b"
+    model: "llama3.2:3b"       # Ollama: GGUF / vLLM: auto-resolve to HuggingFace
     context_length: 4096
     temperature: 0.1
-
   korean:
     model: "qwen2.5:7b"
     context_length: 8192
     temperature: 0.2
 
 # VLM 모델
-vlm_models:
+vlm:
   primary:
-    name: "llama3.2-vision:latest"
-    parameters:
-      num_ctx: 4096
-      temperature: 0.1
+    model: "llama3.2-vision:latest"
+    context_length: 4096
+    temperature: 0.1
 
 # 임베딩
 embedding:
-  model: "nomic-embed-text"
-  dimensions: 768
+  text:
+    model: "nomic-embed-text"
 
-# 분산 Ollama 서버 (선택)
-servers:
-  - host: "http://localhost:11434"
-    name: "local"
-    priority: 1
+# 추론 엔진 설정 (하이브리드)
+inference:
+  engine: ollama              # "ollama" or "vllm" (대시보드에서 런타임 전환 가능)
+  vllm:
+    base_url: http://localhost:8000
+    api_key: EMPTY
+    gpu_memory_utilization: 0.90
+    max_model_len: 8192
+    tensor_parallel_size: 1
+    dtype: auto
+
+# Ollama 서버 설정
+ollama:
+  host: http://localhost:11434
+  timeout: 300
+  retry_count: 3
 
 # 모델 프로파일
 model_profiles:
   lightweight:
-    llm: "llama3.2:3b"
+    llm_primary: "llama3.2:3b"
+    llm_korean: "qwen2.5:7b"
     vlm: "llama3.2-vision:latest"
-    korean: "qwen2.5:7b"
   balanced:
-    llm: "llama3.2:3b"
+    llm_primary: "llama3.2:8b"
+    llm_korean: "qwen2.5:14b"
     vlm: "llama3.2-vision:latest"
-    korean: "qwen2.5:7b"
   high_accuracy:
-    llm: "llama3.3:70b-instruct-q4_K_M"
+    llm_primary: "llama3.3:70b"
+    llm_korean: "qwen2.5:32b"
     vlm: "llama3.2-vision:latest"
-    korean: "qwen2.5:72b-instruct-q4_K_M"
 ```
 
 ### 에이전트 설정
@@ -1192,9 +1324,45 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 - [x] i18n 4개국어 (ko/en/ja/zh) MC Fusion 번역 추가
 - [x] [사용자 가이드 Rev2](TruthLens_Users_Guide_Rev2.md) 전면 개정
 
+### Phase 9: 하이브리드 추론 엔진 + 대시보드 UX (완료 - v2.13.0)
+
+- [x] `BaseLLMProvider` ABC + `OllamaProvider` / `VLLMProvider` Factory 패턴
+- [x] Model Registry: Ollama GGUF ↔ HuggingFace 양방향 매핑 (15개 모델)
+- [x] 전체 추론 경로 통합 (CrewAI, AutoGen, LangGraph, RAG, Reporter, XAI)
+- [x] `POST /ai/inference/switch` 런타임 엔진 스위칭 API (서버 재시작 불필요)
+- [x] 6개 Inference API 엔드포인트 추가 (status, engine, models, config, model-map, switch)
+- [x] LLM Settings 페이지 전면 개편: 엔진 선택 카드, URL 독립 설정, 모델명 매핑 테이블
+- [x] 반응형 사이드바: 모바일 햄버거 메뉴 + 슬라이드 인 드로어
+- [x] 상단 헤더 바: 브레드크럼, 알림/검색
+- [x] 접이식 네비게이션 섹션 (Management, Agentic AI) 애니메이션 토글
+- [x] 모든 사이드바 메뉴 라벨 i18n 국제화 (4개국어)
+- [x] Vite proxy + NestJS gateway proxy for inference 엔드포인트
+
 ---
 
 ## 변경 이력 (Changelog)
+
+### v2.13.0 (2026-03-16) - 런타임 엔진 스위칭 + 대시보드 UX 개선
+
+- `POST /ai/inference/switch` API: 서버 재시작 없이 Ollama↔vLLM 즉시 전환
+- LLM Settings 페이지: 엔진 선택 카드(Ollama/vLLM), 독립 URL 설정, 모델명 매핑 테이블
+- Layout 전면 개편: 반응형 사이드바(모바일 햄버거), 상단 헤더(브레드크럼), 접이식 섹션
+- 모든 사이드바 메뉴 라벨 i18n 국제화 (hardcoded English → 4개국어 t() 함수)
+- "LLM / Ollama" → "LLM / Inference" 메뉴명 갱신
+
+---
+
+### v2.12.0 (2026-03-16) - 하이브리드 추론 엔진 (Ollama ↔ vLLM)
+
+- `BaseLLMProvider` ABC → `OllamaProvider` / `VLLMProvider` Factory 패턴 구현
+- `model_registry.py`: Ollama GGUF ↔ HuggingFace 15개 모델 양방향 매핑
+- CrewAI, AutoGen, LangGraph, RAG, Korean Reporter, XAI Explainer 전체 경로 통합
+- 6개 Inference API 엔드포인트 추가 (status, engine, models, config, model-map)
+- `inference_client.py`: 런타임 환경변수 재조회, 싱글톤 캐시, 동적 전환 지원
+- 기존 Ollama 인터페이스 backward-compatible 유지
+- 67/67 테스트 PASS 유지
+
+---
 
 ### v2.11.0 (2026-03-16) - MC Fusion Simulation + WDLAB License
 
@@ -1402,7 +1570,8 @@ SOFTWARE.
 - **LangChain & LangGraph** - 워크플로우 오케스트레이션
 - **CrewAI** - 멀티에이전트 협업
 - **AutoGen (PyAutoGen)** - 적대적 토론 프레임워크
-- **Ollama** - 로컬 LLM/VLM 추론
+- **Ollama** - 로컬 LLM/VLM 추론 (개발 환경)
+- **vLLM** - 고성능 CUDA 추론 엔진 (프로덕션 환경)
 - **MediaPipe** - 얼굴 랜드마크 검출
 - **OpenCV** - 컴퓨터 비전
 - **Gradio** - 웹 UI 프레임워크
