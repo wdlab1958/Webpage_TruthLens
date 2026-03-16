@@ -38,7 +38,7 @@ from api.tasks import get_task_queue, TaskStatus
 from api.websocket_server import websocket_task_endpoint, websocket_stream_endpoint, ws_manager, progress_polling_task
 from core.audit_logger import get_audit_logger
 from core.ollama_client import get_ollama_manager
-from core.inference_client import get_inference_provider, get_current_engine
+from core.inference_client import get_inference_provider, get_current_engine, switch_inference_engine
 
 # Allowed CORS origins (restrict in production)
 ALLOWED_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:7860").split(",")
@@ -1060,6 +1060,44 @@ async def get_inference_config():
         "max_tokens": 2048,
         "num_gpu": -1,
     }
+
+
+@app.post("/ai/inference/switch")
+async def switch_engine(body: dict):
+    """
+    Switch inference engine at runtime (no server restart required).
+
+    Body:
+        engine: "ollama" or "vllm"
+        base_url: optional custom base URL
+    """
+    engine = body.get("engine", "").lower()
+    if engine not in ("ollama", "vllm"):
+        raise HTTPException(status_code=400, detail="engine must be 'ollama' or 'vllm'")
+
+    base_url = body.get("base_url") or None
+
+    try:
+        provider = switch_inference_engine(engine, base_url)
+        health = await provider.check_health()
+        models = await provider.list_models()
+
+        # Also update the global ollama_manager's provider reference
+        if ollama_manager:
+            from core.inference_client import get_inference_provider as _get_provider
+            ollama_manager._provider = _get_provider()
+
+        logger.info(f"Engine switched via API: {engine} (base_url={provider.base_url})")
+        return {
+            "success": True,
+            "engine": provider.engine_name,
+            "base_url": provider.base_url,
+            **health,
+            "models": models,
+        }
+    except Exception as e:
+        logger.error(f"Engine switch failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to switch engine: {str(e)}")
 
 
 @app.get("/ai/inference/model-map")

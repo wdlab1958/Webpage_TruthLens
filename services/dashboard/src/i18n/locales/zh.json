@@ -12,7 +12,18 @@
     "settings": "设置",
     "profile": "个人资料",
     "apiDocs": "API文档",
-    "logout": "退出登录"
+    "logout": "退出登录",
+    "section": {
+      "detection": "检测",
+      "management": "管理",
+      "agenticAI": "智能体 AI",
+      "system": "系统"
+    },
+    "agentSettings": "智能体设置",
+    "autogenDebate": "AutoGen辩论",
+    "llmSettings": "LLM / 推理引擎",
+    "adagRedTeam": "ADAG红队",
+    "mcFusionSim": "MC Fusion仿真"
   },
   "analyze": {
     "title": "媒体分析",

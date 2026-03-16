@@ -408,6 +408,42 @@ def get_inference_provider(engine: str = None) -> BaseLLMProvider:
     return _provider_instance
 
 
+def switch_inference_engine(engine: str, base_url: str = None) -> BaseLLMProvider:
+    """
+    런타임 엔진 전환 (대시보드 UI에서 호출).
+
+    환경변수를 업데이트하고 프로바이더 싱글톤을 교체한다.
+    서버 재시작 없이 즉시 전환 가능.
+
+    Args:
+        engine: "ollama" or "vllm"
+        base_url: 커스텀 베이스 URL (None이면 기본값 사용)
+
+    Returns:
+        새로 생성된 BaseLLMProvider 구현체
+    """
+    global _provider_instance
+
+    target = engine.lower()
+    if target not in ("ollama", "vllm"):
+        raise ValueError(f"Unsupported engine: {engine}. Use 'ollama' or 'vllm'.")
+
+    # 환경변수 업데이트 (현재 프로세스 + 이후 호출에 반영)
+    os.environ["INFERENCE_ENGINE"] = target
+
+    if target == "vllm":
+        if base_url:
+            os.environ["VLLM_BASE_URL"] = base_url
+        _provider_instance = VLLMProvider(base_url=base_url)
+    else:
+        if base_url:
+            os.environ["OLLAMA_HOST"] = base_url
+        _provider_instance = OllamaProvider(base_url=base_url)
+
+    logger.info(f"Inference engine switched: {target} (base_url={_provider_instance.base_url})")
+    return _provider_instance
+
+
 def reset_inference_provider() -> None:
     """프로바이더 싱글톤 리셋 (테스트/재초기화용)"""
     global _provider_instance

@@ -12,7 +12,18 @@
     "settings": "Settings",
     "profile": "Profile",
     "apiDocs": "API Docs",
-    "logout": "Logout"
+    "logout": "Logout",
+    "section": {
+      "detection": "Detection",
+      "management": "Management",
+      "agenticAI": "Agentic AI",
+      "system": "System"
+    },
+    "agentSettings": "Agent Settings",
+    "autogenDebate": "AutoGen Debate",
+    "llmSettings": "LLM / Inference",
+    "adagRedTeam": "ADAG Red Team",
+    "mcFusionSim": "MC Fusion Sim"
   },
   "analyze": {
     "title": "Analyze Media",

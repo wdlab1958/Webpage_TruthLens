@@ -186,6 +186,8 @@ export const inferenceApi = {
   getModels: () => api.get('/inference/models'),
   getConfig: () => api.get('/inference/config'),
   getModelMap: () => api.get('/inference/model-map'),
+  switchEngine: (engine: string, base_url?: string) =>
+    api.post('/inference/switch', { engine, base_url }),
 };
 
 export const adagApi = {

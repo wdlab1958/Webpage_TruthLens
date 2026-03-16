@@ -12,7 +12,18 @@
     "settings": "設定",
     "profile": "プロフィール",
     "apiDocs": "APIドキュメント",
-    "logout": "ログアウト"
+    "logout": "ログアウト",
+    "section": {
+      "detection": "検出",
+      "management": "管理",
+      "agenticAI": "エージェントAI",
+      "system": "システム"
+    },
+    "agentSettings": "エージェント設定",
+    "autogenDebate": "AutoGenディベート",
+    "llmSettings": "LLM / 推論エンジン",
+    "adagRedTeam": "ADAGレッドチーム",
+    "mcFusionSim": "MC Fusionシミュレーション"
   },
   "analyze": {
     "title": "メディア分析",
