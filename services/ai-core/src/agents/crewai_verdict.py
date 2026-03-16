@@ -2,7 +2,8 @@
 crewai_verdict.py - CrewAI Multi-Expert Verdict System
 
 Replaces simple threshold-based verdict with a CrewAI Crew of 4 specialist agents
-that deliberate on detection evidence using local Ollama models.
+that deliberate on detection evidence using local LLM models.
+Supports hybrid inference: Ollama (dev) ↔ vLLM (production) via INFERENCE_ENGINE env var.
 """
 import asyncio
 import json
@@ -10,6 +11,8 @@ from typing import Dict, Any, Optional
 from pathlib import Path
 from loguru import logger
 import yaml
+
+from core.inference_client import get_inference_provider, get_current_engine
 
 # Graceful import with availability flag
 CREWAI_AVAILABLE = False
@@ -40,12 +43,18 @@ class CrewAIVerdictSystem:
 
         if self.enabled:
             try:
-                model_name = self.config.get("model_name", "ollama/llama3.2:3b")
+                provider = get_inference_provider()
+                raw_model_name = self.config.get("model_name", "ollama/llama3.2:3b")
+                # Strip engine prefix if present for resolution
+                base_name = raw_model_name.split("/", 1)[-1] if "/" in raw_model_name else raw_model_name
+                model_string = provider.get_crewai_model_string(base_name)
                 self._llm = LLM(
-                    model=model_name,
-                    base_url="http://localhost:11434",
+                    model=model_string,
+                    base_url=provider.base_url if get_current_engine() == "ollama"
+                             else f"{provider.base_url}/v1",
                 )
-                logger.info(f"CrewAI verdict system initialized with model: {model_name}")
+                logger.info(f"CrewAI verdict system initialized: model={model_string}, "
+                            f"engine={get_current_engine()}")
             except Exception as e:
                 logger.warning(f"CrewAI LLM initialization failed: {e}")
                 self.enabled = False

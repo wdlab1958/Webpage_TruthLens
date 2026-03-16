@@ -16,6 +16,7 @@ from dataclasses import dataclass, asdict
 from loguru import logger
 
 from core.ollama_client import get_ollama_manager
+from core.inference_client import get_inference_provider, get_current_engine
 
 # Korean report generation
 try:
@@ -161,7 +162,8 @@ class XAIExplainer:
         self.language = language
         self.model_name = model_name
         self.ollama_manager = get_ollama_manager()
-        
+        self._provider = get_inference_provider()
+
         # Korean reporter 초기화
         self.korean_reporter = None
         if use_korean_reporter and KOREAN_REPORTER_AVAILABLE and language == "ko":
@@ -171,7 +173,8 @@ class XAIExplainer:
             except Exception as e:
                 logger.warning(f"Failed to initialize Korean reporter: {e}")
 
-        logger.info(f"XAIExplainer initialized: language={language}, model={model_name}")
+        logger.info(f"XAIExplainer initialized: language={language}, model={model_name}, "
+                    f"engine={get_current_engine()}")
 
     def generate_explanation(
         self,
@@ -207,14 +210,43 @@ class XAIExplainer:
             fusion_scores=fusion_scores
         )
 
-        # LLM 호출
+        # LLM 호출 (inference abstraction layer 사용)
         try:
-            response = self.ollama_manager.chat(
-                model=self.model_name,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.3,  # 일관성을 위해 낮은 temperature
-                max_tokens=1000
-            )
+            import asyncio
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    # Already in async context: use sync approach via thread
+                    import concurrent.futures
+                    with concurrent.futures.ThreadPoolExecutor() as executor:
+                        future = executor.submit(
+                            asyncio.run,
+                            self._provider.chat(
+                                model=self.model_name,
+                                messages=[{"role": "user", "content": prompt}],
+                                temperature=0.3,
+                                max_tokens=1000,
+                            )
+                        )
+                        response = future.result(timeout=120)
+                else:
+                    response = loop.run_until_complete(
+                        self._provider.chat(
+                            model=self.model_name,
+                            messages=[{"role": "user", "content": prompt}],
+                            temperature=0.3,
+                            max_tokens=1000,
+                        )
+                    )
+            except RuntimeError:
+                response = asyncio.run(
+                    self._provider.chat(
+                        model=self.model_name,
+                        messages=[{"role": "user", "content": prompt}],
+                        temperature=0.3,
+                        max_tokens=1000,
+                    )
+                )
 
             explanation = response.get("message", {}).get("content", "")
 

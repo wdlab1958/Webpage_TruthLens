@@ -78,6 +78,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/ollama/, '/ai/ollama'),
       },
+      '/api/v1/inference': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/inference/, '/ai/inference'),
+      },
       '/api/v1/adag': {
         target: 'http://localhost:8000',
         changeOrigin: true,

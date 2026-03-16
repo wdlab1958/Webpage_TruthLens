@@ -180,6 +180,14 @@ export const ollamaApi = {
   deleteModel: (name: string) => api.delete(`/ollama/models/${name}`),
 };
 
+export const inferenceApi = {
+  getStatus: () => api.get('/inference/status'),
+  getEngine: () => api.get('/inference/engine'),
+  getModels: () => api.get('/inference/models'),
+  getConfig: () => api.get('/inference/config'),
+  getModelMap: () => api.get('/inference/model-map'),
+};
+
 export const adagApi = {
   getStatus: () => api.get('/adag/status'),
   getResults: () => api.get('/adag/results'),

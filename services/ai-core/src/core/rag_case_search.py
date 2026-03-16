@@ -1,14 +1,18 @@
 """
 rag_case_search.py - RAG-based Similar Case Search
 
-Uses nomic-embed-text via Ollama for embeddings and ChromaDB for vector storage
+Uses embedding models via inference abstraction layer and ChromaDB for vector storage
 to find similar past deepfake detection cases for improved verdict accuracy.
+Supports hybrid inference: Ollama (dev) ↔ vLLM (production) via INFERENCE_ENGINE.
 """
 
+import asyncio
 import json
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 from loguru import logger
+
+from core.inference_client import get_inference_provider, get_current_engine
 
 try:
     import chromadb
@@ -19,7 +23,7 @@ except ImportError:
 
 
 class RAGCaseSearch:
-    """RAG-based similar case search using nomic-embed-text via Ollama."""
+    """RAG-based similar case search using embedding model via inference provider."""
 
     def __init__(self, collection_name: str = "truthlens_cases",
                  embed_model: str = "nomic-embed-text"):
@@ -28,18 +32,18 @@ class RAGCaseSearch:
 
         Args:
             collection_name: ChromaDB collection name
-            embed_model: Ollama embedding model name
+            embed_model: Embedding model name (Ollama or HuggingFace)
         """
         self.collection_name = collection_name
         self.embed_model = embed_model
-        self.ollama_host = "http://localhost:11434"
+        self._provider = get_inference_provider()
         self.cases_dir = Path(__file__).parent.parent / "data" / "cases"
         self.cases_dir.mkdir(parents=True, exist_ok=True)
         self._db = None  # Lazy ChromaDB init
-        logger.info(f"RAGCaseSearch initialized (model={embed_model})")
+        logger.info(f"RAGCaseSearch initialized (model={embed_model}, engine={get_current_engine()})")
 
     def _get_embedding(self, text: str) -> List[float]:
-        """Get embedding from Ollama nomic-embed-text.
+        """Get embedding from inference provider.
 
         Args:
             text: Text to embed
@@ -47,14 +51,40 @@ class RAGCaseSearch:
         Returns:
             Embedding vector
         """
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # Sync fallback when in running event loop
+                return self._get_embedding_sync(text)
+            return loop.run_until_complete(
+                self._provider.embeddings(self.embed_model, text)
+            )
+        except RuntimeError:
+            return self._get_embedding_sync(text)
+
+    def _get_embedding_sync(self, text: str) -> List[float]:
+        """Sync fallback for embedding generation."""
         import requests
-        resp = requests.post(
-            f"{self.ollama_host}/api/embeddings",
-            json={"model": self.embed_model, "prompt": text},
-            timeout=30,
-        )
-        resp.raise_for_status()
-        return resp.json()["embedding"]
+        engine = get_current_engine()
+        if engine == "vllm":
+            from core.inference_client import VLLM_BASE_URL
+            resp = requests.post(
+                f"{VLLM_BASE_URL}/v1/embeddings",
+                json={"model": self.embed_model, "input": text},
+                headers={"Authorization": "Bearer EMPTY"},
+                timeout=30,
+            )
+            resp.raise_for_status()
+            return resp.json()["data"][0]["embedding"]
+        else:
+            from core.inference_client import OLLAMA_BASE_URL
+            resp = requests.post(
+                f"{OLLAMA_BASE_URL}/api/embeddings",
+                json={"model": self.embed_model, "prompt": text},
+                timeout=30,
+            )
+            resp.raise_for_status()
+            return resp.json()["embedding"]
 
     def _get_db(self):
         """Lazy-init ChromaDB collection."""

@@ -38,6 +38,7 @@ from api.tasks import get_task_queue, TaskStatus
 from api.websocket_server import websocket_task_endpoint, websocket_stream_endpoint, ws_manager, progress_polling_task
 from core.audit_logger import get_audit_logger
 from core.ollama_client import get_ollama_manager
+from core.inference_client import get_inference_provider, get_current_engine
 
 # Allowed CORS origins (restrict in production)
 ALLOWED_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:7860").split(",")
@@ -996,6 +997,81 @@ async def delete_ollama_model(model_name: str):
         raise HTTPException(500, f"Failed to delete model: {e}")
 
 
+# ─── Inference Engine Endpoints (Hybrid Ollama/vLLM) ─────────────────
+
+@app.get("/ai/inference/status")
+async def get_inference_status():
+    """Check active inference engine status (Ollama or vLLM)."""
+    provider = get_inference_provider()
+    health = await provider.check_health()
+    models = await provider.list_models()
+    return {
+        **health,
+        "models": models,
+    }
+
+
+@app.get("/ai/inference/engine")
+async def get_inference_engine():
+    """Return current inference engine configuration."""
+    provider = get_inference_provider()
+    return {
+        "engine": provider.engine_name,
+        "base_url": provider.base_url,
+        "supported_engines": ["ollama", "vllm"],
+        "env_var": "INFERENCE_ENGINE",
+    }
+
+
+@app.get("/ai/inference/models")
+async def list_inference_models():
+    """List models available on the active inference engine."""
+    provider = get_inference_provider()
+    models = await provider.list_models()
+    return {
+        "engine": provider.engine_name,
+        "models": models,
+    }
+
+
+@app.get("/ai/inference/config")
+async def get_inference_config():
+    """Return unified inference configuration."""
+    om = ollama_manager
+    provider = get_inference_provider()
+    engine = provider.engine_name
+    cfg = om.config if om else {}
+
+    llm_cfg = cfg.get("llm", {})
+    vlm_cfg = cfg.get("vlm", {})
+    emb_cfg = cfg.get("embedding", {})
+    primary_llm = llm_cfg.get("primary", {})
+    primary_vlm = vlm_cfg.get("primary", {})
+
+    return {
+        "engine": engine,
+        "base_url": provider.base_url,
+        "llm_model": primary_llm.get("model", "llama3.2:3b"),
+        "vlm_model": primary_vlm.get("model", "llava:7b"),
+        "embedding_model": emb_cfg.get("text", {}).get("model", "nomic-embed-text"),
+        "context_window": primary_llm.get("context_length", 4096),
+        "temperature": primary_llm.get("temperature", 0.1),
+        "top_p": 0.9,
+        "max_tokens": 2048,
+        "num_gpu": -1,
+    }
+
+
+@app.get("/ai/inference/model-map")
+async def get_model_map():
+    """Return Ollama ↔ HuggingFace model name mapping registry."""
+    from core.model_registry import list_supported_models
+    return {
+        "mappings": list_supported_models(),
+        "description": "Ollama GGUF name → HuggingFace model ID",
+    }
+
+
 @app.get("/ai/adag/status")
 async def get_adag_status():
     """Return ADAG Red Team system status."""
@@ -1553,9 +1629,10 @@ async def health_check():
     Returns service health status and basic system information.
     """
     try:
-        # Check Ollama connection
+        # Check inference engine connection
         ollama_status = "unknown"
         available_models = None
+        inference_engine = get_current_engine()
 
         if ollama_manager:
             try:
@@ -1563,7 +1640,7 @@ async def health_check():
                 ollama_status = "connected"
                 available_models = model_info
             except Exception as e:
-                logger.warning(f"Ollama health check failed: {e}")
+                logger.warning(f"Inference health check failed: {e}")
                 ollama_status = "disconnected"
 
         # Check overall health

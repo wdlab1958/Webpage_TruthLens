@@ -1,7 +1,8 @@
 """
 main.py - TruthLens 딥페이크 탐지 메인 애플리케이션
 
-LangGraph, CrewAI, Ollama를 통합한 멀티에이전트 딥페이크 탐지 시스템
+LangGraph, CrewAI를 통합한 멀티에이전트 딥페이크 탐지 시스템
+하이브리드 추론: Ollama (dev) ↔ vLLM (production) via INFERENCE_ENGINE env var
 """
 import asyncio
 import json
@@ -18,11 +19,11 @@ import yaml
 
 from langgraph.graph import StateGraph, END, START
 from langgraph.checkpoint.memory import MemorySaver
-from langchain_ollama import ChatOllama
 from langchain_core.messages import HumanMessage
 
 from detectors.biological.biological_signal_detector import BiologicalSignalDetector
 from core.ollama_client import get_ollama_manager
+from core.inference_client import get_current_engine
 from detectors.visual.vlm_analyzer import VLMAnalyzer, OpenCVFallbackAnalyzer
 from detectors.audio.av_sync_analyzer import AVSyncAnalyzer
 from detectors.text.ocr_analyzer import create_ocr_analyzer

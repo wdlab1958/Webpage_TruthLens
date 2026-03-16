@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
 import {
   Server, Cpu, HardDrive, Download, Trash2, RefreshCw,
-  CheckCircle, XCircle, Settings, Zap, Save,
+  CheckCircle, XCircle, Settings, Zap, Save, Activity,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import clsx from 'clsx';
 
-interface OllamaModel {
+interface InferenceModel {
   name: string;
   size: number;
   modified: string;
@@ -16,10 +16,14 @@ interface OllamaModel {
 export default function LLMSettingsPage() {
   const [loading, setLoading] = useState(false);
 
+  // Engine info
+  const [engine, setEngine] = useState<string>('ollama');
+  const [engineBaseUrl, setEngineBaseUrl] = useState('');
+
   // Connection
   const [baseUrl, setBaseUrl] = useState('http://localhost:11434');
   const [connected, setConnected] = useState<boolean | null>(null);
-  const [models, setModels] = useState<OllamaModel[]>([]);
+  const [models, setModels] = useState<InferenceModel[]>([]);
 
   // Model assignments
   const [llmModel, setLlmModel] = useState('llama3.2:3b');
@@ -38,9 +42,18 @@ export default function LLMSettingsPage() {
   const [pulling, setPulling] = useState(false);
 
   useEffect(() => {
+    loadEngineInfo();
     loadConfig();
     testConnection();
   }, []);
+
+  const loadEngineInfo = async () => {
+    try {
+      const res = await api.get('/inference/engine');
+      setEngine(res.data.engine || 'ollama');
+      setEngineBaseUrl(res.data.base_url || '');
+    } catch { /* ignore */ }
+  };
 
   const loadConfig = async () => {
     try {
@@ -60,11 +73,19 @@ export default function LLMSettingsPage() {
 
   const testConnection = async () => {
     try {
-      const res = await api.get('/ollama/status');
+      // Try unified inference status first
+      const res = await api.get('/inference/status');
       setConnected(res.data.connected);
       if (res.data.models) setModels(res.data.models);
     } catch {
-      setConnected(false);
+      // Fallback to legacy ollama endpoint
+      try {
+        const res = await api.get('/ollama/status');
+        setConnected(res.data.connected);
+        if (res.data.models) setModels(res.data.models);
+      } catch {
+        setConnected(false);
+      }
     }
   };
 
@@ -127,14 +148,35 @@ export default function LLMSettingsPage() {
     <div>
       <div className="flex items-center gap-3 mb-6">
         <Server className="w-7 h-7 text-primary-600" />
-        <h1 className="text-2xl font-bold text-gray-900">LLM / Ollama Settings</h1>
+        <h1 className="text-2xl font-bold text-gray-900">LLM / Inference Settings</h1>
+      </div>
+
+      {/* Inference Engine Banner */}
+      <div className={clsx(
+        'rounded-xl border p-4 mb-6 flex items-center gap-4',
+        engine === 'vllm'
+          ? 'bg-purple-50 border-purple-200'
+          : 'bg-blue-50 border-blue-200',
+      )}>
+        <Activity className={clsx('w-6 h-6', engine === 'vllm' ? 'text-purple-600' : 'text-blue-600')} />
+        <div>
+          <h3 className={clsx('font-semibold text-sm', engine === 'vllm' ? 'text-purple-800' : 'text-blue-800')}>
+            Active Inference Engine: <span className="uppercase">{engine}</span>
+          </h3>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {engine === 'vllm'
+              ? 'Production mode — vLLM with PagedAttention, Continuous Batching, CUDA optimization'
+              : 'Development mode — Ollama local inference (set INFERENCE_ENGINE=vllm for production)'}
+            {engineBaseUrl && <span className="ml-2 font-mono">{engineBaseUrl}</span>}
+          </p>
+        </div>
       </div>
 
       {/* Connection Status */}
       <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
         <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2 mb-4">
           <Zap className="w-5 h-5 text-primary-600" />
-          Ollama Connection
+          Server Connection
         </h2>
         <div className="flex items-center gap-4">
           <div className="flex-1">
@@ -163,28 +205,30 @@ export default function LLMSettingsPage() {
           Available Models
         </h2>
 
-        {/* Pull Model */}
-        <div className="flex gap-2 mb-4">
-          <input
-            type="text"
-            value={pullModelName}
-            onChange={(e) => setPullModelName(e.target.value)}
-            placeholder="Model name (e.g., llama3.2:3b)"
-            className="flex-1 border rounded-lg px-3 py-2 text-sm"
-            onKeyDown={(e) => e.key === 'Enter' && handlePullModel()}
-          />
-          <button
-            onClick={handlePullModel}
-            disabled={pulling || !pullModelName.trim()}
-            className="flex items-center gap-1 px-4 py-2 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-700 disabled:opacity-50"
-          >
-            <Download className="w-4 h-4" />
-            {pulling ? 'Pulling...' : 'Pull Model'}
-          </button>
-        </div>
+        {/* Pull Model (Ollama only) */}
+        {engine === 'ollama' && (
+          <div className="flex gap-2 mb-4">
+            <input
+              type="text"
+              value={pullModelName}
+              onChange={(e) => setPullModelName(e.target.value)}
+              placeholder="Model name (e.g., llama3.2:3b)"
+              className="flex-1 border rounded-lg px-3 py-2 text-sm"
+              onKeyDown={(e) => e.key === 'Enter' && handlePullModel()}
+            />
+            <button
+              onClick={handlePullModel}
+              disabled={pulling || !pullModelName.trim()}
+              className="flex items-center gap-1 px-4 py-2 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-700 disabled:opacity-50"
+            >
+              <Download className="w-4 h-4" />
+              {pulling ? 'Pulling...' : 'Pull Model'}
+            </button>
+          </div>
+        )}
 
         {models.length === 0 ? (
-          <p className="text-sm text-gray-400 py-4 text-center">No models found. {!connected && 'Connect to Ollama first.'}</p>
+          <p className="text-sm text-gray-400 py-4 text-center">No models found. {!connected && 'Connect to server first.'}</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -192,7 +236,7 @@ export default function LLMSettingsPage() {
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Model</th>
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Size</th>
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Modified</th>
-                <th className="w-16"></th>
+                {engine === 'ollama' && <th className="w-16"></th>}
               </tr>
             </thead>
             <tbody>
@@ -201,11 +245,13 @@ export default function LLMSettingsPage() {
                   <td className="py-2 px-3 font-mono text-sm">{m.name}</td>
                   <td className="py-2 px-3">{formatSize(m.size)}</td>
                   <td className="py-2 px-3 text-gray-500">{m.modified ? new Date(m.modified).toLocaleDateString() : '-'}</td>
-                  <td className="py-2 px-3">
-                    <button onClick={() => handleDeleteModel(m.name)} className="text-red-400 hover:text-red-600">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
+                  {engine === 'ollama' && (
+                    <td className="py-2 px-3">
+                      <button onClick={() => handleDeleteModel(m.name)} className="text-red-400 hover:text-red-600">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

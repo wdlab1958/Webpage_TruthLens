@@ -49,6 +49,15 @@ model_profiles:
     llm_korean: qwen2.5:32b
     vlm: llama3.2-vision:latest
     description: Highest accuracy, requires more resources
+inference:
+  engine: ollama
+  vllm:
+    base_url: http://localhost:8000
+    api_key: EMPTY
+    gpu_memory_utilization: 0.90
+    max_model_len: 8192
+    tensor_parallel_size: 1
+    dtype: auto
 ollama:
   host: http://localhost:11434
   timeout: 300

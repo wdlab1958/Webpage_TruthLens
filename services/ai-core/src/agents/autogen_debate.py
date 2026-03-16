@@ -3,7 +3,7 @@ autogen_debate.py - AutoGen Adversarial Debate System
 
 For ambiguous detection cases (fusion score 0.35-0.65), runs an adversarial debate
 between Prosecutor (argues FAKE) and Defense (argues REAL) agents, with a Judge
-rendering a calibrated verdict. Uses Ollama's OpenAI-compatible endpoint.
+rendering a calibrated verdict. Supports hybrid inference: Ollama/vLLM via INFERENCE_ENGINE.
 """
 import asyncio
 import json
@@ -13,6 +13,8 @@ from typing import Dict, Any, Optional, List
 from pathlib import Path
 from loguru import logger
 import yaml
+
+from core.inference_client import get_inference_provider, get_current_engine
 
 # Graceful import with availability flag
 AUTOGEN_AVAILABLE = False
@@ -65,18 +67,11 @@ class AutoGenDebateSystem:
 
         if self.enabled:
             model_name = self.config.get("model_name", "llama3.2:3b")
-            self._llm_config = {
-                "config_list": [{
-                    "model": model_name,
-                    "base_url": "http://localhost:11434/v1",
-                    "api_key": "ollama",
-                    "price": [0, 0],
-                }],
-                "temperature": 0.7,
-            }
+            provider = get_inference_provider()
+            self._llm_config = provider.get_openai_compatible_config(model_name)
             self.debate_mode = self.config.get("debate_mode", "1v1")
             logger.info(f"AutoGen debate system initialized: model={model_name}, "
-                        f"mode={self.debate_mode}")
+                        f"engine={get_current_engine()}, mode={self.debate_mode}")
         else:
             self._llm_config = None
             self.debate_mode = "1v1"

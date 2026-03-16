@@ -3,6 +3,7 @@ korean_reporter.py - Korean Report Generation using Qwen2.5
 
 한국어 딥페이크 분석 리포트 생성 모듈
 Qwen2.5를 활용하여 상세한 한국어 분석 보고서 생성
+하이브리드 추론: Ollama (dev) ↔ vLLM (production) via INFERENCE_ENGINE env var
 """
 
 import asyncio
@@ -11,28 +12,26 @@ from loguru import logger
 from pathlib import Path
 import yaml
 
-try:
-    from ollama import AsyncClient
-except ImportError:
-    logger.warning("Ollama not installed. Korean reports will be disabled.")
-    AsyncClient = None
+from core.inference_client import get_inference_provider, get_current_engine
 
 
 class KoreanReporter:
     """
     Qwen2.5 기반 한국어 리포트 생성기
-    
+
     딥페이크 분석 결과를 한국어로 상세하게 설명하는 보고서 생성
+    하이브리드 추론 엔진 지원 (Ollama/vLLM)
     """
-    
+
     def __init__(self, model_name: str = "qwen2.5:7b"):
         """
         Args:
-            model_name: Ollama에서 사용할 Qwen 모델 이름
+            model_name: 사용할 모델 이름 (Ollama 또는 HuggingFace 형식)
         """
         self.model_name = model_name
-        self.client = AsyncClient() if AsyncClient else None
+        self._provider = get_inference_provider()
         self.templates = self._load_templates()
+        logger.info(f"KoreanReporter initialized: model={model_name}, engine={get_current_engine()}")
         
     def _load_templates(self) -> Dict[str, str]:
         """한국어 리포트 템플릿 로드"""
@@ -123,8 +122,8 @@ class KoreanReporter:
         Returns:
             Dict containing report sections in Korean
         """
-        if not self.client:
-            logger.error("Ollama client not available")
+        if not self._provider:
+            logger.error("Inference provider not available")
             return self._generate_fallback_report(analysis_result)
         
         try:
@@ -157,14 +156,14 @@ class KoreanReporter:
             analysis_data=self._format_analysis_data(result)
         )
         
-        response = await self.client.chat(
+        response = await self._provider.chat(
             model=self.model_name,
             messages=[
                 {"role": "system", "content": self.templates["system_prompt"]},
                 {"role": "user", "content": prompt}
             ]
         )
-        
+
         return response['message']['content']
     
     async def _generate_detailed_findings(self, result: Dict[str, Any]) -> str:
@@ -180,14 +179,14 @@ class KoreanReporter:
             detailed_data=self._format_detailed_data(result)
         )
         
-        response = await self.client.chat(
+        response = await self._provider.chat(
             model=self.model_name,
             messages=[
                 {"role": "system", "content": self.templates["system_prompt"]},
                 {"role": "user", "content": prompt}
             ]
         )
-        
+
         return response['message']['content']
     
     async def _generate_evidence_chain(self, result: Dict[str, Any]) -> str:
@@ -204,14 +203,14 @@ class KoreanReporter:
             evidence_items=formatted_evidence
         )
         
-        response = await self.client.chat(
+        response = await self._provider.chat(
             model=self.model_name,
             messages=[
                 {"role": "system", "content": self.templates["system_prompt"]},
                 {"role": "user", "content": prompt}
             ]
         )
-        
+
         return response['message']['content']
     
     async def _generate_recommendations(self, result: Dict[str, Any]) -> str:
@@ -226,14 +225,14 @@ class KoreanReporter:
             key_findings="\n".join([f"- {finding}" for finding in key_findings])
         )
         
-        response = await self.client.chat(
+        response = await self._provider.chat(
             model=self.model_name,
             messages=[
                 {"role": "system", "content": self.templates["system_prompt"]},
                 {"role": "user", "content": prompt}
             ]
         )
-        
+
         return response['message']['content']
     
     def _format_analysis_data(self, result: Dict[str, Any]) -> str:

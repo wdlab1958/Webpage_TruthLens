@@ -1,41 +1,48 @@
 """
-ollama_client.py - Ollama Model Manager
+ollama_client.py - Inference Model Manager (Hybrid Ollama/vLLM)
 
 Manages LLM and VLM models for the TruthLens DeepFake Detection System.
+Supports hybrid operation: Ollama (dev) ↔ vLLM (production) via INFERENCE_ENGINE env var.
+
+하이브리드 추론 엔진 지원:
+- INFERENCE_ENGINE=ollama → 기존 Ollama 백엔드 (개발/로컬)
+- INFERENCE_ENGINE=vllm → vLLM OpenAI-compatible API (CUDA 프로덕션)
 """
 
 from pathlib import Path
 from typing import Dict, Any, Optional
 import yaml
 from loguru import logger
-from langchain_ollama import ChatOllama
+
+from core.inference_client import get_inference_provider, get_current_engine
 
 
 class OllamaModelManager:
-    """Ollama 모델 관리자 - LLM 및 VLM 모델 관리"""
+    """통합 모델 관리자 — LLM/VLM 모델 관리 (Ollama/vLLM 하이브리드)
+
+    기존 인터페이스를 유지하면서 내부적으로 inference_client 추상화 레이어를 사용.
+    INFERENCE_ENGINE 환경변수에 따라 자동으로 Ollama 또는 vLLM 백엔드 선택.
+    """
 
     def __init__(self, config_path: str = "config/ollama_models.yaml"):
-        """
-        Initialize Ollama Model Manager
-
-        Args:
-            config_path: Path to the Ollama models configuration file
-        """
         config_p = Path(config_path)
         if not config_p.is_absolute() and not config_p.exists():
-            # Try relative to project root (parent of src/)
             project_root = Path(__file__).resolve().parent.parent
             alt_path = project_root / config_path
             if alt_path.exists():
                 config_p = alt_path
         self.config_path = config_p
         self.config = self._load_config()
-        self.models_cache: Dict[str, ChatOllama] = {}
+        self.models_cache: Dict[str, Any] = {}
 
-        logger.info(f"Ollama Model Manager initialized with config: {config_path}")
+        # Initialize inference provider
+        self._provider = get_inference_provider()
+
+        engine = get_current_engine()
+        logger.info(f"InferenceModelManager initialized: engine={engine}, config={config_path}")
 
     def _load_config(self) -> Dict[str, Any]:
-        """Load Ollama models configuration from YAML"""
+        """Load models configuration from YAML"""
         if not self.config_path.exists():
             logger.warning(f"Config file not found: {self.config_path}, using defaults")
             return self._get_default_config()
@@ -43,7 +50,7 @@ class OllamaModelManager:
         with open(self.config_path, 'r', encoding='utf-8') as f:
             config = yaml.safe_load(f)
 
-        logger.info(f"Loaded Ollama config: {list(config.keys())}")
+        logger.info(f"Loaded model config: {list(config.keys())}")
         return config
 
     def _get_default_config(self) -> Dict[str, Any]:
@@ -87,145 +94,117 @@ class OllamaModelManager:
             }
         }
 
-    def get_korean_llm(self) -> ChatOllama:
-        """
-        Get Korean language LLM (Qwen2.5)
+    def _create_chat_model(self, model_name: str, temperature: float = 0.1,
+                           num_ctx: int = 4096, timeout: int = 300) -> Any:
+        """Create a chat model using the active inference provider."""
+        return self._provider.get_chat_model(
+            model_name=model_name,
+            temperature=temperature,
+            num_ctx=num_ctx,
+            timeout=timeout,
+        )
 
-        Returns:
-            ChatOllama instance for Korean text generation
-        """
+    def get_korean_llm(self) -> Any:
+        """Get Korean language LLM (Qwen2.5)"""
         cache_key = 'korean_llm'
         if cache_key in self.models_cache:
             return self.models_cache[cache_key]
 
         llm_config = self.config.get('llm', {}).get('korean', {})
-        ollama_config = self.config.get('ollama', {})
-
-        model = ChatOllama(
-            model=llm_config.get('model', 'qwen2.5:7b'),
+        model = self._create_chat_model(
+            model_name=llm_config.get('model', 'qwen2.5:7b'),
             temperature=llm_config.get('temperature', 0.1),
             num_ctx=llm_config.get('context_length', 8192),
-            base_url=ollama_config.get('host', 'http://localhost:11434'),
-            timeout=ollama_config.get('timeout', 300)
+            timeout=self.config.get('ollama', {}).get('timeout', 300),
         )
 
         self.models_cache[cache_key] = model
-        logger.info(f"Created Korean LLM: {llm_config.get('model')}")
+        logger.info(f"Created Korean LLM: {llm_config.get('model')} [{get_current_engine()}]")
         return model
 
-    def get_primary_llm(self) -> ChatOllama:
-        """
-        Get primary LLM (Llama 3.3)
-
-        Returns:
-            ChatOllama instance for general text generation
-        """
+    def get_primary_llm(self) -> Any:
+        """Get primary LLM"""
         cache_key = 'primary_llm'
         if cache_key in self.models_cache:
             return self.models_cache[cache_key]
 
         llm_config = self.config.get('llm', {}).get('primary', {})
-        ollama_config = self.config.get('ollama', {})
-
-        model = ChatOllama(
-            model=llm_config.get('model', 'llama3.2:3b'),
+        model = self._create_chat_model(
+            model_name=llm_config.get('model', 'llama3.2:3b'),
             temperature=llm_config.get('temperature', 0.1),
             num_ctx=llm_config.get('context_length', 8192),
-            base_url=ollama_config.get('host', 'http://localhost:11434'),
-            timeout=ollama_config.get('timeout', 300)
+            timeout=self.config.get('ollama', {}).get('timeout', 300),
         )
 
         self.models_cache[cache_key] = model
-        logger.info(f"Created Primary LLM: {llm_config.get('model')}")
+        logger.info(f"Created Primary LLM: {llm_config.get('model')} [{get_current_engine()}]")
         return model
 
-    def get_fast_llm(self) -> ChatOllama:
-        """
-        Get fast LLM for quick inference (Llama 3.2 3B)
-
-        Returns:
-            ChatOllama instance for fast text generation
-        """
+    def get_fast_llm(self) -> Any:
+        """Get fast LLM for quick inference"""
         cache_key = 'fast_llm'
         if cache_key in self.models_cache:
             return self.models_cache[cache_key]
 
         llm_config = self.config.get('llm', {}).get('fast', {})
-        ollama_config = self.config.get('ollama', {})
-
-        model = ChatOllama(
-            model=llm_config.get('model', 'llama3.2:3b'),
+        model = self._create_chat_model(
+            model_name=llm_config.get('model', 'llama3.2:3b'),
             temperature=llm_config.get('temperature', 0.1),
             num_ctx=llm_config.get('context_length', 4096),
-            base_url=ollama_config.get('host', 'http://localhost:11434'),
-            timeout=ollama_config.get('timeout', 300)
+            timeout=self.config.get('ollama', {}).get('timeout', 300),
         )
 
         self.models_cache[cache_key] = model
-        logger.info(f"Created Fast LLM: {llm_config.get('model')}")
+        logger.info(f"Created Fast LLM: {llm_config.get('model')} [{get_current_engine()}]")
         return model
 
-    def get_vlm(self, model_type: str = "primary") -> ChatOllama:
-        """
-        Get Vision-Language Model (VLM)
-
-        Args:
-            model_type: Type of VLM to use ('primary', 'high_precision', 'fast')
-
-        Returns:
-            ChatOllama instance for vision-language tasks
-        """
+    def get_vlm(self, model_type: str = "primary") -> Any:
+        """Get Vision-Language Model (VLM)"""
         cache_key = f'vlm_{model_type}'
         if cache_key in self.models_cache:
             return self.models_cache[cache_key]
 
         vlm_config = self.config.get('vlm', {}).get(model_type, {})
-        ollama_config = self.config.get('ollama', {})
-
-        model = ChatOllama(
-            model=vlm_config.get('model', 'llama3.2-vision:latest'),
+        model = self._create_chat_model(
+            model_name=vlm_config.get('model', 'llama3.2-vision:latest'),
             temperature=vlm_config.get('temperature', 0.1),
             num_ctx=vlm_config.get('context_length', 4096),
-            base_url=ollama_config.get('host', 'http://localhost:11434'),
-            timeout=ollama_config.get('timeout', 300)
+            timeout=self.config.get('ollama', {}).get('timeout', 300),
         )
 
         self.models_cache[cache_key] = model
-        logger.info(f"Created VLM ({model_type}): {vlm_config.get('model')}")
+        logger.info(f"Created VLM ({model_type}): {vlm_config.get('model')} [{get_current_engine()}]")
         return model
 
     def check_model_availability(self, model_name: str) -> bool:
-        """
-        Check if a specific Ollama model is available
-
-        Args:
-            model_name: Name of the model to check
-
-        Returns:
-            True if model is available, False otherwise
-        """
+        """Check if a specific model is available on the active engine"""
         try:
-            import requests
-            ollama_config = self.config.get('ollama', {})
-            host = ollama_config.get('host', 'http://localhost:11434')
-
-            response = requests.get(f"{host}/api/tags")
-            if response.status_code == 200:
-                models = response.json().get('models', [])
-                available_models = [m.get('name', '') for m in models]
-                return model_name in available_models
-            return False
+            import asyncio
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # Can't run async in running loop; use sync fallback
+                return self._check_model_sync(model_name)
+            models = loop.run_until_complete(self._provider.list_models())
+            return any(m.get("name") == model_name for m in models)
         except Exception as e:
             logger.warning(f"Failed to check model availability: {e}")
             return False
 
-    def get_model_info(self) -> Dict[str, Any]:
-        """
-        Get information about configured models
+    def _check_model_sync(self, model_name: str) -> bool:
+        """Sync fallback for model availability check"""
+        try:
+            import requests
+            host = self.config.get('ollama', {}).get('host', 'http://localhost:11434')
+            response = requests.get(f"{host}/api/tags", timeout=5)
+            if response.status_code == 200:
+                models = response.json().get('models', [])
+                return any(m.get('name', '') == model_name for m in models)
+            return False
+        except Exception:
+            return False
 
-        Returns:
-            Dictionary containing model configuration information
-        """
+    def get_model_info(self) -> Dict[str, Any]:
+        """Get information about configured models"""
         return {
             'llm': {
                 'korean': self.config.get('llm', {}).get('korean', {}).get('model'),
@@ -237,16 +216,23 @@ class OllamaModelManager:
                 'high_precision': self.config.get('vlm', {}).get('high_precision', {}).get('model'),
                 'fast': self.config.get('vlm', {}).get('fast', {}).get('model')
             },
-            'ollama_host': self.config.get('ollama', {}).get('host')
+            'inference_engine': get_current_engine(),
+            'ollama_host': self.config.get('ollama', {}).get('host'),
         }
 
     def check_server_status(self) -> Dict[str, Any]:
-        """
-        Check Ollama server connection status.
+        """Check inference server connection status."""
+        try:
+            import asyncio
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                return self._check_server_sync()
+            return loop.run_until_complete(self._provider.check_health())
+        except Exception as e:
+            return {"connected": False, "error": str(e), "engine": get_current_engine()}
 
-        Returns:
-            Dict with 'connected', 'version', 'error' fields
-        """
+    def _check_server_sync(self) -> Dict[str, Any]:
+        """Sync fallback for server status check"""
         try:
             import requests
             host = self.config.get('ollama', {}).get('host', 'http://localhost:11434')
@@ -256,19 +242,27 @@ class OllamaModelManager:
                 return {
                     "connected": True,
                     "version": data.get("version", "unknown"),
-                    "host": host
+                    "host": host,
+                    "engine": get_current_engine(),
                 }
             return {"connected": False, "error": f"HTTP {response.status_code}", "host": host}
         except Exception as e:
-            return {"connected": False, "error": str(e), "host": self.config.get('ollama', {}).get('host', 'http://localhost:11434')}
+            return {"connected": False, "error": str(e)}
 
     def list_installed_models(self) -> list:
-        """
-        List all installed Ollama models.
+        """List all installed models on the active engine."""
+        try:
+            import asyncio
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                return self._list_models_sync()
+            return loop.run_until_complete(self._provider.list_models())
+        except Exception as e:
+            logger.warning(f"Failed to list models: {e}")
+            return []
 
-        Returns:
-            List of dicts with model name, size, modified date
-        """
+    def _list_models_sync(self) -> list:
+        """Sync fallback for listing models"""
         try:
             import requests
             host = self.config.get('ollama', {}).get('host', 'http://localhost:11434')
@@ -292,15 +286,7 @@ class OllamaModelManager:
             return []
 
     def save_config(self, new_config: Dict[str, Any]) -> bool:
-        """
-        Save updated configuration to YAML file.
-
-        Args:
-            new_config: Configuration dictionary to save
-
-        Returns:
-            True if saved successfully
-        """
+        """Save updated configuration to YAML file."""
         try:
             self.config.update(new_config)
             with open(self.config_path, 'w', encoding='utf-8') as f:
@@ -315,34 +301,25 @@ class OllamaModelManager:
         """Clear model cache and reload configuration from disk."""
         self.models_cache.clear()
         self.config = self._load_config()
-        logger.info("Ollama model configuration reloaded")
+        # Refresh provider reference
+        self._provider = get_inference_provider()
+        logger.info(f"Model configuration reloaded [{get_current_engine()}]")
 
     def apply_profile(self, profile_name: str) -> bool:
-        """Apply a predefined model profile (lightweight/balanced/high_accuracy).
-
-        Args:
-            profile_name: Profile name from model_profiles config
-
-        Returns:
-            True if profile was applied successfully
-        """
+        """Apply a predefined model profile (lightweight/balanced/high_accuracy)."""
         profiles = self.config.get("model_profiles", {})
         profile = profiles.get(profile_name)
         if not profile:
             logger.warning(f"Model profile not found: {profile_name}")
             return False
 
-        # Update LLM models
         if "llm_primary" in profile:
             self.config.setdefault("llm", {}).setdefault("primary", {})["model"] = profile["llm_primary"]
         if "llm_korean" in profile:
             self.config.setdefault("llm", {}).setdefault("korean", {})["model"] = profile["llm_korean"]
-
-        # Update VLM models
         if "vlm" in profile:
             self.config.setdefault("vlm", {}).setdefault("primary", {})["model"] = profile["vlm"]
 
-        # Save and reload
         self.save_config(self.config)
         self.reload_models()
 
@@ -350,12 +327,13 @@ class OllamaModelManager:
         return True
 
     def get_available_profiles(self) -> Dict[str, Any]:
-        """Get all available model profiles.
-
-        Returns:
-            Dictionary of profile names to their configurations
-        """
+        """Get all available model profiles."""
         return self.config.get("model_profiles", {})
+
+    @property
+    def inference_provider(self):
+        """Direct access to the underlying inference provider."""
+        return self._provider
 
 
 class DistributedOllamaManager:
@@ -366,19 +344,12 @@ class DistributedOllamaManager:
     """
 
     def __init__(self, config: Dict[str, Any]):
-        """
-        Initialize distributed Ollama manager.
-
-        Args:
-            config: Full ollama_models.yaml config dict
-        """
         ollama_config = config.get("ollama", {})
         self.servers = ollama_config.get("servers", [])
         self.strategy = ollama_config.get("load_balancing", "round_robin")
         self._round_robin_idx = 0
 
         if not self.servers:
-            # Fallback to single server
             host = ollama_config.get("host", "http://localhost:11434")
             self.servers = [{"host": host, "role": "primary", "models": []}]
 
@@ -386,19 +357,11 @@ class DistributedOllamaManager:
                     f"{len(self.servers)} servers, strategy={self.strategy}")
 
     def get_server_for_model(self, model_name: str) -> str:
-        """Find the best server hosting the requested model.
-
-        Args:
-            model_name: Name of the model to find a server for
-
-        Returns:
-            Server host URL
-        """
+        """Find the best server hosting the requested model."""
         candidates = [s for s in self.servers
                       if model_name in s.get("models", [])]
 
         if not candidates:
-            # No server explicitly lists this model, use primary
             primary = [s for s in self.servers if s.get("role") == "primary"]
             if primary:
                 return primary[0]["host"]
@@ -409,15 +372,10 @@ class DistributedOllamaManager:
             self._round_robin_idx += 1
             return server["host"]
 
-        # Default: first candidate
         return candidates[0]["host"]
 
     def check_all_servers(self) -> list:
-        """Check status of all configured servers.
-
-        Returns:
-            List of server status dicts
-        """
+        """Check status of all configured servers."""
         import requests
         statuses = []
         for server in self.servers:
@@ -446,13 +404,10 @@ _ollama_manager: Optional[OllamaModelManager] = None
 
 def get_ollama_manager(config_path: str = "config/ollama_models.yaml") -> OllamaModelManager:
     """
-    Get or create global Ollama Model Manager instance
+    Get or create global Inference Model Manager instance.
 
-    Args:
-        config_path: Path to the Ollama models configuration file
-
-    Returns:
-        OllamaModelManager singleton instance
+    Backward-compatible: still named get_ollama_manager() but now supports
+    both Ollama and vLLM backends via INFERENCE_ENGINE env var.
     """
     global _ollama_manager
     if _ollama_manager is None:
@@ -461,7 +416,7 @@ def get_ollama_manager(config_path: str = "config/ollama_models.yaml") -> Ollama
 
 
 def reset_ollama_manager() -> None:
-    """Reset the global Ollama Model Manager singleton, forcing re-initialization."""
+    """Reset the global Model Manager singleton, forcing re-initialization."""
     global _ollama_manager
     _ollama_manager = None
-    logger.info("Ollama manager singleton reset")
+    logger.info("Model manager singleton reset")
