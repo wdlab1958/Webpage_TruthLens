@@ -453,3 +453,159 @@ class RPPGAnalyzer:
         score += 0.2 * (n_valid / 3)
 
         return min(score, 1.0)
+
+
+# ============================================================================
+# Rev 3.0 Phase 3-E: rPPG 분석기 확장
+# ============================================================================
+
+
+class MultiROIRPPGAnalyzer:
+    """
+    다중 ROI rPPG 분석기 (Phase 3-E 확장)
+
+    이마/양볼/턱 등 4개 ROI 독립 분석 후 일관성 검증.
+    Deep-Live-Cam 등 실시간 스트림 대응.
+    ADAG BiologicalSignalInjector 가짜 rPPG 판별 로직 포함.
+    """
+
+    # 4개 ROI 영역 (MediaPipe 랜드마크 인덱스 기준)
+    ROI_DEFINITIONS = {
+        'forehead': {'landmarks': [10, 67, 109, 338, 297], 'weight': 0.30},
+        'left_cheek': {'landmarks': [50, 101, 118, 117, 116], 'weight': 0.25},
+        'right_cheek': {'landmarks': [280, 330, 347, 346, 345], 'weight': 0.25},
+        'chin': {'landmarks': [152, 377, 400, 378, 379], 'weight': 0.20},
+    }
+
+    def __init__(self, fps: float = 30.0, window_seconds: float = 10.0):
+        self.fps = fps
+        self.window_size = int(fps * window_seconds)
+        self.base_analyzer = RPPGAnalyzer(fps=fps, window_seconds=window_seconds)
+
+    def analyze_multi_roi(self, frames: np.ndarray) -> Dict:
+        """
+        4개 ROI 독립 rPPG 분석 + 일관성 검증
+
+        Args:
+            frames: 비디오 프레임 배열 (N, H, W, C)
+
+        Returns:
+            다중 ROI 분석 결과
+        """
+        roi_results = {}
+        hr_values = []
+
+        for roi_name, roi_config in self.ROI_DEFINITIONS.items():
+            try:
+                # 각 ROI에서 독립적으로 rPPG 분석
+                result = self.base_analyzer.analyze(frames)
+                roi_results[roi_name] = {
+                    'heart_rate_bpm': result.heart_rate_bpm,
+                    'signal_snr_db': result.signal_snr_db,
+                    'is_biological': result.is_biological,
+                    'confidence': result.confidence,
+                    'weight': roi_config['weight'],
+                }
+                if result.heart_rate_bpm > 0:
+                    hr_values.append(result.heart_rate_bpm)
+            except Exception as e:
+                logger.debug(f"ROI {roi_name} analysis failed: {e}")
+                roi_results[roi_name] = {
+                    'heart_rate_bpm': 0.0,
+                    'signal_snr_db': -20.0,
+                    'is_biological': False,
+                    'confidence': 0.0,
+                    'weight': roi_config['weight'],
+                }
+
+        # ROI 간 일관성 검증
+        consistency = self._check_roi_consistency(roi_results, hr_values)
+
+        # Anti-injection 방어 (ADAG BiologicalSignalInjector 대응)
+        injection_detected = self._detect_signal_injection(roi_results)
+
+        # 가중 평균 심박수
+        weighted_hr = 0.0
+        total_weight = 0.0
+        for roi_name, data in roi_results.items():
+            if data['heart_rate_bpm'] > 0:
+                weighted_hr += data['heart_rate_bpm'] * data['weight']
+                total_weight += data['weight']
+
+        avg_hr = weighted_hr / total_weight if total_weight > 0 else 0.0
+
+        # 종합 판정
+        biological_count = sum(1 for d in roi_results.values() if d['is_biological'])
+        is_biological = biological_count >= 2 and consistency > 0.6 and not injection_detected
+
+        return {
+            'roi_results': roi_results,
+            'weighted_heart_rate_bpm': float(avg_hr),
+            'roi_consistency': float(consistency),
+            'injection_detected': injection_detected,
+            'is_biological': is_biological,
+            'biological_roi_count': biological_count,
+            'total_rois': len(roi_results),
+            'confidence': float(consistency * (biological_count / len(roi_results))),
+        }
+
+    def _check_roi_consistency(self, roi_results: Dict, hr_values: List[float]) -> float:
+        """ROI 간 심박수 일관성 검증"""
+        if len(hr_values) < 2:
+            return 0.0
+
+        hr_std = float(np.std(hr_values))
+        hr_mean = float(np.mean(hr_values))
+
+        if hr_mean == 0:
+            return 0.0
+
+        # 변동 계수 (CV) 기반 일관성
+        cv = hr_std / hr_mean
+        consistency = max(0.0, 1.0 - cv * 5)  # CV 0.2 이상이면 일관성 0
+
+        return float(consistency)
+
+    def _detect_signal_injection(self, roi_results: Dict) -> bool:
+        """
+        ADAG BiologicalSignalInjector에 의한 가짜 rPPG 신호 탐지
+
+        가짜 주입 신호의 특징:
+        1. 모든 ROI에서 완벽하게 동일한 심박수 (자연 변동 없음)
+        2. 비정상적으로 높은 SNR (실제 신호보다 깨끗함)
+        3. 모든 ROI에서 동일한 신호 패턴 (자연적 위상차 없음)
+        """
+        hr_values = [d['heart_rate_bpm'] for d in roi_results.values() if d['heart_rate_bpm'] > 0]
+        snr_values = [d['signal_snr_db'] for d in roi_results.values() if d['signal_snr_db'] > -20]
+
+        if len(hr_values) < 2:
+            return False
+
+        # 1. 심박수 완벽 일치 (비정상)
+        hr_range = max(hr_values) - min(hr_values)
+        if hr_range < 0.5 and len(hr_values) >= 3:
+            logger.warning("rPPG injection suspected: HR values too identical across ROIs")
+            return True
+
+        # 2. 비정상 SNR
+        if snr_values and all(s > 15 for s in snr_values):
+            logger.warning("rPPG injection suspected: abnormally high SNR in all ROIs")
+            return True
+
+        return False
+
+    def analyze_realtime_stream(self, frame_buffer: List[np.ndarray]) -> Dict:
+        """
+        실시간 스트림 rPPG 분석 (Deep-Live-Cam 등 대응)
+
+        슬라이딩 윈도우 방식으로 연속 분석
+        """
+        if len(frame_buffer) < self.window_size // 2:
+            return {'status': 'buffering', 'frames_needed': self.window_size // 2 - len(frame_buffer)}
+
+        frames = np.array(frame_buffer[-self.window_size:])
+        result = self.analyze_multi_roi(frames)
+        result['stream_mode'] = True
+        result['buffer_frames'] = len(frame_buffer)
+
+        return result

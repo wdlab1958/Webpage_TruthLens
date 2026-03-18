@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "TruthLens",
-    "subtitle": "ディープフェイク検出プラットフォーム v2.0"
+    "subtitle": "ディープフェイク検出プラットフォーム v3.0"
   },
   "nav": {
     "analyze": "分析",
@@ -17,13 +17,39 @@
       "detection": "検出",
       "management": "管理",
       "agenticAI": "エージェントAI",
-      "system": "システム"
+      "system": "システム",
+      "spatialFreq": "空間/周波数検出",
+      "temporalBio": "時間/生体分析",
+      "audioForensics": "オーディオフォレンジック",
+      "defenseXai": "防御 & XAI",
+      "infraRealtime": "リアルタイム & インフラ"
     },
     "agentSettings": "エージェント設定",
     "autogenDebate": "AutoGenディベート",
     "llmSettings": "LLM / 推論エンジン",
     "adagRedTeam": "ADAGレッドチーム",
-    "mcFusionSim": "MC Fusionシミュレーション"
+    "mcFusionSim": "MC Fusionシミュレーション",
+    "dmDetection": "DM検出センター",
+    "vitAnalysis": "ViT分析",
+    "blendingAnalysis": "ブレンディング境界",
+    "frequencyAnalysis": "周波数分析",
+    "foundationModels": "基盤モデル",
+    "temporalAnalysis": "時間ドメイン分析",
+    "lipForensics": "リップフォレンジック",
+    "microExpression": "微表情分析",
+    "gazeAnalysis": "両眼分析",
+    "headPose": "頭部姿勢ダイナミクス",
+    "audioForensics": "オーディオフォレンジック",
+    "audioSSL": "SSL音声検出",
+    "vocoderId": "ボコーダー識別",
+    "xaiDeepDive": "XAI詳細分析",
+    "forensicReport": "フォレンジックレポート",
+    "threeClass": "3クラス分類",
+    "proactiveDefense": "プロアクティブ防御",
+    "realtimeMonitor": "リアルタイムモニター",
+    "threatIntel": "脅威インテリジェンス",
+    "fingerprintDB": "フィンガープリントDB",
+    "modelDistillation": "モデル蒸留"
   },
   "analyze": {
     "title": "メディア分析",

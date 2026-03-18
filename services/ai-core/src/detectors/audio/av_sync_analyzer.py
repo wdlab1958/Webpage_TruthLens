@@ -528,3 +528,149 @@ class AVSyncAnalyzer:
             messages.append(f"Speaker analysis: {speaker_result['message']}")
 
         return '; '.join(messages) if messages else 'A/V sync analysis completed'
+
+
+# ============================================================================
+# Rev 3.0 Phase 4-D: SAFF 멀티모달 정합성 분석기 확장
+# ============================================================================
+
+
+class SAFFAnalyzer:
+    """
+    SAFF (Speech-Audio Fusion Framework) 분석기
+
+    음성-영상 시간적 정합성 정밀 분석 (98%+ 정확도 목표)
+    AVTS Framework 통합, 임계값 적응 조정 (더빙 영상 오탐 방지)
+    """
+
+    def __init__(self, fps: float = 30.0, hop_length: int = 512):
+        self.fps = fps
+        self.hop_length = hop_length
+        self.base_analyzer = AVSyncAnalyzer()
+
+        # 적응형 임계값 (더빙 영상 오탐 방지)
+        self.sync_thresholds = {
+            'strict': 0.75,      # 정밀 모드
+            'standard': 0.60,    # 표준 모드
+            'dubbing_tolerant': 0.40,  # 더빙 영상 허용
+        }
+
+    async def analyze_saff(self, audio_path: str, frames: np.ndarray,
+                           mode: str = 'standard') -> Dict[str, Any]:
+        """
+        SAFF 정합성 분석
+
+        Args:
+            audio_path: 오디오 파일 경로
+            frames: 비디오 프레임 배열
+            mode: 분석 모드 ('strict', 'standard', 'dubbing_tolerant')
+
+        Returns:
+            정합성 분석 결과
+        """
+        results = {}
+
+        try:
+            # 1. 프레임별 입술 개구도
+            lip_openings = []
+            for frame in frames[:300]:  # 최대 10초
+                opening = self.base_analyzer.extract_lip_opening([frame])
+                if len(opening) > 0:
+                    lip_openings.append(float(opening[0]))
+
+            lip_signal = np.array(lip_openings) if lip_openings else np.array([])
+
+            # 2. 오디오 에너지 추출
+            try:
+                y, sr = librosa.load(audio_path, sr=16000)
+                audio_energy = librosa.feature.rms(y=y, hop_length=self.hop_length)[0]
+
+                # 프레임 레이트에 맞춰 리샘플링
+                if len(audio_energy) > 0 and len(lip_signal) > 0:
+                    target_len = min(len(lip_signal), len(audio_energy))
+                    lip_resampled = np.interp(
+                        np.linspace(0, 1, target_len),
+                        np.linspace(0, 1, len(lip_signal)),
+                        lip_signal
+                    )
+                    audio_resampled = np.interp(
+                        np.linspace(0, 1, target_len),
+                        np.linspace(0, 1, len(audio_energy)),
+                        audio_energy
+                    )
+                else:
+                    return {'score': 0.5, 'status': 'insufficient_data'}
+
+            except Exception as e:
+                logger.error(f"Audio processing failed: {e}")
+                return {'score': 0.5, 'status': 'audio_error', 'error': str(e)}
+
+            # 3. 다중 시간 해상도 교차 상관 분석
+            correlations = []
+            for window_ms in [50, 100, 200, 500]:
+                window_frames = max(1, int(window_ms * self.fps / 1000))
+                if len(lip_resampled) > window_frames * 2:
+                    corr = np.correlate(
+                        lip_resampled - np.mean(lip_resampled),
+                        audio_resampled - np.mean(audio_resampled),
+                        mode='same'
+                    )
+                    max_corr = float(np.max(np.abs(corr)) / (np.std(lip_resampled) * np.std(audio_resampled) * len(lip_resampled) + 1e-8))
+                    correlations.append(max_corr)
+
+            avg_correlation = float(np.mean(correlations)) if correlations else 0.5
+
+            # 4. 시간 지연 추정 (ms)
+            full_corr = np.correlate(
+                lip_resampled - np.mean(lip_resampled),
+                audio_resampled - np.mean(audio_resampled),
+                mode='full'
+            )
+            delay_idx = np.argmax(np.abs(full_corr)) - len(lip_resampled) + 1
+            delay_ms = float(delay_idx / self.fps * 1000)
+
+            # 5. 적응형 임계값 적용
+            threshold = self.sync_thresholds.get(mode, 0.60)
+
+            # 더빙 감지 (지연이 크지만 상관관계가 있는 경우)
+            is_dubbing = abs(delay_ms) > 200 and avg_correlation > 0.3
+            if is_dubbing and mode != 'dubbing_tolerant':
+                threshold = self.sync_thresholds['dubbing_tolerant']
+
+            is_synced = avg_correlation > threshold
+            fake_score = 1.0 - avg_correlation if not is_synced else avg_correlation * 0.3
+
+            # 6. 청크 기반 점진적 스코어링 (실시간 대응)
+            chunk_scores = []
+            chunk_size = max(1, target_len // 10)
+            for i in range(0, target_len - chunk_size, chunk_size):
+                lip_chunk = lip_resampled[i:i+chunk_size]
+                audio_chunk = audio_resampled[i:i+chunk_size]
+                if np.std(lip_chunk) > 0 and np.std(audio_chunk) > 0:
+                    chunk_corr = float(np.corrcoef(lip_chunk, audio_chunk)[0, 1])
+                    if not np.isnan(chunk_corr):
+                        chunk_scores.append(chunk_corr)
+
+            temporal_consistency = float(np.std(chunk_scores)) if chunk_scores else 0.5
+
+            results = {
+                'score': float(np.clip(fake_score, 0, 1)),
+                'verdict': 'FAKE' if fake_score > 0.5 else 'REAL',
+                'confidence': float(abs(fake_score - 0.5) * 2),
+                'correlation': avg_correlation,
+                'delay_ms': delay_ms,
+                'is_synced': is_synced,
+                'is_dubbing': is_dubbing,
+                'threshold_used': threshold,
+                'mode': mode,
+                'temporal_consistency': temporal_consistency,
+                'chunk_scores': chunk_scores[:20],
+                'multi_resolution_correlations': correlations,
+                'detector': 'saff_analyzer_v3',
+            }
+
+        except Exception as e:
+            logger.error(f"SAFF analysis failed: {e}")
+            results = {'score': 0.5, 'verdict': 'UNCERTAIN', 'error': str(e)}
+
+        return results

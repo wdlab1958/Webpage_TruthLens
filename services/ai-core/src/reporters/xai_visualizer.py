@@ -1,11 +1,14 @@
 """
-XAI Visualization Module for TruthLens Rev2.0.
+XAI Visualization Module for TruthLens Rev3.0.
 
 Generates:
 1. SHAP feature contribution bar charts
-2. Grad-CAM heatmaps for suspicious face regions
+2. Grad-CAM / Grad-CAM++ heatmaps for suspicious face regions
 3. Timeline visualization of per-second detection scores
 4. Combined XAI report images for PDF embedding
+5. (Rev3.0) Attention Rollout for ViT-based detectors
+6. (Rev3.0) 모듈별 히트맵 합성 (CNN + ViT + DM 탐지 통합)
+7. (Rev3.0) 인터랙티브 시각화 지원 데이터 생성
 """
 
 import io
@@ -267,3 +270,176 @@ class XAIVisualizer:
         plt.close(fig)
         buf.seek(0)
         return buf.getvalue()
+
+    # ========================================================================
+    # Rev 3.0 Phase 6-B: Grad-CAM++ / Attention Rollout / 통합 히트맵
+    # ========================================================================
+
+    def generate_grad_cam_plus_heatmap(
+        self,
+        frame: np.ndarray,
+        attention_map: Optional[np.ndarray] = None,
+        title: str = "Grad-CAM++ 조작 영역 히트맵",
+    ) -> bytes:
+        """Grad-CAM++ 히트맵 생성 (다층 기울기 가중)."""
+        if not MATPLOTLIB_AVAILABLE or not CV2_AVAILABLE:
+            return b""
+
+        try:
+            fig, axes = plt.subplots(1, 3, figsize=(18, 6))
+
+            if frame.shape[2] == 3:
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            else:
+                rgb = frame
+            axes[0].imshow(rgb)
+            axes[0].set_title("원본", fontsize=12)
+            axes[0].axis("off")
+
+            if attention_map is not None:
+                heatmap = cv2.resize(attention_map, (frame.shape[1], frame.shape[0]))
+            else:
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32)
+                heatmap = cv2.GaussianBlur(gray, (21, 21), 0)
+                heatmap = (heatmap - heatmap.min()) / (heatmap.max() - heatmap.min() + 1e-8)
+
+            axes[1].imshow(heatmap, cmap="jet")
+            axes[1].set_title("Grad-CAM++ 히트맵", fontsize=12)
+            axes[1].axis("off")
+
+            heatmap_color = plt.cm.jet(heatmap)[:, :, :3]
+            overlay = rgb.astype(np.float32) / 255.0 * 0.5 + heatmap_color * 0.5
+            overlay = np.clip(overlay, 0, 1)
+            axes[2].imshow(overlay)
+            axes[2].set_title("오버레이", fontsize=12)
+            axes[2].axis("off")
+
+            fig.suptitle(title, fontsize=14, fontweight="bold")
+            plt.tight_layout()
+            buf = io.BytesIO()
+            fig.savefig(buf, format="png", dpi=150, bbox_inches="tight")
+            plt.close(fig)
+            buf.seek(0)
+            return buf.getvalue()
+        except Exception as e:
+            logger.error(f"Grad-CAM++ heatmap failed: {e}")
+            return b""
+
+    def generate_attention_rollout(
+        self,
+        attention_maps: List[np.ndarray],
+        frame: Optional[np.ndarray] = None,
+        title: str = "ViT Attention Rollout",
+    ) -> bytes:
+        """ViT Attention Rollout 시각화."""
+        if not MATPLOTLIB_AVAILABLE:
+            return b""
+        try:
+            if not attention_maps:
+                return b""
+
+            result = np.eye(attention_maps[0].shape[-1])
+            for attn in attention_maps:
+                if attn.ndim > 2:
+                    attn = attn.mean(axis=0) if attn.ndim == 3 else attn.mean(axis=(0, 1))
+                attn = 0.5 * attn + 0.5 * np.eye(attn.shape[-1])
+                result = result @ attn
+
+            cls_attn = result[0, 1:] if result.shape[0] > 1 else result.flatten()
+            patch_size = int(np.sqrt(cls_attn.shape[0]))
+            rollout = cls_attn[:patch_size * patch_size].reshape(patch_size, patch_size)
+
+            fig, ax = plt.subplots(1, 1, figsize=(8, 8))
+            if frame is not None and CV2_AVAILABLE:
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) if frame.shape[2] == 3 else frame
+                rollout_resized = cv2.resize(rollout, (rgb.shape[1], rgb.shape[0]))
+                ax.imshow(rgb)
+                ax.imshow(rollout_resized, cmap="hot", alpha=0.5)
+            else:
+                ax.imshow(rollout, cmap="hot")
+            ax.set_title(title, fontsize=14, fontweight="bold")
+            ax.axis("off")
+            plt.tight_layout()
+            buf = io.BytesIO()
+            fig.savefig(buf, format="png", dpi=150, bbox_inches="tight")
+            plt.close(fig)
+            buf.seek(0)
+            return buf.getvalue()
+        except Exception as e:
+            logger.error(f"Attention rollout failed: {e}")
+            return b""
+
+    def generate_combined_heatmap(
+        self,
+        frame: np.ndarray,
+        heatmaps: Dict[str, np.ndarray],
+        title: str = "통합 탐지 히트맵",
+    ) -> bytes:
+        """CNN + ViT + DM 탐지 히트맵 통합 시각화."""
+        if not MATPLOTLIB_AVAILABLE or not CV2_AVAILABLE:
+            return b""
+        try:
+            n_maps = len(heatmaps) + 1
+            cols = min(4, n_maps)
+            rows = (n_maps + cols - 1) // cols
+            fig, axes = plt.subplots(rows, cols, figsize=(5 * cols, 5 * rows))
+            if not isinstance(axes, np.ndarray):
+                axes = np.array([axes])
+            axes = axes.flatten()
+
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) if frame.shape[2] == 3 else frame
+            axes[0].imshow(rgb)
+            axes[0].set_title("원본", fontsize=11)
+            axes[0].axis("off")
+
+            for idx, (name, hmap) in enumerate(heatmaps.items(), 1):
+                if idx >= len(axes):
+                    break
+                hmap_resized = cv2.resize(hmap, (frame.shape[1], frame.shape[0]))
+                axes[idx].imshow(rgb, alpha=0.4)
+                axes[idx].imshow(hmap_resized, cmap="jet", alpha=0.6)
+                axes[idx].set_title(name, fontsize=11)
+                axes[idx].axis("off")
+
+            for idx in range(n_maps, len(axes)):
+                axes[idx].axis("off")
+
+            fig.suptitle(title, fontsize=14, fontweight="bold")
+            plt.tight_layout()
+            buf = io.BytesIO()
+            fig.savefig(buf, format="png", dpi=150, bbox_inches="tight")
+            plt.close(fig)
+            buf.seek(0)
+            return buf.getvalue()
+        except Exception as e:
+            logger.error(f"Combined heatmap failed: {e}")
+            return b""
+
+    def generate_interactive_data(
+        self,
+        modality_scores: Dict[str, float],
+        per_frame_scores: Optional[List[float]] = None,
+        heatmap_data: Optional[np.ndarray] = None,
+    ) -> Dict:
+        """대시보드 인터랙티브 시각화용 JSON 데이터 생성."""
+        data = {
+            "modality_chart": {
+                "labels": list(modality_scores.keys()),
+                "values": [float(v) for v in modality_scores.values()],
+                "type": "radar",
+            },
+        }
+        if per_frame_scores:
+            data["timeline_chart"] = {
+                "labels": list(range(len(per_frame_scores))),
+                "values": [float(v) for v in per_frame_scores],
+                "type": "line",
+            }
+        if heatmap_data is not None:
+            import base64
+            if CV2_AVAILABLE:
+                hmap_uint8 = (heatmap_data * 255).astype(np.uint8)
+                colored = cv2.applyColorMap(hmap_uint8, cv2.COLORMAP_JET)
+                _, encoded = cv2.imencode(".png", colored)
+                data["heatmap_base64"] = base64.b64encode(encoded.tobytes()).decode("utf-8")
+        return data

@@ -41,7 +41,7 @@ class GraphState(TypedDict):
     face_regions: List[Dict]
     metadata: Dict[str, Any]
 
-    # Detection results (accumulated)
+    # Detection results (accumulated) — v2 모달리티
     visual_result: Optional[Dict]
     audio_result: Optional[Dict]
     biosignal_result: Optional[Dict]
@@ -49,6 +49,35 @@ class GraphState(TypedDict):
     text_result: Optional[Dict]
     c2pa_result: Optional[Dict]
     synthid_result: Optional[Dict]
+
+    # Rev 3.0 Phase 1: 공간·주파수 도메인 고도화 결과
+    vit_result: Optional[Dict]
+    blending_result: Optional[Dict]
+    frequency_result: Optional[Dict]
+    gaze_result: Optional[Dict]
+    foundation_result: Optional[Dict]
+
+    # Rev 3.0 Phase 2: Diffusion Model 전용 탐지 결과
+    dm_orchestrator_result: Optional[Dict]
+
+    # Rev 3.0 Phase 3: 시간·생체 도메인 확장 결과
+    temporal_adv_result: Optional[Dict]
+    optical_flow_result: Optional[Dict]
+    lip_forensics_result: Optional[Dict]
+    micro_expr_result: Optional[Dict]
+    head_pose_result: Optional[Dict]
+
+    # Rev 3.0 Phase 4: 오디오 포렌식 + 멀티모달 결과
+    audio_ssl_result: Optional[Dict]
+    audio_e2e_result: Optional[Dict]
+    vocoder_id_result: Optional[Dict]
+    env_consistency_result: Optional[Dict]
+
+    # Rev 3.0 Phase 5: 적대적 방어 결과
+    three_class_result: Optional[Dict]
+
+    # Rev 3.0 Phase 6: 콘텐츠 핑거프린트 결과
+    fingerprint_result: Optional[Dict]
 
     # Fusion
     modality_scores: Dict[str, Dict]
@@ -197,11 +226,28 @@ async def router_node(state: GraphState) -> GraphState:
     if file_type == "VIDEO":
         if has_frames:
             active.append("visual")
+            active.append("vit_analysis")        # Phase 1: ViT 탐지
+            active.append("blending_check")      # Phase 1: 블렌딩 경계
+            active.append("freq_analysis")       # Phase 1: 주파수 분석
+            active.append("foundation_detect")   # Phase 1: Foundation Model
+            active.append("dm_screening")        # Phase 2: DM 탐지 오케스트레이터
+            active.append("temporal_adv")        # Phase 3: 시간 도메인 고도화
+            active.append("optical_flow")        # Phase 3: 광학 흐름
+            active.append("env_consistency")     # Phase 4: 환경 일관성
+            active.append("three_class")         # Phase 5: 3-class 분류
+            active.append("fingerprint")         # Phase 6: 핑거프린트
             if has_faces:
                 active.append("biosignal")
+                active.append("gaze_check")      # Phase 1: 양안 분석
+                active.append("lip_forensics")   # Phase 3: 립싱크 분석
+                active.append("micro_expr")      # Phase 3: 미세 표정
+                active.append("head_pose")       # Phase 3: 머리 포즈
             active.append("temporal")
         if has_audio:
             active.append("audio")
+            active.append("audio_ssl")           # Phase 4: SSL 음성 탐지
+            active.append("audio_e2e")           # Phase 4: E2E 파형 분석
+            active.append("vocoder_id")          # Phase 4: 보코더 ID
         active.append("c2pa")
         active.append("synthid")
         if mode == "precise":
@@ -210,6 +256,17 @@ async def router_node(state: GraphState) -> GraphState:
     elif file_type == "IMAGE":
         if has_frames:
             active.append("visual")
+            active.append("vit_analysis")
+            active.append("blending_check")
+            active.append("freq_analysis")
+            active.append("foundation_detect")
+            active.append("dm_screening")
+            active.append("env_consistency")
+            active.append("three_class")
+            active.append("fingerprint")
+            if has_faces:
+                active.append("gaze_check")
+                active.append("micro_expr")
         active.append("text")
         active.append("c2pa")
         active.append("synthid")
@@ -217,6 +274,9 @@ async def router_node(state: GraphState) -> GraphState:
     elif file_type == "AUDIO":
         if has_audio:
             active.append("audio")
+            active.append("audio_ssl")
+            active.append("audio_e2e")
+            active.append("vocoder_id")
         active.append("synthid")
 
     else:
@@ -394,6 +454,332 @@ async def synthid_node(state: GraphState) -> GraphState:
     return state
 
 
+async def vit_analysis_node(state: GraphState) -> GraphState:
+    """Phase 1-A: Vision Transformer (Swin V2 + Cross-Efficient ViT) 탐지."""
+    if "vit_analysis" not in state.get("active_modalities", []):
+        return state
+
+    start = time.time()
+    try:
+        from detectors.vit_detector import ViTDetector
+        detector = ViTDetector()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            result = await detector.analyze(list(frames[:16]))
+            state["vit_result"] = result
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"ViT analysis error: {e}"]
+        logger.error(f"ViT node failed: {e}")
+
+    state["processing_times"] = {**state.get("processing_times", {}), "vit_analysis": time.time() - start}
+    return state
+
+
+async def blending_check_node(state: GraphState) -> GraphState:
+    """Phase 1-B: 블렌딩 경계 분석 (SBI + LAA-Net)."""
+    if "blending_check" not in state.get("active_modalities", []):
+        return state
+
+    start = time.time()
+    try:
+        from detectors.blending_boundary_detector import BlendingBoundaryDetector
+        detector = BlendingBoundaryDetector()
+        frames = state.get("frames")
+        face_regions = state.get("face_regions")
+        if frames is not None and len(frames) > 0:
+            result = await detector.analyze(list(frames[:16]), face_regions)
+            state["blending_result"] = result
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Blending analysis error: {e}"]
+        logger.error(f"Blending node failed: {e}")
+
+    state["processing_times"] = {**state.get("processing_times", {}), "blending_check": time.time() - start}
+    return state
+
+
+async def freq_analysis_node(state: GraphState) -> GraphState:
+    """Phase 1-D: 주파수 도메인 고도화 (SA3WT + GAN 핑거프린트 + DCT)."""
+    if "freq_analysis" not in state.get("active_modalities", []):
+        return state
+
+    start = time.time()
+    try:
+        from detectors.frequency_analyzer import FrequencyAnalyzer
+        analyzer = FrequencyAnalyzer()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            result = await analyzer.analyze(list(frames[:16]))
+            state["frequency_result"] = result
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Frequency analysis error: {e}"]
+        logger.error(f"Frequency node failed: {e}")
+
+    state["processing_times"] = {**state.get("processing_times", {}), "freq_analysis": time.time() - start}
+    return state
+
+
+async def gaze_check_node(state: GraphState) -> GraphState:
+    """Phase 1-E: 양안 불일치 분석 (동공 반사광 + 시선 추적 + 홍채)."""
+    if "gaze_check" not in state.get("active_modalities", []):
+        return state
+
+    start = time.time()
+    try:
+        from detectors.gaze_analyzer import GazeAnalyzer
+        analyzer = GazeAnalyzer()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            result = await analyzer.analyze(list(frames[:10]))
+            state["gaze_result"] = result
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Gaze analysis error: {e}"]
+        logger.error(f"Gaze node failed: {e}")
+
+    state["processing_times"] = {**state.get("processing_times", {}), "gaze_check": time.time() - start}
+    return state
+
+
+async def foundation_detect_node(state: GraphState) -> GraphState:
+    """Phase 1-C: Foundation Model 적응 탐지 (UniFD + LNCLIP-DF + DINOv2)."""
+    if "foundation_detect" not in state.get("active_modalities", []):
+        return state
+
+    start = time.time()
+    try:
+        from detectors.visual.few_shot_learner import FoundationModelDetector
+        detector = FoundationModelDetector()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            result = await detector.analyze(list(frames[:16]))
+            state["foundation_result"] = result
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Foundation model error: {e}"]
+        logger.error(f"Foundation detect node failed: {e}")
+
+    state["processing_times"] = {**state.get("processing_times", {}), "foundation_detect": time.time() - start}
+    return state
+
+
+async def temporal_adv_node(state: GraphState) -> GraphState:
+    """Phase 3-A: 시간 도메인 고도화 (VideoMAE + TALL + VAST + ResNeXt+LSTM)."""
+    if "temporal_adv" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.temporal_advanced_detector import TemporalAdvancedDetector
+        detector = TemporalAdvancedDetector()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            state["temporal_adv_result"] = await detector.analyze(list(frames))
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Temporal advanced error: {e}"]
+        logger.error(f"Temporal advanced node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "temporal_adv": time.time() - start}
+    return state
+
+
+async def optical_flow_node(state: GraphState) -> GraphState:
+    """Phase 3-B: 광학 흐름 일관성 분석."""
+    if "optical_flow" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.optical_flow_analyzer import OpticalFlowAnalyzer
+        analyzer = OpticalFlowAnalyzer()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 1:
+            state["optical_flow_result"] = await analyzer.analyze(list(frames))
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Optical flow error: {e}"]
+        logger.error(f"Optical flow node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "optical_flow": time.time() - start}
+    return state
+
+
+async def lip_forensics_node(state: GraphState) -> GraphState:
+    """Phase 3-C: 립싱크 전문 탐지 (LipForensics + SyncNet)."""
+    if "lip_forensics" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.lip_forensics_detector import LipForensicsDetector
+        detector = LipForensicsDetector()
+        frames = state.get("frames")
+        audio_path = state.get("audio_path")
+        if frames is not None and len(frames) > 0:
+            state["lip_forensics_result"] = await detector.analyze(list(frames), audio_path=audio_path)
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Lip forensics error: {e}"]
+        logger.error(f"Lip forensics node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "lip_forensics": time.time() - start}
+    return state
+
+
+async def micro_expr_node(state: GraphState) -> GraphState:
+    """Phase 3-D: 미세 표정 분석 (FACS/AU)."""
+    if "micro_expr" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.micro_expression_analyzer import MicroExpressionAnalyzer
+        analyzer = MicroExpressionAnalyzer()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            state["micro_expr_result"] = await analyzer.analyze(list(frames))
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Micro expression error: {e}"]
+        logger.error(f"Micro expression node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "micro_expr": time.time() - start}
+    return state
+
+
+async def head_pose_node(state: GraphState) -> GraphState:
+    """Phase 3-D: 머리 포즈 역학 분석 (6DoF 추적 + 물리적 관성)."""
+    if "head_pose" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.head_pose_dynamics import HeadPoseDynamicsAnalyzer
+        analyzer = HeadPoseDynamicsAnalyzer()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            state["head_pose_result"] = await analyzer.analyze(list(frames))
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Head pose error: {e}"]
+        logger.error(f"Head pose node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "head_pose": time.time() - start}
+    return state
+
+
+async def audio_ssl_node(state: GraphState) -> GraphState:
+    """Phase 4-A: SSL 기반 음성 탐지 (Wav2Vec2 + HuBERT + WavLM)."""
+    if "audio_ssl" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.audio_ssl_detector import AudioSSLDetector
+        detector = AudioSSLDetector()
+        audio_path = state.get("audio_path")
+        if audio_path:
+            state["audio_ssl_result"] = await detector.analyze(audio_path)
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Audio SSL error: {e}"]
+        logger.error(f"Audio SSL node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "audio_ssl": time.time() - start}
+    return state
+
+
+async def audio_e2e_node(state: GraphState) -> GraphState:
+    """Phase 4-B: End-to-End 원시 파형 분석 (AASIST + RawNet2)."""
+    if "audio_e2e" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.audio_e2e_detector import AudioE2EDetector
+        detector = AudioE2EDetector()
+        audio_path = state.get("audio_path")
+        if audio_path:
+            state["audio_e2e_result"] = await detector.analyze(audio_path)
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Audio E2E error: {e}"]
+        logger.error(f"Audio E2E node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "audio_e2e": time.time() - start}
+    return state
+
+
+async def vocoder_id_node(state: GraphState) -> GraphState:
+    """Phase 4-C: 보코더 핑거프린트 식별."""
+    if "vocoder_id" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.vocoder_fingerprint_detector import VocoderFingerprintDetector
+        detector = VocoderFingerprintDetector()
+        audio_path = state.get("audio_path")
+        if audio_path:
+            state["vocoder_id_result"] = await detector.analyze(audio_path)
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Vocoder ID error: {e}"]
+        logger.error(f"Vocoder ID node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "vocoder_id": time.time() - start}
+    return state
+
+
+async def env_consistency_node(state: GraphState) -> GraphState:
+    """Phase 4-F: 환경 일관성 분석 (조명/그림자/배경)."""
+    if "env_consistency" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.environment_consistency_analyzer import EnvironmentConsistencyAnalyzer
+        analyzer = EnvironmentConsistencyAnalyzer()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            state["env_consistency_result"] = await analyzer.analyze(list(frames))
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Environment consistency error: {e}"]
+        logger.error(f"Environment consistency node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "env_consistency": time.time() - start}
+    return state
+
+
+async def three_class_node(state: GraphState) -> GraphState:
+    """Phase 5-B: Real/Fake/Anti-Forensic 3-class 분류."""
+    if "three_class" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.three_class_classifier import ThreeClassClassifier
+        classifier = ThreeClassClassifier()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            state["three_class_result"] = await classifier.analyze(list(frames))
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Three-class error: {e}"]
+        logger.error(f"Three-class node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "three_class": time.time() - start}
+    return state
+
+
+async def fingerprint_node(state: GraphState) -> GraphState:
+    """Phase 6-C: 콘텐츠 핑거프린팅 (pHash/dHash)."""
+    if "fingerprint" not in state.get("active_modalities", []):
+        return state
+    start = time.time()
+    try:
+        from detectors.content_fingerprint import ContentFingerprintDB
+        db = ContentFingerprintDB()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            state["fingerprint_result"] = await db.analyze(list(frames))
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"Fingerprint error: {e}"]
+        logger.error(f"Fingerprint node failed: {e}")
+    state["processing_times"] = {**state.get("processing_times", {}), "fingerprint": time.time() - start}
+    return state
+
+
+async def dm_screening_node(state: GraphState) -> GraphState:
+    """Phase 2: Diffusion Model 탐지 오케스트레이터 (DIRE + SeDID + DiffusionFake)."""
+    if "dm_screening" not in state.get("active_modalities", []):
+        return state
+
+    start = time.time()
+    try:
+        from detectors.dm_detection_orchestrator import DMDetectionOrchestrator
+        orchestrator = DMDetectionOrchestrator()
+        frames = state.get("frames")
+        if frames is not None and len(frames) > 0:
+            result = await orchestrator.analyze(list(frames[:16]))
+            state["dm_orchestrator_result"] = result
+    except Exception as e:
+        state["errors"] = state.get("errors", []) + [f"DM screening error: {e}"]
+        logger.error(f"DM screening node failed: {e}")
+
+    state["processing_times"] = {**state.get("processing_times", {}), "dm_screening": time.time() - start}
+    return state
+
+
 async def fusion_node(state: GraphState) -> GraphState:
     """Cross-modal fusion with dynamic weighting and conflict detection."""
     start = time.time()
@@ -401,7 +787,7 @@ async def fusion_node(state: GraphState) -> GraphState:
     modality_scores = {}
     evidence_chain = []
 
-    # Collect scores from all modalities
+    # Collect scores from all modalities (v2 + Phase 1)
     for modality, result_key in [
         ("visual", "visual_result"),
         ("audio", "audio_result"),
@@ -410,6 +796,29 @@ async def fusion_node(state: GraphState) -> GraphState:
         ("text", "text_result"),
         ("c2pa", "c2pa_result"),
         ("synthid", "synthid_result"),
+        # Phase 1: 공간·주파수 도메인 고도화
+        ("vit", "vit_result"),
+        ("blending", "blending_result"),
+        ("frequency", "frequency_result"),
+        ("gaze", "gaze_result"),
+        ("foundation", "foundation_result"),
+        # Phase 2: DM 전용 탐지
+        ("dm_detection", "dm_orchestrator_result"),
+        # Phase 3: 시간·생체 도메인 확장
+        ("temporal_adv", "temporal_adv_result"),
+        ("optical_flow", "optical_flow_result"),
+        ("lip_forensics", "lip_forensics_result"),
+        ("micro_expr", "micro_expr_result"),
+        ("head_pose", "head_pose_result"),
+        # Phase 4: 오디오 포렌식 + 멀티모달
+        ("audio_ssl", "audio_ssl_result"),
+        ("audio_e2e", "audio_e2e_result"),
+        ("vocoder_id", "vocoder_id_result"),
+        ("env_consistency", "env_consistency_result"),
+        # Phase 5: 적대적 방어
+        ("three_class", "three_class_result"),
+        # Phase 6: 콘텐츠 핑거프린트
+        ("fingerprint", "fingerprint_result"),
     ]:
         result = state.get(result_key)
         if result and isinstance(result, dict):
@@ -432,10 +841,26 @@ async def fusion_node(state: GraphState) -> GraphState:
         state["human_review_required"] = True
         return state
 
-    # Dynamic weighted ensemble
+    # Dynamic weighted ensemble (Rev 3.0 — 38 모달리티 가중치)
     weights = {
-        "visual": 0.25, "audio": 0.15, "biosignal": 0.25,
-        "temporal": 0.15, "text": 0.05, "c2pa": 0.10, "synthid": 0.05,
+        # v2 기존
+        "visual": 0.06, "audio": 0.04, "biosignal": 0.06,
+        "temporal": 0.04, "text": 0.02, "c2pa": 0.04, "synthid": 0.02,
+        # Phase 1: 공간·주파수 도메인
+        "vit": 0.06, "blending": 0.05, "frequency": 0.05,
+        "gaze": 0.03, "foundation": 0.04,
+        # Phase 2: DM 전용 탐지
+        "dm_detection": 0.08,
+        # Phase 3: 시간·생체 도메인
+        "temporal_adv": 0.05, "optical_flow": 0.04, "lip_forensics": 0.05,
+        "micro_expr": 0.04, "head_pose": 0.03,
+        # Phase 4: 오디오 포렌식
+        "audio_ssl": 0.05, "audio_e2e": 0.04, "vocoder_id": 0.03,
+        "env_consistency": 0.03,
+        # Phase 5: 적대적 방어
+        "three_class": 0.04,
+        # Phase 6: 핑거프린트
+        "fingerprint": 0.02,
     }
 
     total_weight = 0
@@ -567,10 +992,10 @@ def should_human_review(state: GraphState) -> str:
 
 
 def build_graph_of_thought() -> StateGraph:
-    """Build the Graph-of-Thought detection pipeline."""
+    """Build the Graph-of-Thought detection pipeline (v3.0 — Phase 1 확장)."""
     workflow = StateGraph(GraphState)
 
-    # Add nodes
+    # Add nodes — v2 기존 노드
     workflow.add_node("preprocess", preprocess_node)
     workflow.add_node("router", router_node)
     workflow.add_node("visual", visual_node)
@@ -580,6 +1005,37 @@ def build_graph_of_thought() -> StateGraph:
     workflow.add_node("text", text_node)
     workflow.add_node("c2pa", c2pa_node)
     workflow.add_node("synthid", synthid_node)
+
+    # Phase 1: 공간·주파수 도메인 고도화 노드
+    workflow.add_node("vit_analysis", vit_analysis_node)
+    workflow.add_node("blending_check", blending_check_node)
+    workflow.add_node("freq_analysis", freq_analysis_node)
+    workflow.add_node("gaze_check", gaze_check_node)
+    workflow.add_node("foundation_detect", foundation_detect_node)
+
+    # Phase 2: Diffusion Model 전용 탐지 노드
+    workflow.add_node("dm_screening", dm_screening_node)
+
+    # Phase 3: 시간·생체 도메인 확장 노드
+    workflow.add_node("temporal_adv", temporal_adv_node)
+    workflow.add_node("optical_flow", optical_flow_node)
+    workflow.add_node("lip_forensics", lip_forensics_node)
+    workflow.add_node("micro_expr", micro_expr_node)
+    workflow.add_node("head_pose", head_pose_node)
+
+    # Phase 4: 오디오 포렌식 + 멀티모달 노드
+    workflow.add_node("audio_ssl", audio_ssl_node)
+    workflow.add_node("audio_e2e", audio_e2e_node)
+    workflow.add_node("vocoder_id", vocoder_id_node)
+    workflow.add_node("env_consistency", env_consistency_node)
+
+    # Phase 5: 적대적 방어 노드
+    workflow.add_node("three_class", three_class_node)
+
+    # Phase 6: 콘텐츠 핑거프린트 노드
+    workflow.add_node("fingerprint", fingerprint_node)
+
+    # 공통 노드
     workflow.add_node("fusion", fusion_node)
     workflow.add_node("xai", xai_node)
     workflow.add_node("report", report_node)
@@ -589,8 +1045,8 @@ def build_graph_of_thought() -> StateGraph:
     workflow.add_edge(START, "preprocess")
     workflow.add_edge("preprocess", "router")
 
-    # Router → parallel detectors
-    # In LangGraph, we chain them sequentially but each checks active_modalities
+    # Router → detectors (순차 체인, 각 노드는 active_modalities 체크)
+    # v2 기존 탐지 → Phase 1 탐지 → fusion
     workflow.add_edge("router", "visual")
     workflow.add_edge("visual", "audio")
     workflow.add_edge("audio", "biosignal")
@@ -598,7 +1054,30 @@ def build_graph_of_thought() -> StateGraph:
     workflow.add_edge("temporal", "text")
     workflow.add_edge("text", "c2pa")
     workflow.add_edge("c2pa", "synthid")
-    workflow.add_edge("synthid", "fusion")
+    # Phase 1 노드 체인
+    workflow.add_edge("synthid", "vit_analysis")
+    workflow.add_edge("vit_analysis", "blending_check")
+    workflow.add_edge("blending_check", "freq_analysis")
+    workflow.add_edge("freq_analysis", "gaze_check")
+    workflow.add_edge("gaze_check", "foundation_detect")
+    # Phase 2 노드
+    workflow.add_edge("foundation_detect", "dm_screening")
+    # Phase 3 노드 체인
+    workflow.add_edge("dm_screening", "temporal_adv")
+    workflow.add_edge("temporal_adv", "optical_flow")
+    workflow.add_edge("optical_flow", "lip_forensics")
+    workflow.add_edge("lip_forensics", "micro_expr")
+    workflow.add_edge("micro_expr", "head_pose")
+    # Phase 4 노드 체인
+    workflow.add_edge("head_pose", "audio_ssl")
+    workflow.add_edge("audio_ssl", "audio_e2e")
+    workflow.add_edge("audio_e2e", "vocoder_id")
+    workflow.add_edge("vocoder_id", "env_consistency")
+    # Phase 5 노드
+    workflow.add_edge("env_consistency", "three_class")
+    # Phase 6 노드
+    workflow.add_edge("three_class", "fingerprint")
+    workflow.add_edge("fingerprint", "fusion")
     workflow.add_edge("fusion", "xai")
 
     # Conditional: xai → report or human_review
@@ -645,6 +1124,29 @@ class GraphOfThoughtDetector:
             "text_result": None,
             "c2pa_result": None,
             "synthid_result": None,
+            # Phase 1
+            "vit_result": None,
+            "blending_result": None,
+            "frequency_result": None,
+            "gaze_result": None,
+            "foundation_result": None,
+            # Phase 2
+            "dm_orchestrator_result": None,
+            # Phase 3
+            "temporal_adv_result": None,
+            "optical_flow_result": None,
+            "lip_forensics_result": None,
+            "micro_expr_result": None,
+            "head_pose_result": None,
+            # Phase 4
+            "audio_ssl_result": None,
+            "audio_e2e_result": None,
+            "vocoder_id_result": None,
+            "env_consistency_result": None,
+            # Phase 5
+            "three_class_result": None,
+            # Phase 6
+            "fingerprint_result": None,
             "modality_scores": {},
             "verdict": "UNCERTAIN",
             "confidence": 0.0,
@@ -672,5 +1174,5 @@ class GraphOfThoughtDetector:
             "processing_times": result["processing_times"],
             "errors": result["errors"],
             "risk_level": "HIGH" if result["verdict"] == "FAKE" else "LOW",
-            "model_version": "v2.0-GoT",
+            "model_version": "v3.0-GoT",
         }

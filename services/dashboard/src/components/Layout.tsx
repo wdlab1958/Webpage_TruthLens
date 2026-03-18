@@ -23,6 +23,28 @@ import {
   X,
   Search,
   Bell,
+  // Rev 3.0 Phase icons
+  Scan,
+  AudioLines,
+  Eye,
+  Fingerprint,
+  ShieldAlert,
+  Radio,
+  AlertTriangle,
+  Waves,
+  HeartPulse,
+  Microscope,
+  Volume2,
+  Mic2,
+  ScanFace,
+  Palette,
+  Scale,
+  Sparkles,
+  Zap,
+  Network,
+  MonitorPlay,
+  BookOpen,
+  LayoutGrid,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { useI18nStore, useT, LOCALE_LABELS, Locale } from '../i18n';
@@ -49,11 +71,58 @@ const agentItems = [
   { path: '/mc-simulation', labelKey: 'nav.mcFusionSim', icon: FlaskConical },
 ];
 
+// Rev 3.0 — 공간·주파수 도메인 탐지
+const spatialItems = [
+  { path: '/dm-detection', labelKey: 'nav.dmDetection', icon: Scan },
+  { path: '/vit-analysis', labelKey: 'nav.vitAnalysis', icon: Eye },
+  { path: '/blending-analysis', labelKey: 'nav.blendingAnalysis', icon: Palette },
+  { path: '/frequency-analysis', labelKey: 'nav.frequencyAnalysis', icon: Waves },
+  { path: '/foundation-models', labelKey: 'nav.foundationModels', icon: Sparkles },
+];
+
+// Rev 3.0 — 시간·생체 도메인
+const temporalBioItems = [
+  { path: '/temporal-analysis', labelKey: 'nav.temporalAnalysis', icon: MonitorPlay },
+  { path: '/lip-forensics', labelKey: 'nav.lipForensics', icon: ScanFace },
+  { path: '/micro-expression', labelKey: 'nav.microExpression', icon: Microscope },
+  { path: '/gaze-analysis', labelKey: 'nav.gazeAnalysis', icon: Eye },
+  { path: '/head-pose', labelKey: 'nav.headPose', icon: HeartPulse },
+];
+
+// Rev 3.0 — 오디오 포렌식
+const audioForensicItems = [
+  { path: '/audio-forensics', labelKey: 'nav.audioForensics', icon: AudioLines },
+  { path: '/audio-ssl', labelKey: 'nav.audioSSL', icon: Volume2 },
+  { path: '/vocoder-id', labelKey: 'nav.vocoderId', icon: Mic2 },
+];
+
+// Rev 3.0 — 방어 & XAI
+const defenseXaiItems = [
+  { path: '/xai-deep-dive', labelKey: 'nav.xaiDeepDive', icon: Scale },
+  { path: '/forensic-report', labelKey: 'nav.forensicReport', icon: BookOpen },
+  { path: '/three-class', labelKey: 'nav.threeClass', icon: ShieldAlert },
+  { path: '/proactive-defense', labelKey: 'nav.proactiveDefense', icon: Zap },
+];
+
+// Rev 3.0 — 실시간 & 인프라
+const infraItems = [
+  { path: '/realtime-monitor', labelKey: 'nav.realtimeMonitor', icon: Radio },
+  { path: '/threat-intel', labelKey: 'nav.threatIntel', icon: AlertTriangle },
+  { path: '/fingerprint-db', labelKey: 'nav.fingerprintDB', icon: Fingerprint },
+  { path: '/model-distillation', labelKey: 'nav.modelDistillation', icon: Network },
+];
+
 const bottomItems = [
   { path: '/settings', labelKey: 'nav.settings', icon: Settings },
   { path: '/api-docs', labelKey: 'nav.apiDocs', icon: FileText },
 ];
 
+// All Rev 3.0 paths for section detection
+const rev3SpatialPaths = spatialItems.map(i => i.path);
+const rev3TemporalBioPaths = temporalBioItems.map(i => i.path);
+const rev3AudioPaths = audioForensicItems.map(i => i.path);
+const rev3DefensePaths = defenseXaiItems.map(i => i.path);
+const rev3InfraPaths = infraItems.map(i => i.path);
 // Map route paths to page title keys for the header breadcrumb
 const PAGE_TITLE_MAP: Record<string, string> = {
   '/': 'nav.analyze',
@@ -69,12 +138,33 @@ const PAGE_TITLE_MAP: Record<string, string> = {
   '/llm-settings': 'nav.llmSettings',
   '/adag-redteam': 'nav.adagRedTeam',
   '/mc-simulation': 'nav.mcFusionSim',
+  // Rev 3.0
+  '/dm-detection': 'nav.dmDetection',
+  '/vit-analysis': 'nav.vitAnalysis',
+  '/blending-analysis': 'nav.blendingAnalysis',
+  '/frequency-analysis': 'nav.frequencyAnalysis',
+  '/foundation-models': 'nav.foundationModels',
+  '/temporal-analysis': 'nav.temporalAnalysis',
+  '/lip-forensics': 'nav.lipForensics',
+  '/micro-expression': 'nav.microExpression',
+  '/gaze-analysis': 'nav.gazeAnalysis',
+  '/head-pose': 'nav.headPose',
+  '/audio-forensics': 'nav.audioForensics',
+  '/audio-ssl': 'nav.audioSSL',
+  '/vocoder-id': 'nav.vocoderId',
+  '/xai-deep-dive': 'nav.xaiDeepDive',
+  '/forensic-report': 'nav.forensicReport',
+  '/three-class': 'nav.threeClass',
+  '/proactive-defense': 'nav.proactiveDefense',
+  '/realtime-monitor': 'nav.realtimeMonitor',
+  '/threat-intel': 'nav.threatIntel',
+  '/fingerprint-db': 'nav.fingerprintDB',
+  '/model-distillation': 'nav.modelDistillation',
 };
 
 function getPageTitleKey(pathname: string): string {
   if (PAGE_TITLE_MAP[pathname]) return PAGE_TITLE_MAP[pathname];
   if (pathname.startsWith('/results/')) return 'results.title';
-  // Try prefix match for nested routes
   const sorted = Object.keys(PAGE_TITLE_MAP).sort((a, b) => b.length - a.length);
   for (const key of sorted) {
     if (pathname.startsWith(key) && key !== '/') return PAGE_TITLE_MAP[key];
@@ -91,6 +181,11 @@ function getBreadcrumbSection(pathname: string, t: (k: string) => string): strin
     return t('nav.section.detection');
   }
   if (['/settings', '/api-docs'].some(p => pathname === p)) return t('nav.section.system');
+  if (rev3SpatialPaths.some(p => pathname.startsWith(p))) return t('nav.section.spatialFreq');
+  if (rev3TemporalBioPaths.some(p => pathname.startsWith(p))) return t('nav.section.temporalBio');
+  if (rev3AudioPaths.some(p => pathname.startsWith(p))) return t('nav.section.audioForensics');
+  if (rev3DefensePaths.some(p => pathname.startsWith(p))) return t('nav.section.defenseXai');
+  if (rev3InfraPaths.some(p => pathname.startsWith(p))) return t('nav.section.infraRealtime');
   return null;
 }
 
@@ -106,15 +201,26 @@ export default function Layout() {
   const [agentOpen, setAgentOpen] = useState(
     ['/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => location.pathname.startsWith(p)),
   );
+  const [spatialOpen, setSpatialOpen] = useState(
+    rev3SpatialPaths.some(p => location.pathname.startsWith(p)),
+  );
+  const [temporalBioOpen, setTemporalBioOpen] = useState(
+    rev3TemporalBioPaths.some(p => location.pathname.startsWith(p)),
+  );
+  const [audioOpen, setAudioOpen] = useState(
+    rev3AudioPaths.some(p => location.pathname.startsWith(p)),
+  );
+  const [defenseOpen, setDefenseOpen] = useState(
+    rev3DefensePaths.some(p => location.pathname.startsWith(p)),
+  );
+  const [infraOpen, setInfraOpen] = useState(
+    rev3InfraPaths.some(p => location.pathname.startsWith(p)),
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const langRef = useRef<HTMLDivElement>(null);
 
-  // Close sidebar on route change (mobile)
-  useEffect(() => {
-    setSidebarOpen(false);
-  }, [location.pathname]);
+  useEffect(() => { setSidebarOpen(false); }, [location.pathname]);
 
-  // Close language dropdown when clicking outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (langRef.current && !langRef.current.contains(e.target as Node)) {
@@ -190,7 +296,7 @@ export default function Layout() {
         </button>
         <div className={clsx(
           'overflow-hidden transition-all duration-200',
-          isOpen ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0',
+          isOpen ? 'max-h-[600px] opacity-100' : 'max-h-0 opacity-0',
         )}>
           <div className="ml-3 space-y-0.5 border-l border-gray-700/50 pl-2 py-1">
             {children}
@@ -211,7 +317,6 @@ export default function Layout() {
           <h1 className="text-base font-bold tracking-tight">{t('app.name')}</h1>
           <p className="text-[10px] text-gray-500 truncate">{t('app.subtitle')}</p>
         </div>
-        {/* Mobile close button */}
         <button
           onClick={() => setSidebarOpen(false)}
           className="ml-auto p-1 text-gray-500 hover:text-white lg:hidden"
@@ -227,6 +332,70 @@ export default function Layout() {
           {t('nav.section.detection')}
         </p>
         {navItems.map(renderNavLink)}
+
+        {/* Rev 3.0 — 공간·주파수 도메인 */}
+        <div className="pt-3">
+          <p className="px-3 pt-2 pb-1.5 text-[10px] font-semibold text-gray-600 uppercase tracking-widest flex items-center gap-1.5">
+            <LayoutGrid className="w-3 h-3" />
+            {t('nav.section.spatialFreq')}
+          </p>
+          {renderCollapsibleSection(
+            t('nav.section.spatialFreq'),
+            Scan,
+            spatialOpen,
+            setSpatialOpen,
+            spatialItems.map(renderNavLink),
+            rev3SpatialPaths.some(p => location.pathname.startsWith(p)),
+          )}
+        </div>
+
+        {/* Rev 3.0 — 시간·생체 도메인 */}
+        <div className="pt-1">
+          {renderCollapsibleSection(
+            t('nav.section.temporalBio'),
+            HeartPulse,
+            temporalBioOpen,
+            setTemporalBioOpen,
+            temporalBioItems.map(renderNavLink),
+            rev3TemporalBioPaths.some(p => location.pathname.startsWith(p)),
+          )}
+        </div>
+
+        {/* Rev 3.0 — 오디오 포렌식 */}
+        <div className="pt-1">
+          {renderCollapsibleSection(
+            t('nav.section.audioForensics'),
+            AudioLines,
+            audioOpen,
+            setAudioOpen,
+            audioForensicItems.map(renderNavLink),
+            rev3AudioPaths.some(p => location.pathname.startsWith(p)),
+          )}
+        </div>
+
+        {/* Rev 3.0 — 방어 & XAI */}
+        <div className="pt-1">
+          {renderCollapsibleSection(
+            t('nav.section.defenseXai'),
+            ShieldAlert,
+            defenseOpen,
+            setDefenseOpen,
+            defenseXaiItems.map(renderNavLink),
+            rev3DefensePaths.some(p => location.pathname.startsWith(p)),
+          )}
+        </div>
+
+        {/* Rev 3.0 — 실시간 & 인프라 */}
+        <div className="pt-1">
+          {renderCollapsibleSection(
+            t('nav.section.infraRealtime'),
+            Radio,
+            infraOpen,
+            setInfraOpen,
+            infraItems.map(renderNavLink),
+            rev3InfraPaths.some(p => location.pathname.startsWith(p)),
+          )}
+        </div>
 
         {/* Management Section (Admin/Analyst only) */}
         {(user?.role === 'ADMIN' || user?.role === 'ANALYST') && (
@@ -336,7 +505,6 @@ export default function Layout() {
 
   return (
     <div className="flex h-screen bg-gray-100">
-      {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm"
@@ -344,12 +512,10 @@ export default function Layout() {
         />
       )}
 
-      {/* Sidebar - Desktop */}
       <aside className="hidden lg:flex w-64 bg-gray-900 text-white flex-col flex-shrink-0">
         {sidebarContent}
       </aside>
 
-      {/* Sidebar - Mobile */}
       <aside
         className={clsx(
           'fixed inset-y-0 left-0 z-50 w-72 bg-gray-900 text-white flex flex-col transform transition-transform duration-300 ease-in-out lg:hidden',
@@ -359,20 +525,15 @@ export default function Layout() {
         {sidebarContent}
       </aside>
 
-      {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Header Bar */}
         <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4 lg:px-6 flex-shrink-0 shadow-sm">
           <div className="flex items-center gap-3">
-            {/* Mobile menu button */}
             <button
               onClick={() => setSidebarOpen(true)}
               className="p-1.5 text-gray-500 hover:text-gray-700 rounded-lg hover:bg-gray-100 lg:hidden"
             >
               <Menu className="w-5 h-5" />
             </button>
-
-            {/* Breadcrumb */}
             <div className="flex items-center gap-1.5 text-sm">
               {breadcrumbSection && (
                 <>
@@ -383,26 +544,19 @@ export default function Layout() {
               <span className="font-semibold text-gray-800">{t(pageTitleKey)}</span>
             </div>
           </div>
-
           <div className="flex items-center gap-2">
-            {/* Search */}
             <button className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors hidden sm:flex">
               <Search className="w-4.5 h-4.5" />
             </button>
-
-            {/* Notifications */}
             <button className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors relative">
               <Bell className="w-4.5 h-4.5" />
             </button>
-
-            {/* User avatar (mobile) */}
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center text-sm font-bold text-white lg:hidden shadow-sm">
               {user?.name?.charAt(0)?.toUpperCase() || '?'}
             </div>
           </div>
         </header>
 
-        {/* Page Content */}
         <main className="flex-1 overflow-auto">
           <div className="p-4 sm:p-6 lg:p-8 max-w-screen-2xl mx-auto">
             <Outlet />

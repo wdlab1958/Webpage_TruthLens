@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "TruthLens",
-    "subtitle": "Deepfake Detection Platform v2.0"
+    "subtitle": "Deepfake Detection Platform v3.0"
   },
   "nav": {
     "analyze": "Analyze",
@@ -17,13 +17,39 @@
       "detection": "Detection",
       "management": "Management",
       "agenticAI": "Agentic AI",
-      "system": "System"
+      "system": "System",
+      "spatialFreq": "Spatial/Frequency",
+      "temporalBio": "Temporal/Bio",
+      "audioForensics": "Audio Forensics",
+      "defenseXai": "Defense & XAI",
+      "infraRealtime": "Realtime & Infra"
     },
     "agentSettings": "Agent Settings",
     "autogenDebate": "AutoGen Debate",
     "llmSettings": "LLM / Inference",
     "adagRedTeam": "ADAG Red Team",
-    "mcFusionSim": "MC Fusion Sim"
+    "mcFusionSim": "MC Fusion Sim",
+    "dmDetection": "DM Detection Center",
+    "vitAnalysis": "ViT Analysis",
+    "blendingAnalysis": "Blending Boundary",
+    "frequencyAnalysis": "Frequency Analysis",
+    "foundationModels": "Foundation Models",
+    "temporalAnalysis": "Temporal Analysis",
+    "lipForensics": "Lip Forensics",
+    "microExpression": "Micro Expression",
+    "gazeAnalysis": "Gaze Analysis",
+    "headPose": "Head Pose Dynamics",
+    "audioForensics": "Audio Forensics",
+    "audioSSL": "SSL Voice Detection",
+    "vocoderId": "Vocoder ID",
+    "xaiDeepDive": "XAI Deep Dive",
+    "forensicReport": "Forensic Report",
+    "threeClass": "3-Class Classifier",
+    "proactiveDefense": "Proactive Defense",
+    "realtimeMonitor": "Realtime Monitor",
+    "threatIntel": "Threat Intelligence",
+    "fingerprintDB": "Fingerprint DB",
+    "modelDistillation": "Model Distillation"
   },
   "analyze": {
     "title": "Analyze Media",

@@ -29,6 +29,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/detect\/analytics/, '/ai/detect/analytics'),
       },
+      // Rev 3.0 — /api/v1/detection/* (must be BEFORE /api/v1/detect to avoid prefix conflict)
+      '/api/v1/detection': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/detection/, '/ai/detection'),
+      },
       '/api/v1/detect/url': {
         target: 'http://localhost:8000',
         changeOrigin: true,
@@ -93,6 +99,42 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/mc-fusion/, '/ai/mc-fusion'),
         timeout: 600000,
+      },
+      // Rev 3.0 신규 API 프록시
+      '/api/v1/xai': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/xai/, '/ai/xai'),
+      },
+      '/api/v1/realtime': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/realtime/, '/ai/realtime'),
+      },
+      '/api/v1/threat-intel': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/threat-intel/, '/ai/threat-intel'),
+      },
+      '/api/v1/forensic-report': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/forensic-report/, '/ai/forensic-report'),
+      },
+      '/api/v1/fingerprint-db': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/fingerprint-db/, '/ai/fingerprint-db'),
+      },
+      '/api/v1/defense': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/defense/, '/ai/defense'),
+      },
+      '/api/v1/distillation': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/distillation/, '/ai/distillation'),
       },
       '/ws': {
         target: 'ws://localhost:8000',

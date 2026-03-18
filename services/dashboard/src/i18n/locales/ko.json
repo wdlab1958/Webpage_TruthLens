@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "TruthLens",
-    "subtitle": "딥페이크 탐지 플랫폼 v2.0"
+    "subtitle": "딥페이크 탐지 플랫폼 v3.0"
   },
   "nav": {
     "analyze": "분석",
@@ -17,13 +17,39 @@
       "detection": "탐지",
       "management": "관리",
       "agenticAI": "에이전트 AI",
-      "system": "시스템"
+      "system": "시스템",
+      "spatialFreq": "공간/주파수 탐지",
+      "temporalBio": "시간/생체 분석",
+      "audioForensics": "오디오 포렌식",
+      "defenseXai": "방어 & XAI",
+      "infraRealtime": "실시간 & 인프라"
     },
     "agentSettings": "에이전트 설정",
     "autogenDebate": "AutoGen 토론",
     "llmSettings": "LLM / 추론 엔진",
     "adagRedTeam": "ADAG 레드팀",
-    "mcFusionSim": "MC Fusion 시뮬레이션"
+    "mcFusionSim": "MC Fusion 시뮬레이션",
+    "dmDetection": "DM 탐지 센터",
+    "vitAnalysis": "ViT 분석",
+    "blendingAnalysis": "블렌딩 경계",
+    "frequencyAnalysis": "주파수 분석",
+    "foundationModels": "Foundation 모델",
+    "temporalAnalysis": "시간 도메인 분석",
+    "lipForensics": "립싱크 포렌식",
+    "microExpression": "미세 표정 분석",
+    "gazeAnalysis": "양안 분석",
+    "headPose": "머리 포즈 역학",
+    "audioForensics": "오디오 포렌식",
+    "audioSSL": "SSL 음성 탐지",
+    "vocoderId": "보코더 식별",
+    "xaiDeepDive": "XAI 심층 분석",
+    "forensicReport": "포렌식 보고서",
+    "threeClass": "3-Class 분류",
+    "proactiveDefense": "사전 방어",
+    "realtimeMonitor": "실시간 모니터",
+    "threatIntel": "위협 인텔리전스",
+    "fingerprintDB": "핑거프린트 DB",
+    "modelDistillation": "모델 증류"
   },
   "analyze": {
     "title": "미디어 분석",

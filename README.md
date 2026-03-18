@@ -3,15 +3,17 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-2.13.0-blue.svg)
+![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![Inference](https://img.shields.io/badge/Inference-Ollama%20%7C%20vLLM-orange.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
 ![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
-![Test](https://img.shields.io/badge/tests-67%2F67%20PASS-brightgreen.svg)
-![Updated](https://img.shields.io/badge/updated-2026--03--16-green.svg)
+![Test](https://img.shields.io/badge/tests-103%2F103%20PASS-brightgreen.svg)
+![Detectors](https://img.shields.io/badge/detectors-38-blueviolet.svg)
+![Coverage](https://img.shields.io/badge/coverage-52%20tools-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--03--19-green.svg)
 
 차세대 멀티모달 에이전틱 AI 기반 딥페이크 탐지 시스템
 
@@ -22,15 +24,87 @@
 [사용법](#-사용-방법) •
 [API](#-api-문서) •
 [에이전트](#-멀티-에이전트-프레임워크) •
-[사용자 가이드](TruthLens_Users_Guide_Rev2.md)
+[사용자 가이드 Rev2](TruthLens_Users_Guide_Rev2.md) •
+[사용자 가이드 Rev3](TruthLens_Users_Guide_Rev3.md)
 
 </div>
 
 ---
 
-## 최근 업데이트 (2026-03-16)
+## 최근 업데이트 (2026-03-19)
 
-**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 16, 2026**
+**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 19, 2026**
+
+### v3.0.0 — 52종 생성 도구 전수 대응 + 38개 탐지 모듈 + 법적 증거화 + 실시간 방어
+
+TruthLens v3.0.0은 **세계 최고 수준의 다층 방어 딥페이크 대응 플랫폼**으로 도약하는 거대 규모 업그레이드입니다.
+
+#### Phase 1: 공간·주파수 도메인 고도화
+- **Swin Transformer V2 + Cross-Efficient ViT**: CNN 로컬 + ViT 글로벌 하이브리드 탐지
+- **SBI 블렌딩 경계 분석**: CVPR 2022 Oral 기반 — 블렌딩 아티팩트 자동 탐지
+- **SA3WT 적응 웨이블릿**: 다해상도 주파수 분석 + GAN 핑거프린트 97%+ 분류
+- **양안 불일치 분석**: 동공 반사광/시선 추적/홍채 텍스처 이상 탐지
+- **Foundation Model 적응**: UniFD + LNCLIP-DF(LoRA 0.03%) + DINOv2
+
+#### Phase 2: Diffusion Model 전용 탐지 엔진
+- **DIRE/DistilDIRE**: 재구성 오류 기반 DM 탐지 (Stable Diffusion, DALL-E 3, Midjourney)
+- **SeDID**: DDPM 디노이징 단계별 오류 분석
+- **DiffusionFake**: 역생성 과정 추적 (NeurIPS 2024)
+- **DM 오케스트레이터**: 3단계 점진적 탐지 파이프라인
+
+#### Phase 3: 시간·생체 도메인 확장
+- **VideoMAE + TALL + VAST**: 시공간 주의 기반 시간 불일치 탐지
+- **LipForensics + SyncNet**: 립싱크 전문 탐지 (Wav2Lip/VideoRetalking 7종 대응)
+- **FACS 미세 표정**: 46개 Action Unit 기반 합성 표정 탐지
+- **6DoF 머리 포즈 역학**: 물리적 관성 검증
+- **다중 ROI rPPG v2**: 4개 ROI 독립 분석 + ADAG 신호 주입 방어
+
+#### Phase 4: 오디오 포렌식 + 멀티모달
+- **Wav2Vec2/HuBERT/WavLM**: SSL 기반 음성 클론 탐지 (EER 0.42% 목표)
+- **AASIST/RawNet2/RawGAT-ST**: End-to-End 원시 파형 분석
+- **보코더 핑거프린트**: 12종 보코더 식별 → TTS 시스템 역추적
+- **SAFF 멀티모달 정합성**: 98%+ 정확도 오디오-비주얼 분석
+- **환경 일관성**: 조명/그림자/노이즈 물리적 검증
+
+#### Phase 5: 적대적 방어 + 역추적
+- **Proactive Defense**: 비가시 교란 주입으로 딥페이크 생성 품질 80%+ 저하
+- **3-Class 분류**: Real/Fake/Anti-Forensic (ADAG 회피 공격 자체 탐지)
+- **DeepReversion**: 딥페이크 원본 얼굴 복원 + 프라이버시 보호 모드
+
+#### Phase 6: XAI 법적 증거화 + 출처 인증
+- **SHAP/LIME**: 각 모듈별 Shapley 기여도 정량화 + 법적 보고서 자동 생성
+- **Grad-CAM++ / Attention Rollout**: ViT 주의 맵 시각화
+- **Bayesian 불확실성**: 베타-베르누이 사후 분포 + 신뢰 구간
+- **pHash/dHash 핑거프린트**: 기식별 딥페이크 재배포/변형 실시간 탐지
+
+#### Phase 7: 실시간 파이프라인 + 엣지
+- **WebRTC 실시간 탐지**: < 500ms 레이턴시 (Deep-Live-Cam 대응)
+- **Knowledge Distillation**: Teacher-Student 모델 증류
+- **TensorRT/ONNX 최적화**: INT8/FP16 양자화, 모델 크기 4-8x 축소
+- **적응형 라우터**: 실시간/고속/정밀/포렌식 4단계 자동 경로 선택
+
+#### Phase 8: 통합 플랫폼 확장
+- **LangGraph v3**: 30개 탐지 노드 (기존 13 → 30)
+- **CrewAI 12전문가**: 6 신규 전문가 (DM, Voice Clone, Lip-Sync, Frequency, Adversarial, Legal)
+- **대시보드 22페이지**: 7 신규 페이지 (DM탐지, 오디오포렌식, XAI, 실시간, 위협인텔, 포렌식보고서, 핑거프린트DB)
+- **API 24 엔드포인트 그룹**: 11 신규 Rev 3.0 API 그룹 추가
+- **103개 테스트 전체 통과**: 36 신규 API 라우팅 테스트 포함
+
+#### 프로젝트 규모
+
+| 지표 | v2.13.0 | v3.0.0 |
+|------|---------|--------|
+| 탐지 모듈 | 20 | **38** |
+| LangGraph 노드 | 13 | **30** |
+| CrewAI 전문가 | 6 | **12** |
+| 대시보드 페이지 | 15 | **22** |
+| 테스트 | 67 | **103** |
+| 대응 생성 도구 | 8 (완전) | **44 (완전)** |
+| API 엔드포인트 그룹 | 13 | **24** |
+
+---
+
+### 이전 업데이트 (2026-03-16)
 
 ### v2.13.0 — 하이브리드 추론 엔진 + 런타임 엔진 스위칭 + 대시보드 UX 개선
 

@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "TruthLens",
-    "subtitle": "深度伪造检测平台 v2.0"
+    "subtitle": "深度伪造检测平台 v3.0"
   },
   "nav": {
     "analyze": "分析",
@@ -17,13 +17,39 @@
       "detection": "检测",
       "management": "管理",
       "agenticAI": "智能体 AI",
-      "system": "系统"
+      "system": "系统",
+      "spatialFreq": "空间/频率检测",
+      "temporalBio": "时间/生物分析",
+      "audioForensics": "音频取证",
+      "defenseXai": "防御 & XAI",
+      "infraRealtime": "实时 & 基础设施"
     },
     "agentSettings": "智能体设置",
     "autogenDebate": "AutoGen辩论",
     "llmSettings": "LLM / 推理引擎",
     "adagRedTeam": "ADAG红队",
-    "mcFusionSim": "MC Fusion仿真"
+    "mcFusionSim": "MC Fusion仿真",
+    "dmDetection": "DM检测中心",
+    "vitAnalysis": "ViT分析",
+    "blendingAnalysis": "混合边界",
+    "frequencyAnalysis": "频率分析",
+    "foundationModels": "基础模型",
+    "temporalAnalysis": "时间域分析",
+    "lipForensics": "唇语取证",
+    "microExpression": "微表情分析",
+    "gazeAnalysis": "双眼分析",
+    "headPose": "头部姿态动力学",
+    "audioForensics": "音频取证",
+    "audioSSL": "SSL语音检测",
+    "vocoderId": "声码器识别",
+    "xaiDeepDive": "XAI深度分析",
+    "forensicReport": "取证报告",
+    "threeClass": "三分类器",
+    "proactiveDefense": "主动防御",
+    "realtimeMonitor": "实时监控",
+    "threatIntel": "威胁情报",
+    "fingerprintDB": "指纹数据库",
+    "modelDistillation": "模型蒸馏"
   },
   "analyze": {
     "title": "媒体分析",

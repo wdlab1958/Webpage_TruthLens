@@ -203,4 +203,86 @@ export const mcSimApi = {
     api.post('/mc-fusion/apply', { weights }),
 };
 
+// ============================================================================
+// Rev 3.0 — 신규 API 엔드포인트
+// ============================================================================
+
+export const dmDetectionApi = {
+  getResults: () => api.get('/detection/dm'),
+  getDetail: (jobId: string) => api.get(`/detection/dm/${jobId}`),
+  getSourceClassification: (jobId: string) => api.get(`/detection/dm/${jobId}/source`),
+};
+
+export const audioForensicsApi = {
+  getResults: () => api.get('/detection/audio-forensics'),
+  getDetail: (jobId: string) => api.get(`/detection/audio-forensics/${jobId}`),
+  getSpectrogram: (jobId: string) => api.get(`/detection/audio-forensics/${jobId}/spectrogram`),
+};
+
+export const xaiApi = {
+  getDeepDive: (jobId?: string) => api.get('/xai/deep-dive', { params: { job_id: jobId } }),
+  getShapValues: (jobId: string) => api.get(`/xai/shap/${jobId}`),
+  getGradCam: (jobId: string) => api.get(`/xai/grad-cam/${jobId}`),
+  getBayesian: (jobId: string) => api.get(`/xai/bayesian/${jobId}`),
+};
+
+export const realtimeApi = {
+  getStatus: () => api.get('/realtime/status'),
+  start: (config?: { mode?: string; source_url?: string }) => api.post('/realtime/start', config),
+  stop: () => api.post('/realtime/stop'),
+  getTimeline: () => api.get('/realtime/timeline'),
+  getAlerts: () => api.get('/realtime/alerts'),
+};
+
+export const threatIntelApi = {
+  getMatrix: () => api.get('/threat-intel/matrix'),
+  getToolDetail: (toolId: string) => api.get(`/threat-intel/tools/${toolId}`),
+  getCoverage: () => api.get('/threat-intel/coverage'),
+};
+
+export const forensicReportApi = {
+  getData: () => api.get('/forensic-report/data'),
+  exportPdf: (templateId: string, analysisId: string) =>
+    api.post('/forensic-report/export', { template_id: templateId, analysis_id: analysisId }, { responseType: 'blob' }),
+  verifyHashChain: (jobId: string) => api.get(`/forensic-report/verify/${jobId}`),
+};
+
+export const fingerprintApi = {
+  getData: () => api.get('/fingerprint-db'),
+  register: (file: File, metadata?: Record<string, string>) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (metadata) form.append('metadata', JSON.stringify(metadata));
+    return api.post('/fingerprint-db/register', form);
+  },
+  search: (file: File, threshold?: number) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (threshold) form.append('threshold', String(threshold));
+    return api.post('/fingerprint-db/search', form);
+  },
+  getMatches: (fingerprintId: string) => api.get(`/fingerprint-db/${fingerprintId}/matches`),
+};
+
+export const threeClassApi = {
+  getResults: () => api.get('/detection/three-class'),
+  getDetail: (jobId: string) => api.get(`/detection/three-class/${jobId}`),
+};
+
+export const proactiveDefenseApi = {
+  protect: (file: File, targetModels?: string[]) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (targetModels) form.append('target_models', JSON.stringify(targetModels));
+    return api.post('/defense/protect', form);
+  },
+  getStatus: () => api.get('/defense/status'),
+};
+
+export const modelDistillationApi = {
+  getStatus: () => api.get('/distillation/status'),
+  startDistillation: (config: any) => api.post('/distillation/start', config),
+  getModels: () => api.get('/distillation/models'),
+};
+
 export default api;
