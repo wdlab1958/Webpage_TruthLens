@@ -49,6 +49,8 @@ import RealtimeMonitorPage from './pages/RealtimeMonitorPage';
 import ThreatIntelPage from './pages/ThreatIntelPage';
 import FingerprintDBPage from './pages/FingerprintDBPage';
 import ModelDistillationPage from './pages/ModelDistillationPage';
+// Rev 4.0 — Multi-Agent Framework (P0/P1)
+import MultiAgentPage from './pages/MultiAgentPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -117,6 +119,8 @@ const router = createBrowserRouter(
             { path: 'threat-intel', element: <ThreatIntelPage /> },
             { path: 'fingerprint-db', element: <FingerprintDBPage /> },
             { path: 'model-distillation', element: <ModelDistillationPage /> },
+            // Rev 4.0 — Multi-Agent Framework (P0/P1)
+            { path: 'multi-agent', element: <MultiAgentPage /> },
             // Admin
             {
               path: 'admin',

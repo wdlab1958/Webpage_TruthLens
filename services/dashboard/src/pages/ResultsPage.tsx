@@ -36,6 +36,7 @@ export default function ResultsPage() {
   const { jobId } = useParams<{ jobId: string }>();
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [wsActive, setWsActive] = useState(false);
+  const [downloading, setDownloading] = useState<'pdf' | 'xlsx' | null>(null);
 
   // WebSocket real-time updates (primary)
   const onProgress = useCallback((progress: number, step: string) => {
@@ -89,7 +90,8 @@ export default function ResultsPage() {
   }, [jobId, wsActive]);
 
   const handleDownload = async (format: 'pdf' | 'xlsx') => {
-    if (!jobId) return;
+    if (!jobId || downloading) return;
+    setDownloading(format);
     try {
       const genRes = await reportApi.generate(jobId, 'ko', format);
       await new Promise((r) => setTimeout(r, 3000));
@@ -107,6 +109,8 @@ export default function ResultsPage() {
       }
     } catch {
       toast.error(t('results.reportFailed'));
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -173,15 +177,19 @@ export default function ResultsPage() {
         <div className="ml-auto flex gap-2">
           <button
             onClick={() => handleDownload('pdf')}
-            className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg border hover:bg-gray-50 text-sm"
+            disabled={!!downloading}
+            className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg border hover:bg-gray-50 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download className="w-4 h-4" /> {t('results.download.pdf')}
+            {downloading === 'pdf' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            {t('results.download.pdf')}
           </button>
           <button
             onClick={() => handleDownload('xlsx')}
-            className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg border hover:bg-gray-50 text-sm"
+            disabled={!!downloading}
+            className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg border hover:bg-gray-50 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download className="w-4 h-4" /> {t('results.download.excel')}
+            {downloading === 'xlsx' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            {t('results.download.excel')}
           </button>
         </div>
       </div>

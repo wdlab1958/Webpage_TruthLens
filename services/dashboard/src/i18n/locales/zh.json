@@ -24,6 +24,7 @@
       "defenseXai": "防御 & XAI",
       "infraRealtime": "实时 & 基础设施"
     },
+    "multiAgent": "多智能体框架",
     "agentSettings": "智能体设置",
     "autogenDebate": "AutoGen辩论",
     "llmSettings": "LLM / 推理引擎",

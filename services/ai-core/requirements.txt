@@ -11,6 +11,13 @@ crewai>=0.80.0
 crewai-tools>=0.14.0
 pyautogen>=0.2.35,<0.3.0
 
+# === P0/P1 Multi-Agent Frameworks (v4.0) ===
+dspy-ai>=2.5.0
+llama-index>=0.11.0
+llama-index-vector-stores-chroma>=0.2.0
+llama-index-embeddings-huggingface>=0.3.0
+pydantic-ai>=0.0.30
+
 # === Local LLM Serving ===
 ollama>=0.4.4
 

@@ -106,11 +106,13 @@ export const reportApi = {
   generate: (jobId: string, language = 'ko', format = 'pdf') =>
     api.post(`/report/generate/${jobId}`, null, {
       params: { language, report_format: format },
+      timeout: 360000,
     }),
   download: (jobId: string, format = 'pdf') =>
     api.get(`/report/download/${jobId}`, {
       params: { format },
       responseType: 'blob',
+      timeout: 360000,
     }),
   previewUrl: (jobId: string) => `/api/v1/report/preview/${jobId}`,
 };
@@ -283,6 +285,32 @@ export const modelDistillationApi = {
   getStatus: () => api.get('/distillation/status'),
   startDistillation: (config: any) => api.post('/distillation/start', config),
   getModels: () => api.get('/distillation/models'),
+};
+
+// ============================================================================
+// Rev 4.0 — Multi-Agent Framework API (P0/P1)
+// ============================================================================
+
+export const multiAgentApi = {
+  getFrameworks: () => api.get('/multi-agent/frameworks'),
+  getConfig: () => api.get('/multi-agent/config'),
+  updateConfig: (data: { framework: string; enabled: boolean }) =>
+    api.put('/multi-agent/config', data),
+  getAgentTree: () => api.get('/multi-agent/agent-tree'),
+  getGuardrails: () => api.get('/multi-agent/guardrails'),
+  getOptimizations: () => api.get('/multi-agent/optimizations'),
+  // DSPy
+  runDspyOptimization: () => api.post('/multi-agent/dspy/optimize', {}, { timeout: 600000 }),
+  getDspyStatus: () => api.get('/multi-agent/dspy/status'),
+  // LlamaIndex RAG
+  rebuildRagIndex: () => api.post('/multi-agent/rag/rebuild', {}, { timeout: 300000 }),
+  queryRag: (query: string) => api.post('/multi-agent/rag/query', { query }),
+  getRagStats: () => api.get('/multi-agent/rag/stats'),
+  // Guardrails
+  getGuardrailStats: () => api.get('/multi-agent/guardrails/stats'),
+  // A2A
+  getA2aStatus: () => api.get('/multi-agent/a2a/status'),
+  getA2aCapabilities: () => api.get('/multi-agent/a2a/capabilities'),
 };
 
 export default api;

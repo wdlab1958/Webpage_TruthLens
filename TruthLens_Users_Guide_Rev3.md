@@ -1,6 +1,6 @@
-# TruthLens v3.0 사용자 가이드
+# TruthLens v4.0 사용자 가이드
 
-> **문서 버전**: Rev3.0
+> **문서 버전**: Rev3.1 (v4.0 Multi-Agent Framework 반영)
 > **최종 갱신일**: 2026-03-19
 > **대상 독자**: 경찰청, 금융기관, 방송사, 교육기관, 정부기관(선거관리위원회 등) 소속 딥페이크 분석 담당자
 > **전제 조건**: AI/ML 전문 지식이 없는 실무자도 본 가이드만으로 플랫폼의 모든 기능을 활용할 수 있도록 작성하였음
@@ -24,8 +24,9 @@
 12. [에이전트 AI 설정](#12-에이전트-ai-설정)
 13. [관리자 기능](#13-관리자-기능)
 14. [API 레퍼런스](#14-api-레퍼런스)
-15. [문제 해결](#15-문제-해결)
-16. [부록](#16-부록)
+15. [Multi-Agent Framework v4.0](#15-multi-agent-framework-v40)
+16. [문제 해결](#16-문제-해결)
+17. [부록](#17-부록)
 
 ---
 
@@ -2029,7 +2030,113 @@ for match in matches:
 
 ---
 
-## 15. 문제 해결
+## 15. Multi-Agent Framework v4.0
+
+### 15.1 개요
+
+v4.0에서는 기존 3개 프레임워크(LangGraph + CrewAI + AutoGen)에 **5개 신규 프레임워크**가 추가되어 총 **8개 Multi-Agent Framework**로 확장되었다.
+
+| 우선순위 | 프레임워크 | 핵심 기능 | 상태 |
+|---------|-----------|----------|------|
+| 기존 | **LangGraph** | 핵심 오케스트레이션 (13노드 StateGraph) | 가동 중 |
+| 기존 | **CrewAI** | 12전문가 합의 심의 | 가동 중 |
+| 기존 | **AutoGen** | 적대적 토론 (검찰/변호/판사) | 가동 중 |
+| **P0** | **DSPy** (Stanford NLP) | 에이전트 프롬프트 자동 최적화 | 신규 |
+| **P0** | **LlamaIndex** | RAG 위협 인텔리전스 (52종 도구 지식DB) | 신규 |
+| **P1** | **Handoff Router** | 동적 에이전트 라우팅 + I/O Guardrails | 신규 |
+| **P1** | **PydanticAI** | 구조화 출력 (타입 안전 에이전트 I/O) | 신규 |
+| **P1** | **A2A Protocol** | 분산 에이전트 + 외부 AI 연동 | 신규 |
+
+### 15.2 Multi-Agent Framework 대시보드
+
+**사이드바 위치**: Agentic AI > Multi-Agent Framework
+**경로**: `/multi-agent`
+
+6개 탭으로 구성된 통합 관리 대시보드이다.
+
+#### Overview 탭
+- 5개 신규 프레임워크의 활성화/비활성화 토글
+- v4.0 아키텍처 다이어그램 (4계층: A2A → Guardrails → LangGraph → CrewAI/AutoGen)
+- 기대 효과 매트릭스 (정확도 85%→95%, 파싱 성공률 80%→100%)
+
+#### DSPy Optimizer 탭
+- **BootstrapFewShot** / **MIPROv2** 최적화 실행
+- CrewAI 12전문가 + AutoGen 9에이전트의 프롬프트를 Eval 데이터셋 기반으로 자동 튜닝
+- 최적화 이력 조회 (개선 전/후 정확도 비교)
+
+#### RAG Intelligence 탭
+- 52종 딥페이크 도구 지식 베이스 (6개 카테고리)
+- ChromaDB 벡터 인덱스 재구축
+- 시맨틱 검색으로 CrewAI 전문가에게 실시간 위협 컨텍스트 제공
+
+#### Guardrails 탭
+- 5개 가드레일 체크 상태: 입력검증, 출력검증, 증거인용, 신뢰도보정, 할루시네이션탐지
+- 각 가드레일별 통과율 시각화
+- E2E Handoff Trace 조회
+
+#### Agent Tree 탭
+- 계층적 에이전트 트리 시각화 (5개 클러스터, 20+ 에이전트)
+- Visual/Audio/Biological/Verdict/External 클러스터별 성능 지표
+
+#### A2A Protocol 탭
+- Agent-to-Agent 프로토콜 서버 상태 (포트 8001)
+- 외부 AI 에이전트 연동 설정
+- 6개 노출 기능: analyze_media, get_forensic_report, query_threat_intel 등
+
+### 15.3 파이프라인 노드 매핑 (v4.0 확장)
+
+**사이드바 위치**: Agentic AI > Agent 설정 > Pipeline 탭
+
+v4.0에서 파이프라인 노드가 12개에서 **18개**로 확장되었다.
+
+#### LangGraph 그래프 노드 (13개 — 실제 실행 흐름)
+
+```
+START → Preprocess → Parallel Analysis → Few-Shot → Fusion
+→ OCR/Text Forensics → Cross-Modal → AutoGen Debate → XAI
+→ Verdict → C2PA → SynthID → Forensic Tracking → Tracking Report → END
+```
+
+#### v4.0 통합 레이어 (5개 — Verdict 노드 내 통합)
+
+| 레이어 | 실행 위치 | 기능 |
+|--------|----------|------|
+| DSPy Optimizer | 사전 최적화 (비동기) | 에이전트 프롬프트 자동 튜닝 |
+| LlamaIndex RAG | Verdict 진입 시 | 위협 인텔리전스 컨텍스트 주입 |
+| Handoff / Guardrails | Verdict 전/후 | I/O 검증, 할루시네이션 탐지 |
+| PydanticAI | Verdict 후 | 구조화 출력 스키마 검증 |
+| A2A Protocol | 오케스트레이션 레이어 | 분산 에이전트 통신 |
+
+### 15.4 Graceful Degradation
+
+모든 v4.0 프레임워크는 **Graceful Degradation** 패턴으로 구현되어 있다. 해당 Python 패키지가 미설치된 환경에서도 기존 v3.0 기능이 완전히 정상 작동한다.
+
+| 패키지 | 미설치 시 동작 |
+|--------|--------------|
+| `dspy-ai` | DSPy 최적화 비활성, 기존 수동 프롬프트 사용 |
+| `llama-index` | LlamaIndex RAG 비활성, 레거시 ChromaDB RAG 폴백 |
+| `pydantic-ai` | 구조화 출력 비활성, 기존 regex 파싱 폴백 |
+
+### 15.5 신규 API 엔드포인트
+
+| Method | 경로 | 설명 |
+|--------|------|------|
+| `GET` | `/ai/multi-agent/frameworks` | 전체 프레임워크 상태 조회 |
+| `GET/PUT` | `/ai/multi-agent/config` | 프레임워크 설정 조회/수정 |
+| `GET` | `/ai/multi-agent/agent-tree` | A2A 계층적 에이전트 트리 |
+| `GET` | `/ai/multi-agent/guardrails` | Guardrail 통계 |
+| `GET` | `/ai/multi-agent/optimizations` | DSPy 최적화 이력 |
+| `POST` | `/ai/multi-agent/dspy/optimize` | DSPy 프롬프트 최적화 실행 |
+| `GET` | `/ai/multi-agent/dspy/status` | DSPy 상태 |
+| `POST` | `/ai/multi-agent/rag/rebuild` | RAG 인덱스 재구축 |
+| `POST` | `/ai/multi-agent/rag/query` | 위협 인텔리전스 시맨틱 검색 |
+| `GET` | `/ai/multi-agent/rag/stats` | RAG 인덱스 통계 |
+| `GET` | `/ai/multi-agent/a2a/status` | A2A 프로토콜 서버 상태 |
+| `GET` | `/ai/multi-agent/a2a/capabilities` | A2A 기능 목록 |
+
+---
+
+## 16. 문제 해결
 
 ### 15.1 자주 묻는 질문 (FAQ)
 
@@ -2173,7 +2280,7 @@ OLLAMA_GPU_LAYERS=-1
 
 ---
 
-## 16. 부록
+## 17. 부록
 
 ### 부록 A: 52종 생성 도구 대응 매트릭스
 

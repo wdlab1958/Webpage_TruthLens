@@ -3,14 +3,15 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)
+![Version](https://img.shields.io/badge/version-4.0.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![Inference](https://img.shields.io/badge/Inference-Ollama%20%7C%20vLLM-orange.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
 ![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
-![Test](https://img.shields.io/badge/tests-103%2F103%20PASS-brightgreen.svg)
+![Test](https://img.shields.io/badge/tests-144%2F144%20PASS-brightgreen.svg)
+![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-38-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-52%20tools-green.svg)
 ![Updated](https://img.shields.io/badge/updated-2026--03--19-green.svg)
@@ -34,6 +35,76 @@
 ## 최근 업데이트 (2026-03-19)
 
 **Editor: Brian Lee - A3 Security AITF Working Group | Date: March 19, 2026**
+
+### v4.0.0 — P0/P1 Multi-Agent Framework 확장 (8개 프레임워크 통합)
+
+TruthLens v4.0.0은 **5개 신규 Multi-Agent Framework를 통합**하여 탐지 정확도, 안전성, 상호운용성을 대폭 향상시킨 업데이트입니다.
+
+#### 신규 Multi-Agent Frameworks (P0/P1)
+
+| 우선순위 | 프레임워크 | 역할 | 코드 위치 |
+|---------|-----------|------|----------|
+| **P0** | **DSPy** (Stanford NLP) | 자동 프롬프트 최적화 — CrewAI/AutoGen 에이전트 프롬프트 자동 튜닝 | `agents/dspy_optimizer.py` |
+| **P0** | **LlamaIndex** | RAG 위협 인텔리전스 — 52종 딥페이크 도구 지식DB + 시맨틱 검색 | `agents/threat_knowledge_rag.py` |
+| **P1** | **Handoff Router** (OpenAI SDK 패턴) | 동적 에이전트 라우팅 + I/O Guardrails + E2E Tracing | `agents/handoff_router.py` |
+| **P1** | **PydanticAI** | 구조화 출력 — ForensicVerdict/ExpertAnalysis Pydantic 모델 | `agents/structured_output.py` |
+| **P1** | **A2A Protocol** (Google ADK 패턴) | 분산 에이전트 — 계층적 에이전트 트리 + Agent-to-Agent 프로토콜 | `agents/a2a_orchestrator.py` |
+
+#### 통합 아키텍처
+
+```
+A2A Protocol Gateway (P1 — 외부 AI 에이전트 상호운용)
+    ↓
+Handoff Router + Guardrails (P1 — 동적 라우팅 + I/O 검증)
+    ↓
+LangGraph StateGraph (13 노드 + v4.0 통합 레이어)
+    ├── PydanticAI (P1 — 구조화 출력 검증)
+    ├── DSPy (P0 — 자동 프롬프트 최적화)
+    └── LlamaIndex RAG (P0 — 위협 인텔리전스)
+        ↓
+    CrewAI (12 experts) + AutoGen (9 agents)
+```
+
+#### 대시보드 확장
+- **Multi-Agent Framework** 페이지 신규 (6탭: Overview, DSPy, RAG, Guardrails, Agent Tree, A2A)
+- **Agent Settings** 파이프라인 노드 매핑 18개로 확장 (기존 12 → 18)
+- **Pipeline Flow** 실제 LangGraph 실행 순서 + v4.0 통합 레이어 시각화
+
+#### 신규 API 엔드포인트 (15개)
+| Method | Path | 설명 |
+|--------|------|------|
+| `GET` | `/ai/multi-agent/frameworks` | 전체 프레임워크 상태 |
+| `GET/PUT` | `/ai/multi-agent/config` | 프레임워크 설정 조회/수정 |
+| `GET` | `/ai/multi-agent/agent-tree` | A2A 계층적 에이전트 트리 |
+| `GET` | `/ai/multi-agent/guardrails` | Guardrail 통계 |
+| `POST` | `/ai/multi-agent/dspy/optimize` | DSPy 프롬프트 최적화 실행 |
+| `POST` | `/ai/multi-agent/rag/rebuild` | LlamaIndex RAG 인덱스 재구축 |
+| `POST` | `/ai/multi-agent/rag/query` | 위협 인텔리전스 시맨틱 검색 |
+| `GET` | `/ai/multi-agent/a2a/capabilities` | A2A 프로토콜 기능 목록 |
+
+#### 프로젝트 규모
+
+| 지표 | v3.0.0 | v4.0.0 |
+|------|--------|--------|
+| Multi-Agent 프레임워크 | 3 (LangGraph+CrewAI+AutoGen) | **8** (+DSPy+LlamaIndex+Handoff+PydanticAI+A2A) |
+| 파이프라인 노드 | 12 (대시보드) | **18** (13 그래프 + 5 v4.0 레이어) |
+| 대시보드 페이지 | 22 | **23** (+Multi-Agent Framework) |
+| API 엔드포인트 그룹 | 24 | **25** (+multi-agent) |
+| 테스트 | 103 | **144** (78 API + 52 오케스트레이션 + 14 동기화) |
+| 신규 Python 코드 | — | **+7,346줄** (5개 에이전트 모듈) |
+
+#### 기대 효과
+
+| 개선 영역 | 현재 | 목표 | 핵심 프레임워크 |
+|-----------|------|------|---------------|
+| 탐지 정확도 | ~85% | **92-95%** | DSPy + LlamaIndex |
+| 에이전트 출력 파싱 | ~80-85% | **99-100%** | PydanticAI |
+| Hallucination 방지 | 없음 | **Guardrails** | Handoff Router |
+| 외부 AI 연동 | 불가 | **A2A 표준** | A2A Protocol |
+
+---
+
+### 이전 업데이트 (2026-03-19)
 
 ### v3.0.0 — 52종 생성 도구 전수 대응 + 38개 탐지 모듈 + 법적 증거화 + 실시간 방어
 
@@ -89,18 +160,6 @@ TruthLens v3.0.0은 **세계 최고 수준의 다층 방어 딥페이크 대응 
 - **대시보드 22페이지**: 7 신규 페이지 (DM탐지, 오디오포렌식, XAI, 실시간, 위협인텔, 포렌식보고서, 핑거프린트DB)
 - **API 24 엔드포인트 그룹**: 11 신규 Rev 3.0 API 그룹 추가
 - **103개 테스트 전체 통과**: 36 신규 API 라우팅 테스트 포함
-
-#### 프로젝트 규모
-
-| 지표 | v2.13.0 | v3.0.0 |
-|------|---------|--------|
-| 탐지 모듈 | 20 | **38** |
-| LangGraph 노드 | 13 | **30** |
-| CrewAI 전문가 | 6 | **12** |
-| 대시보드 페이지 | 15 | **22** |
-| 테스트 | 67 | **103** |
-| 대응 생성 도구 | 8 (완전) | **44 (완전)** |
-| API 엔드포인트 그룹 | 13 | **24** |
 
 ---
 

@@ -1,3 +1,33 @@
+a2a:
+  cluster_config:
+    audio_cluster:
+      agents:
+      - voice_clone_detector
+      - lip_sync_analyzer
+      - vocoder_identifier
+      enabled: true
+    biological_cluster:
+      agents:
+      - rppg_analyzer
+      - eye_blink_detector
+      - micro_expression_analyzer
+      enabled: true
+    verdict_cluster:
+      agents:
+      - crewai_panel
+      - autogen_debate
+      enabled: true
+    visual_cluster:
+      agents:
+      - vlm_analyzer
+      - gan_fingerprint
+      - frequency_analyzer
+      - blending_detector
+      enabled: true
+  enabled: true
+  external_agents: []
+  protocol_version: '1.0'
+  server_port: 8001
 autogen:
   agents:
     defense:
@@ -75,7 +105,7 @@ autogen:
 
         '
   max_rounds: 3
-  model_name: deepseek-r1:8b
+  model_name: llama3.2:3b
 crewai:
   agents:
     adversarial_defense_expert:
@@ -196,16 +226,76 @@ crewai:
   enabled: true
   max_iter: 3
   memory_backend: sqlite
-  model_name: ollama/deepseek-r1:8b
+  model_name: ollama/llama3.2:3b
   process_mode: sequential
   verbose: true
+dspy:
+  auto_optimize_on_model_change: true
+  enabled: true
+  eval_dataset_path: logs/eval_dataset.json
+  max_bootstrapped_demos: 8
+  max_labeled_demos: 16
+  metric: detection_accuracy
+  optimization_history_path: logs/dspy_optimization_history.json
+  optimized_prompts_path: config/optimized_prompts.json
+  optimizer: bootstrap_few_shot
+handoff_router:
+  enabled: true
+  guardrails:
+    confidence_calibration: true
+    evidence_citation_check: true
+    hallucination_detection: true
+    input_validation: true
+    max_retry_on_failure: 3
+    output_validation: true
+  routing:
+    mode: adaptive
+    specialists:
+      audio:
+        enabled: true
+        priority: 1
+      forensic:
+        enabled: true
+        priority: 2
+      multimodal:
+        enabled: true
+        priority: 2
+      realtime:
+        enabled: true
+        priority: 3
+      visual:
+        enabled: true
+        priority: 1
+  tracing:
+    enabled: true
+    export_format: json
+    trace_dir: logs/traces
 langgraph:
   enable_checkpoint: true
   fusion_weights:
-    audio: 0.3
-    biological: 0.3
-    visual: 0.4
+    audio: 0.23678360804476037
+    biological: 0.45
+    visual: 0.3132163919552397
   human_review: true
   human_review_threshold: 0.4
   total_crewai_experts: 12
   total_detection_nodes: 38
+llamaindex:
+  auto_ingest_analysis: true
+  chunk_overlap: 50
+  chunk_size: 512
+  embedding_model: local
+  enabled: true
+  knowledge_base_path: data/threat_knowledge_base.json
+  max_indexed_cases: 10000
+  persist_dir: data/threat_knowledge_index
+  similarity_top_k: 5
+structured_output:
+  enabled: true
+  enforce_debate_schema: true
+  enforce_expert_schema: true
+  enforce_verdict_schema: true
+  fallback_to_regex: true
+  log_parse_failures: true
+  max_parse_retries: 3
+  parse_stats_path: logs/parse_stats.json

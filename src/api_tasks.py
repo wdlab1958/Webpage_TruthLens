@@ -96,7 +96,8 @@ class TaskQueue:
         callback_url: Optional[str] = None,
         priority: str = "normal",
         enable_vlm: bool = True,
-        enable_av_sync: bool = True
+        enable_av_sync: bool = True,
+        task_id: Optional[str] = None,
     ) -> str:
         """
         Add a new task to the queue
@@ -109,12 +110,13 @@ class TaskQueue:
             priority: Task priority (low, normal, high)
             enable_vlm: Enable VLM analysis
             enable_av_sync: Enable A/V sync analysis
+            task_id: Optional pre-assigned task ID (generated if not provided)
 
         Returns:
             Task ID
         """
-        # Generate task ID
-        task_id = str(uuid.uuid4())
+        # Generate task ID if not provided
+        task_id = task_id or str(uuid.uuid4())
 
         # Map priority string to enum
         priority_map = {
@@ -160,15 +162,18 @@ class TaskQueue:
         if not task:
             return None
 
+        def _dt(v):
+            return v.isoformat() if v is not None else None
+
         return {
             'task_id': task.task_id,
             'status': task.status.value,
             'progress': task.progress,
             'result': task.result,
             'error_message': task.error_message,
-            'created_at': task.created_at,
-            'started_at': task.started_at,
-            'completed_at': task.completed_at
+            'created_at': _dt(task.created_at),
+            'started_at': _dt(task.started_at),
+            'completed_at': _dt(task.completed_at)
         }
 
     async def start_workers(self):

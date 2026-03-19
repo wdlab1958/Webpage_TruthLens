@@ -14,6 +14,7 @@ import shutil
 from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
 from loguru import logger
 
 from api_models import (
@@ -267,7 +268,7 @@ async def detect_upload_file(
         except Exception as e:
             logger.warning(f"Failed to delete uploaded file: {e}")
 
-        return response
+        return JSONResponse(content=jsonable_encoder(response))
 
     except Exception as e:
         logger.error(f"Detection failed: {e}")
@@ -389,7 +390,7 @@ async def get_task_status(task_id: str):
     # Handle failed tasks
     error_msg = status.get('error_message')
 
-    return TaskStatusResponse(
+    response = TaskStatusResponse(
         task_id=task_id,
         status=status['status'],
         progress=status['progress'],
@@ -397,6 +398,7 @@ async def get_task_status(task_id: str):
         created_at=status['created_at'],
         updated_at=status.get('completed_at') or status['created_at']
     )
+    return JSONResponse(content=jsonable_encoder(response))
 
 
 @app.get("/models", response_model=ModelsListResponse)
@@ -462,6 +464,113 @@ async def generate_compliance_report(request: ComplianceReportRequest):
         raise HTTPException(status_code=500, detail=f"Failed to generate report: {str(e)}")
 
 
+from pydantic import BaseModel as _BaseModel
+
+class UrlDetectRequest(_BaseModel):
+    url: str
+    analysis_mode: str = "standard"
+
+
+@app.post("/detect/url", response_model=DetectionResponse)
+async def detect_url(req: UrlDetectRequest, background_tasks: BackgroundTasks):
+    """
+    Submit a URL (video/image) for deepfake detection.
+
+    Downloads the media from the URL and queues it for analysis.
+    Returns a task_id to poll via /detect/status/{task_id}.
+    """
+    if not task_queue:
+        raise HTTPException(status_code=503, detail="Task queue not available")
+
+    task_id = str(uuid.uuid4())
+    logger.info(f"URL detection queued: {req.url} (mode={req.analysis_mode}, task_id={task_id})")
+
+    # Pre-register the task so status polling returns immediately
+    from api_tasks import Task, TaskPriority, TaskStatus as _TaskStatus
+    pre_task = Task(
+        task_id=task_id,
+        file_path="",
+        media_type="auto",
+        user_id="url_detection",
+        callback_url=None,
+        priority=TaskPriority.NORMAL,
+    )
+    task_queue.tasks[task_id] = pre_task
+
+    async def _download_and_enqueue():
+        import httpx
+        import re as _re
+        try:
+            url = req.url.strip()
+            file_path = None
+
+            _video_patterns = [
+                r'(youtube\.com|youtu\.be)',
+                r'(vimeo\.com|dailymotion\.com|tiktok\.com)',
+                r'(instagram\.com/reel|twitter\.com/.*/video|x\.com/.*/video)',
+            ]
+            is_video_platform = any(_re.search(p, url) for p in _video_patterns)
+
+            if is_video_platform:
+                try:
+                    import yt_dlp
+                    output_template = str(UPLOAD_DIR / f"{task_id}_dl.%(ext)s")
+                    ydl_opts = {
+                        'outtmpl': output_template,
+                        'format': 'best[height<=720][ext=mp4]/best[height<=720]/best',
+                        'noplaylist': True,
+                        'quiet': True,
+                        'max_filesize': 500 * 1024 * 1024,
+                    }
+                    loop = asyncio.get_event_loop()
+                    def _dl():
+                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                            info = ydl.extract_info(url, download=True)
+                            return ydl.prepare_filename(info)
+                    downloaded = await asyncio.wait_for(loop.run_in_executor(None, _dl), timeout=300)
+                    file_path = Path(downloaded)
+                except Exception as e:
+                    logger.error(f"yt-dlp download failed: {e}")
+                    # Mark pre-registered task as failed
+                    pre_task.status = _TaskStatus.FAILED
+                    pre_task.error_message = str(e)
+                    raise
+            else:
+                async with httpx.AsyncClient(follow_redirects=True, timeout=60) as client:
+                    resp = await client.get(url)
+                    resp.raise_for_status()
+                from urllib.parse import urlparse
+                ext = Path(urlparse(url).path).suffix or ".mp4"
+                file_path = UPLOAD_DIR / f"{task_id}_dl{ext}"
+                file_path.write_bytes(resp.content)
+
+            if not file_path or not file_path.exists():
+                raise FileNotFoundError("Download failed")
+
+            # Update pre-registered task with actual file path and enqueue
+            pre_task.file_path = str(file_path)
+            await task_queue.enqueue(
+                file_path=str(file_path),
+                media_type="auto",
+                user_id="url_detection",
+                priority="normal",
+                task_id=task_id,
+            )
+            logger.info(f"URL task enqueued: {task_id} -> {file_path}")
+        except Exception as e:
+            logger.error(f"URL detection failed for {req.url}: {e}")
+            pre_task.status = _TaskStatus.FAILED
+            pre_task.error_message = str(e)
+
+    background_tasks.add_task(_download_and_enqueue)
+
+    return JSONResponse(content=jsonable_encoder(DetectionResponse(
+        task_id=task_id,
+        status="queued",
+        created_at=datetime.now()
+    )))
+
+
 @app.get("/queue/stats")
 async def get_queue_stats():
     """
@@ -481,11 +590,11 @@ async def http_exception_handler(request, exc):
     """Handle HTTP exceptions"""
     return JSONResponse(
         status_code=exc.status_code,
-        content=ErrorResponse(
+        content=jsonable_encoder(ErrorResponse(
             error="HTTPException",
             message=exc.detail,
             timestamp=datetime.now()
-        ).dict()
+        ))
     )
 
 
@@ -496,12 +605,12 @@ async def general_exception_handler(request, exc):
 
     return JSONResponse(
         status_code=500,
-        content=ErrorResponse(
+        content=jsonable_encoder(ErrorResponse(
             error="InternalServerError",
             message="An unexpected error occurred",
             detail=str(exc),
             timestamp=datetime.now()
-        ).dict()
+        ))
     )
 
 

@@ -37,6 +37,31 @@ from core.serialization_utils import convert_to_serializable, deep_convert_numpy
 from core.error_tracker import get_error_tracker, safe_track_error
 from agents.crewai_verdict import get_crewai_verdict_system, CREWAI_AVAILABLE
 from agents.autogen_debate import get_autogen_debate_system, AUTOGEN_AVAILABLE
+
+# P0/P1 Multi-Agent Frameworks (v4.0)
+try:
+    from agents.dspy_optimizer import get_dspy_optimizer, DSPY_AVAILABLE
+except ImportError:
+    DSPY_AVAILABLE = False
+try:
+    from agents.threat_knowledge_rag import get_threat_knowledge_rag, LLAMAINDEX_AVAILABLE
+except ImportError:
+    LLAMAINDEX_AVAILABLE = False
+try:
+    from agents.handoff_router import get_handoff_router, get_guardrail_system
+    HANDOFF_AVAILABLE = True
+except ImportError:
+    HANDOFF_AVAILABLE = False
+try:
+    from agents.structured_output import get_structured_output_parser, get_structured_output_enforcer
+    STRUCTURED_OUTPUT_AVAILABLE = True
+except ImportError:
+    STRUCTURED_OUTPUT_AVAILABLE = False
+try:
+    from agents.a2a_orchestrator import get_a2a_orchestrator, A2A_AVAILABLE
+except ImportError:
+    A2A_AVAILABLE = False
+
 import time
 
 # 프레임 제한: 30fps 기준 10초 = 생체신호 분석 최소 요구량
@@ -240,7 +265,9 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
                 "heart_rate": float(rppg_result.heart_rate),
                 "hrv": float(rppg_result.hrv),
                 "snr": float(rppg_result.snr),
-                "is_valid": bool(rppg_result.is_valid)
+                "is_valid": bool(rppg_result.is_valid),
+                # Include raw signal for rPPG waveform visualization in PDF report
+                "signal": rppg_result.signal if rppg_result.signal is not None else [],
             },
             "physiological_validity": validity,
             "fake_probability": float(1.0 - validity["confidence"])
@@ -923,24 +950,45 @@ async def verdict_node(state: DetectionState) -> Dict:
     logger.info("Making final verdict")
 
     try:
-        # RAG: Search similar cases before deliberation
+        # P1: Guardrail — validate detection state consistency before verdict
+        if STRUCTURED_OUTPUT_AVAILABLE:
+            try:
+                from agents.structured_output import DetectionStateValidator
+                valid, issues = DetectionStateValidator.validate_state(state)
+                if not valid:
+                    logger.warning(f"State validation issues before verdict: {issues}")
+            except Exception as e:
+                logger.debug(f"State validation skipped: {e}")
+
+        # P0: LlamaIndex RAG — Enhanced threat intelligence context
         rag_context = ""
-        try:
-            from rag_case_search import RAGCaseSearch
-            rag = RAGCaseSearch()
-            fusion_scores = state.get("fusion_scores", {})
-            query = (f"Deepfake detection case: fusion_score={fusion_scores.get('final', 0.5):.3f}, "
-                     f"media_type={state['media_type']}, "
-                     f"visual={fusion_scores.get('visual', 'N/A')}, "
-                     f"audio={fusion_scores.get('audio', 'N/A')}")
-            similar_cases = rag.search_similar(query, n_results=3)
-            if similar_cases:
-                rag_context = "\n\n=== Similar Past Cases ===\n"
-                for case in similar_cases:
-                    rag_context += f"- [dist={case['distance']:.3f}] {case['doc'][:200]}\n"
-                logger.info(f"RAG found {len(similar_cases)} similar cases")
-        except Exception as e:
-            logger.debug(f"RAG case search unavailable: {e}")
+        if LLAMAINDEX_AVAILABLE:
+            try:
+                rag = get_threat_knowledge_rag()
+                rag_context = rag.get_rag_context_for_crewai(state)
+                if rag_context:
+                    logger.info(f"LlamaIndex RAG context provided ({len(rag_context)} chars)")
+            except Exception as e:
+                logger.debug(f"LlamaIndex RAG unavailable: {e}")
+
+        # Fallback: Legacy RAG case search
+        if not rag_context:
+            try:
+                from rag_case_search import RAGCaseSearch
+                rag = RAGCaseSearch()
+                fusion_scores = state.get("fusion_scores", {})
+                query = (f"Deepfake detection case: fusion_score={fusion_scores.get('final', 0.5):.3f}, "
+                         f"media_type={state['media_type']}, "
+                         f"visual={fusion_scores.get('visual', 'N/A')}, "
+                         f"audio={fusion_scores.get('audio', 'N/A')}")
+                similar_cases = rag.search_similar(query, n_results=3)
+                if similar_cases:
+                    rag_context = "\n\n=== Similar Past Cases ===\n"
+                    for case in similar_cases:
+                        rag_context += f"- [dist={case['distance']:.3f}] {case['doc'][:200]}\n"
+                    logger.info(f"Legacy RAG found {len(similar_cases)} similar cases")
+            except Exception as e:
+                logger.debug(f"RAG case search unavailable: {e}")
 
         crewai_system = get_crewai_verdict_system()
         crewai_result = await crewai_system.deliberate(state, rag_context=rag_context)
@@ -973,6 +1021,48 @@ async def verdict_node(state: DetectionState) -> Dict:
             rag.add_case(case_id, case_summary, {"verdict": verdict, "confidence": confidence})
         except Exception:
             pass
+
+        # P1: Structured output validation via PydanticAI
+        if STRUCTURED_OUTPUT_AVAILABLE:
+            try:
+                from agents.structured_output import DetectionStateValidator
+                # Validate fusion scores normalization
+                fusion_ok = DetectionStateValidator.validate_fusion_scores(
+                    state.get("fusion_scores", {})
+                )
+                # Validate evidence chain completeness
+                evidence_ok = DetectionStateValidator.validate_evidence_chain(evidence)
+                if not fusion_ok:
+                    logger.warning("Fusion scores validation failed — may be unnormalized")
+                if not evidence_ok:
+                    logger.debug("Evidence chain incomplete — some fields may be missing")
+                logger.debug("Structured output validation completed")
+            except Exception as e:
+                logger.debug(f"Structured output validation skipped: {e}")
+
+        # P1: Guardrail post-check on verdict output
+        if HANDOFF_AVAILABLE:
+            try:
+                guardrail_sys = get_guardrail_system()
+                gr_result = guardrail_sys.validate_verdict_output({
+                    "verdict": verdict, "confidence": confidence, "evidence": evidence,
+                })
+                if not getattr(gr_result, 'passed', True):
+                    logger.warning(f"Guardrail post-verdict: {getattr(gr_result, 'violations', [])}")
+            except Exception as e:
+                logger.debug(f"Guardrail post-check skipped: {e}")
+
+        # P0: Auto-ingest case into LlamaIndex RAG for future reference
+        if LLAMAINDEX_AVAILABLE:
+            try:
+                rag = get_threat_knowledge_rag()
+                rag.ingest_analysis_case({
+                    "verdict": verdict, "confidence": confidence,
+                    "media_type": state["media_type"],
+                    "fusion_scores": state.get("fusion_scores", {}),
+                })
+            except Exception:
+                pass
 
         logger.info(f"Verdict: {verdict} (confidence: {confidence:.2f}, method: {method})")
 
@@ -1250,6 +1340,10 @@ class TruthLensDeepfakeDetector:
         self.max_file_size_mb = max_file_size_mb
         logger.info(f"TruthLens DeepFake Detector initialized "
                     f"(checkpoint={self.enable_checkpoint}, hitl={self.human_review})")
+        # Log P0/P1 framework availability
+        logger.info(f"Multi-Agent Frameworks: DSPy={DSPY_AVAILABLE}, "
+                    f"LlamaIndex={LLAMAINDEX_AVAILABLE}, Handoff={HANDOFF_AVAILABLE}, "
+                    f"StructuredOutput={STRUCTURED_OUTPUT_AVAILABLE}, A2A={A2A_AVAILABLE}")
 
     def _validate_file(self, media_path: str) -> None:
         """파일 유효성 검증

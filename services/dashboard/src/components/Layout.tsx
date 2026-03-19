@@ -45,6 +45,7 @@ import {
   MonitorPlay,
   BookOpen,
   LayoutGrid,
+  Layers,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { useI18nStore, useT, LOCALE_LABELS, Locale } from '../i18n';
@@ -64,6 +65,7 @@ const adminItems = [
 ];
 
 const agentItems = [
+  { path: '/multi-agent', labelKey: 'nav.multiAgent', icon: Layers },
   { path: '/agent-settings', labelKey: 'nav.agentSettings', icon: Brain },
   { path: '/autogen-debate', labelKey: 'nav.autogenDebate', icon: MessageSquare },
   { path: '/llm-settings', labelKey: 'nav.llmSettings', icon: Server },
@@ -160,6 +162,7 @@ const PAGE_TITLE_MAP: Record<string, string> = {
   '/threat-intel': 'nav.threatIntel',
   '/fingerprint-db': 'nav.fingerprintDB',
   '/model-distillation': 'nav.modelDistillation',
+  '/multi-agent': 'nav.multiAgent',
 };
 
 function getPageTitleKey(pathname: string): string {
@@ -174,7 +177,7 @@ function getPageTitleKey(pathname: string): string {
 
 function getBreadcrumbSection(pathname: string, t: (k: string) => string): string | null {
   if (pathname.startsWith('/admin')) return t('nav.section.management');
-  if (['/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => pathname.startsWith(p))) {
+  if (['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => pathname.startsWith(p))) {
     return t('nav.section.agenticAI');
   }
   if (['/', '/history', '/bi'].some(p => pathname === p) || pathname.startsWith('/results/')) {
@@ -199,7 +202,7 @@ export default function Layout() {
     location.pathname.startsWith('/admin'),
   );
   const [agentOpen, setAgentOpen] = useState(
-    ['/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => location.pathname.startsWith(p)),
+    ['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => location.pathname.startsWith(p)),
   );
   const [spatialOpen, setSpatialOpen] = useState(
     rev3SpatialPaths.some(p => location.pathname.startsWith(p)),
@@ -428,7 +431,7 @@ export default function Layout() {
             agentOpen,
             setAgentOpen,
             agentItems.map(renderNavLink),
-            ['/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => location.pathname.startsWith(p)),
+            ['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => location.pathname.startsWith(p)),
           )}
         </div>
 

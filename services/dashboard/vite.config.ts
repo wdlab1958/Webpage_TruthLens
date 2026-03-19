@@ -11,14 +11,6 @@ export default defineConfig({
       port: 7001,
     },
     proxy: {
-      '/api/v1/auth': {
-        target: 'http://localhost:7000',
-        changeOrigin: true,
-      },
-      '/api/v1/users': {
-        target: 'http://localhost:7000',
-        changeOrigin: true,
-      },
       '/api/v1/detect/history': {
         target: 'http://localhost:8000',
         changeOrigin: true,
@@ -55,9 +47,10 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/usage/, '/ai/usage'),
       },
-      '/api/v1/organizations': {
-        target: 'http://localhost:7000',
+      '/api/v1/ollama': {
+        target: 'http://localhost:8000',
         changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/ollama/, '/ai/ollama'),
       },
       '/api/v1/agents': {
         target: 'http://localhost:8000',
@@ -79,11 +72,6 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/debate/, '/ai/debate'),
       },
-      '/api/v1/ollama': {
-        target: 'http://localhost:8000',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/v1\/ollama/, '/ai/ollama'),
-      },
       '/api/v1/inference': {
         target: 'http://localhost:8000',
         changeOrigin: true,
@@ -99,6 +87,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/mc-fusion/, '/ai/mc-fusion'),
         timeout: 600000,
+      },
+      // Rev 4.0 — Multi-Agent Framework API
+      '/api/v1/multi-agent': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/multi-agent/, '/ai/multi-agent'),
       },
       // Rev 3.0 신규 API 프록시
       '/api/v1/xai': {
@@ -135,6 +129,26 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/distillation/, '/ai/distillation'),
+      },
+      '/api/v1/auth': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/auth/, '/auth'),
+      },
+      '/api/v1/users': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/users/, '/users'),
+      },
+      '/api/v1/organizations': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/organizations/, '/organizations'),
+      },
+      '/api/v1': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1/, ''),
       },
       '/ws': {
         target: 'ws://localhost:8000',

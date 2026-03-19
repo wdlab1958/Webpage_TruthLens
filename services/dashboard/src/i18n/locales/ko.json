@@ -24,6 +24,7 @@
       "defenseXai": "방어 & XAI",
       "infraRealtime": "실시간 & 인프라"
     },
+    "multiAgent": "멀티에이전트 프레임워크",
     "agentSettings": "에이전트 설정",
     "autogenDebate": "AutoGen 토론",
     "llmSettings": "LLM / 추론 엔진",

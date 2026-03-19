@@ -109,6 +109,19 @@ class XAIImageGenerator:
                         return frame
                 cap.release()
 
+        # Try direct-upload video files ({job_id}_{original_name}.ext)
+        for f in UPLOAD_DIR.glob(f"{job_id}_*"):
+            if f.suffix.lower() in ('.mp4', '.webm', '.mkv', '.avi', '.mov'):
+                cap = cv2.VideoCapture(str(f))
+                if cap.isOpened():
+                    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, max(1, total // 3))
+                    ret, frame = cap.read()
+                    cap.release()
+                    if ret:
+                        return frame
+                cap.release()
+
         # Try image files
         for ext in [".jpg", ".jpeg", ".png", ".bmp"]:
             for f in UPLOAD_DIR.glob(f"{job_id}*{ext}"):
@@ -131,8 +144,9 @@ class XAIImageGenerator:
 
         # Find uploaded video file (supports both URL-downloaded and direct uploads)
         video_path = None
+        # URL downloads: {job_id}_download.{ext}
         for pattern in [f"{job_id}_download.mp4", f"{job_id}_download.webm",
-                        f"{job_id}_download.mkv"]:
+                        f"{job_id}_download.mkv", f"{job_id}_download.avi"]:
             path = UPLOAD_DIR / pattern
             if path.exists():
                 video_path = path
@@ -834,6 +848,292 @@ class XAIImageGenerator:
         return buf.getvalue()
 
 
+class XAIInterpretation:
+    """Generates dynamic interpretation text for XAI visualizations
+    based on actual per-analysis result data (not static boilerplate)."""
+
+    @staticmethod
+    def interpret_heatmap(visual_details: Dict[str, Any], verdict: str,
+                          confidence: float, language: str = "ko") -> str:
+        """Generate dynamic interpretation for Grad-CAM heatmap."""
+        ko = language == "ko"
+        categories = {}
+        cat_names = {
+            "face_anomalies": "얼굴 이상" if ko else "Face Anomalies",
+            "lighting_inconsistencies": "조명 불일치" if ko else "Lighting Inconsistencies",
+            "texture_artifacts": "텍스처 아티팩트" if ko else "Texture Artifacts",
+            "anatomical_issues": "해부학적 이상" if ko else "Anatomical Issues",
+            "compression_artifacts": "압축 아티팩트" if ko else "Compression Artifacts",
+        }
+        for key in cat_names:
+            cat = visual_details.get(key, {})
+            if isinstance(cat, dict):
+                categories[key] = {"score": cat.get("score", 0.0),
+                                   "description": cat.get("description", "")}
+
+        if not categories:
+            return ("VLM 시각 분석 데이터가 없어 히트맵 해석을 수행할 수 없습니다." if ko
+                    else "No VLM visual analysis data available for heatmap interpretation.")
+
+        fake_prob = visual_details.get("fake_probability", 0.0)
+        parts = []
+
+        # Overall assessment
+        if ko:
+            if fake_prob > 0.7:
+                parts.append(f"시각 분석 결과, 딥페이크 확률이 {fake_prob:.1%}로 높은 수준의 조작 의심이 감지되었습니다.")
+            elif fake_prob > 0.4:
+                parts.append(f"시각 분석 결과, 딥페이크 확률 {fake_prob:.1%}로 중간 수준의 의심 요소가 존재합니다.")
+            else:
+                parts.append(f"시각 분석 결과, 딥페이크 확률 {fake_prob:.1%}로 조작 징후가 낮은 것으로 평가됩니다.")
+        else:
+            parts.append(f"Visual analysis shows {fake_prob:.1%} fake probability.")
+
+        # Per-category breakdown
+        high = [(k, v) for k, v in categories.items() if v["score"] > 6.0]
+        mid = [(k, v) for k, v in categories.items() if 4.0 <= v["score"] <= 6.0]
+        low = [(k, v) for k, v in categories.items() if v["score"] < 4.0]
+
+        if high:
+            items = [f"{cat_names[k]}({v['score']:.1f}/10)" for k, v in high]
+            if ko:
+                parts.append(f"높은 의심도 항목: {', '.join(items)}. 히트맵의 빨간색 영역이 해당 부위에 집중됩니다.")
+            else:
+                parts.append(f"High suspicion: {', '.join(items)}. Red heatmap regions concentrate here.")
+        if mid:
+            items = [f"{cat_names[k]}({v['score']:.1f}/10)" for k, v in mid]
+            if ko:
+                parts.append(f"중간 의심도 항목: {', '.join(items)}.")
+            else:
+                parts.append(f"Moderate suspicion: {', '.join(items)}.")
+        if low:
+            items = [f"{cat_names[k]}({v['score']:.1f}/10)" for k, v in low]
+            if ko:
+                parts.append(f"낮은 의심도 항목: {', '.join(items)}.")
+            else:
+                parts.append(f"Low suspicion: {', '.join(items)}.")
+
+        # Top concern detail
+        top_cat = max(categories.items(), key=lambda x: x[1]["score"])
+        desc = top_cat[1]["description"]
+        if desc and len(desc) > 10:
+            if ko:
+                parts.append(f"가장 주목되는 항목({cat_names[top_cat[0]]})의 VLM 소견: {desc[:200]}")
+            else:
+                parts.append(f"Top concern ({cat_names[top_cat[0]]}): {desc[:200]}")
+
+        return " ".join(parts)
+
+    @staticmethod
+    def interpret_rppg(bio_details: Dict[str, Any],
+                       green_channel_data: Optional[Dict],
+                       verdict: str, language: str = "ko") -> str:
+        """Generate dynamic interpretation for rPPG analysis results."""
+        ko = language == "ko"
+        parts = []
+
+        bio_skipped = bio_details.get("skipped", False)
+        rppg_data = bio_details.get("rppg", {})
+        heart_rate = rppg_data.get("heart_rate", 0)
+        signal_data = rppg_data.get("signal")
+
+        if signal_data and len(signal_data) > 30:
+            # Full rPPG analysis available
+            if ko:
+                parts.append(f"생체신호 분석을 통해 rPPG 신호가 성공적으로 추출되었습니다. "
+                             f"추정 심박수: {heart_rate:.0f} BPM.")
+                if 60 <= heart_rate <= 100:
+                    parts.append("추정 심박수가 정상 안정시 범위(60-100 BPM) 내에 있어, "
+                                 "영상 내 인물이 실제 생체 반응을 보이는 것과 일치합니다.")
+                elif heart_rate > 100:
+                    parts.append(f"추정 심박수 {heart_rate:.0f} BPM은 정상 범위를 초과하며, "
+                                 "스트레스 상태이거나 비정상적 생체 패턴일 수 있습니다.")
+                elif 0 < heart_rate < 60:
+                    parts.append(f"추정 심박수 {heart_rate:.0f} BPM은 정상 범위보다 낮으며, "
+                                 "서맥 상태이거나 신호 추출의 신뢰도가 낮을 수 있습니다.")
+
+                snr = rppg_data.get("snr", 0)
+                if snr > 5:
+                    parts.append(f"신호 대 잡음비(SNR: {snr:.1f}dB)가 양호하여 신뢰할 수 있는 측정입니다.")
+                elif snr > 0:
+                    parts.append(f"신호 대 잡음비(SNR: {snr:.1f}dB)가 낮아 측정 신뢰도에 주의가 필요합니다.")
+            else:
+                parts.append(f"rPPG signal successfully extracted. Estimated HR: {heart_rate:.0f} BPM.")
+                if 60 <= heart_rate <= 100:
+                    parts.append("HR within normal resting range, consistent with genuine biological response.")
+                elif heart_rate > 100:
+                    parts.append(f"HR {heart_rate:.0f} BPM exceeds normal range — stress or abnormal pattern.")
+
+        elif green_channel_data and len(green_channel_data.get("green_signal", [])) > 30:
+            # Green-channel proxy rPPG
+            g_sig = np.array(green_channel_data["green_signal"])
+            duration = green_channel_data.get("duration", 0)
+            has_face = green_channel_data.get("has_face_roi", False)
+            g_fps = green_channel_data.get("fps", 30.0)
+
+            # Find dominant frequency peak
+            peak_bpm = 0
+            try:
+                from scipy.signal import welch as _welch
+                nperseg = min(len(g_sig), max(256, len(g_sig) // 2))
+                if nperseg >= 16:
+                    freqs, psd = _welch(g_sig, fs=g_fps, nperseg=nperseg)
+                    bpm_axis = freqs * 60
+                    hr_mask = (bpm_axis >= 40) & (bpm_axis <= 200)
+                    if np.any(hr_mask) and np.max(psd[hr_mask]) > 0:
+                        peak_bpm = bpm_axis[hr_mask][np.argmax(psd[hr_mask])]
+            except Exception:
+                pass
+
+            signal_std = float(np.std(g_sig))
+            roi_text = ("얼굴 이마 영역" if ko else "forehead ROI") if has_face else \
+                       ("영상 중앙 영역" if ko else "center region")
+
+            if ko:
+                parts.append(f"생체신호 전문 분석(MediaPipe)이 사용 불가하여 녹색 채널 대체 분석을 수행하였습니다. "
+                             f"{roi_text}에서 {duration:.1f}초 분량의 rPPG 신호를 추출하였습니다.")
+
+                if peak_bpm > 0:
+                    if 60 <= peak_bpm <= 100:
+                        parts.append(f"주파수 스펙트럼 주요 피크: {peak_bpm:.0f} BPM (정상 안정시 범위 내). "
+                                     "실제 인물의 생체 반응이 존재하는 것으로 추정됩니다.")
+                    elif peak_bpm > 150:
+                        parts.append(f"주파수 스펙트럼 주요 피크: {peak_bpm:.0f} BPM (정상 범위 초과). "
+                                     "이러한 고주파 피크는 영상 압축 아티팩트, 조명 변화, "
+                                     "또는 자연스러운 생체신호의 부재를 시사할 수 있습니다.")
+                    elif peak_bpm < 45:
+                        parts.append(f"주파수 스펙트럼 주요 피크: {peak_bpm:.0f} BPM (비정상적 저주파). "
+                                     "생체신호가 약하거나 검출되지 않는 것으로 판단됩니다.")
+                    else:
+                        parts.append(f"주파수 스펙트럼 주요 피크: {peak_bpm:.0f} BPM. "
+                                     "생체신호 존재가 확인되나 전문 분석 도구를 통한 정밀 검증이 권고됩니다.")
+
+                if signal_std < 0.3:
+                    parts.append("신호 변동성이 매우 낮아(std={:.2f}) 뚜렷한 맥박 패턴이 감지되지 않았으며, "
+                                 "이는 딥페이크 영상의 특성과 일치할 수 있습니다.".format(signal_std))
+                elif signal_std > 3.0:
+                    parts.append("신호 변동성이 높아(std={:.2f}) 노이즈가 포함되어 있을 수 있습니다.".format(signal_std))
+            else:
+                parts.append(f"Full biological analysis (MediaPipe) unavailable. "
+                             f"Green-channel proxy from {roi_text} ({duration:.1f}s).")
+                if peak_bpm > 0:
+                    if 60 <= peak_bpm <= 100:
+                        parts.append(f"Peak at {peak_bpm:.0f} BPM — normal range, suggests genuine bio-signal.")
+                    elif peak_bpm > 150:
+                        parts.append(f"Peak at {peak_bpm:.0f} BPM — above normal, may indicate artifacts or absent bio-signal.")
+                    else:
+                        parts.append(f"Peak at {peak_bpm:.0f} BPM. Precision verification recommended.")
+        else:
+            # No data at all
+            if ko:
+                reason = bio_details.get("reason", "알 수 없음") if bio_skipped else "데이터 부족"
+                parts.append(f"생체신호 분석 불가 (사유: {reason}). 원본 미디어에서 녹색 채널 대체 분석도 수행할 수 없었습니다. "
+                             "rPPG 기반 진위 판별이 불가하여 다른 모달리티 분석 결과에 의존합니다.")
+            else:
+                parts.append("No rPPG data available. Authenticity assessment relies on other modalities.")
+
+        # Relate to verdict
+        if ko:
+            if verdict == "FAKE":
+                parts.append("최종 FAKE 판정을 고려할 때, rPPG 분석 결과는 다른 모달리티의 조작 징후를 보완합니다.")
+            elif verdict == "REAL":
+                parts.append("최종 REAL 판정을 고려할 때, 생체신호 분석이 진본 판정의 신뢰도를 뒷받침합니다.")
+            elif verdict == "UNCERTAIN":
+                parts.append("판정이 불확실한 상태이므로, 전문가의 생체신호 추가 분석이 특히 권고됩니다.")
+
+        return " ".join(parts)
+
+    @staticmethod
+    def interpret_shap(fusion_scores: Dict[str, float], details: Dict[str, Any],
+                       evidence: List[Dict], verdict: str,
+                       language: str = "ko") -> str:
+        """Generate dynamic interpretation for SHAP contribution analysis."""
+        ko = language == "ko"
+        final_score = fusion_scores.get("final", 0.5)
+
+        label_map = {
+            "visual": "시각 분석" if ko else "Visual",
+            "audio": "음성 분석" if ko else "Audio",
+            "av_sync": "A/V 동기화" if ko else "A/V Sync",
+            "biological": "생체신호" if ko else "Biological",
+            "cross_modal": "크로스모달 검증" if ko else "Cross-Modal",
+        }
+
+        # Compute contributions (score - 0.5 baseline)
+        contributions = {}
+        for key in ["visual", "audio", "av_sync"]:
+            if key in fusion_scores:
+                contributions[key] = fusion_scores[key] - 0.5
+
+        bio = details.get("biological", {})
+        if bio and not bio.get("skipped"):
+            contributions["biological"] = bio.get("fake_probability", 0.5) - 0.5
+
+        cross = details.get("cross_modal", {})
+        if cross and not cross.get("skipped"):
+            cm_score = cross.get("overall_score", 1.0)
+            contributions["cross_modal"] = (1.0 - cm_score) - 0.5
+
+        if not contributions:
+            return ("기여도 분석에 필요한 모달리티 데이터가 부족합니다." if ko
+                    else "Insufficient modality data for contribution analysis.")
+
+        sorted_c = sorted(contributions.items(), key=lambda x: abs(x[1]), reverse=True)
+        fake_c = [(k, v) for k, v in sorted_c if v > 0.01]
+        real_c = [(k, v) for k, v in sorted_c if v < -0.01]
+
+        parts = []
+        if ko:
+            parts.append(f"최종 융합 점수 {final_score:.3f}에 대한 각 모달리티의 기여도 분석 결과:")
+
+            if fake_c:
+                items = [f"{label_map.get(k, k)}({v:+.3f})" for k, v in fake_c]
+                parts.append(f"FAKE 방향 기여: {', '.join(items)}.")
+            if real_c:
+                items = [f"{label_map.get(k, k)}({v:+.3f})" for k, v in real_c]
+                parts.append(f"REAL 방향 기여: {', '.join(items)}.")
+
+            # Top contributor
+            top_key, top_val = sorted_c[0]
+            top_label = label_map.get(top_key, top_key)
+            if abs(top_val) > 0.05:
+                direction = "FAKE" if top_val > 0 else "REAL"
+                parts.append(f"가장 영향력이 큰 요인은 {top_label}({top_val:+.3f})로 "
+                             f"{direction} 방향으로 강하게 기여하였습니다.")
+
+            # Verdict explanation
+            if verdict == "FAKE":
+                parts.append("FAKE 방향 기여의 합산이 REAL 방향보다 우세하여 딥페이크 판정이 도출되었습니다.")
+            elif verdict == "REAL":
+                parts.append("REAL 방향 기여가 우세하여 진본 판정이 도출되었습니다.")
+            else:
+                parts.append("FAKE와 REAL 방향 기여가 혼재하여 확정적 판정이 어려우며, 전문가 추가 검토가 권고됩니다.")
+
+            # Skipped modalities impact
+            skipped = []
+            if bio and bio.get("skipped"):
+                skipped.append("생체신호")
+            av = details.get("av_sync", {})
+            if av and av.get("skipped"):
+                skipped.append("A/V 동기화")
+            if skipped:
+                parts.append(f"참고: {', '.join(skipped)} 분석이 건너뛰어져 해당 모달리티의 기여가 반영되지 않았습니다. "
+                             "이러한 누락은 최종 판정의 불확실성을 높일 수 있습니다.")
+        else:
+            parts.append(f"Contribution analysis for fusion score {final_score:.3f}:")
+            if fake_c:
+                items = [f"{label_map.get(k, k)}({v:+.3f})" for k, v in fake_c]
+                parts.append(f"FAKE contributors: {', '.join(items)}.")
+            if real_c:
+                items = [f"{label_map.get(k, k)}({v:+.3f})" for k, v in real_c]
+                parts.append(f"REAL contributors: {', '.join(items)}.")
+            top_key, top_val = sorted_c[0]
+            direction = "FAKE" if top_val > 0 else "REAL"
+            parts.append(f"Dominant factor: {label_map.get(top_key, top_key)}({top_val:+.3f}) toward {direction}.")
+
+        return " ".join(parts)
+
+
 class ReportGenerator:
     """Generates PDF/HTML/Excel reports for deepfake analysis results."""
 
@@ -1122,9 +1422,16 @@ class ReportGenerator:
             "Red regions indicate high suspicion, blue regions indicate low suspicion.",
             styles["KoreanBody"]
         ))
-        elements.append(Spacer(1, 8))
+        elements.append(Spacer(1, 4))
 
         visual_details = details.get("visual", {}) or {}
+
+        # Dynamic interpretation based on actual VLM analysis results
+        heatmap_interp = XAIInterpretation.interpret_heatmap(
+            visual_details, verdict, confidence, language)
+        if heatmap_interp:
+            elements.append(Paragraph(heatmap_interp, styles["KoreanBody"]))
+        elements.append(Spacer(1, 8))
         frame = self.xai.extract_frame(job_id)
         heatmap_bytes = self.xai.generate_heatmap(frame, visual_details, language) if frame is not None else b""
 
@@ -1209,13 +1516,20 @@ class ReportGenerator:
             "absent or abnormal biological signals.",
             styles["KoreanBody"]
         ))
-        elements.append(Spacer(1, 6))
+        elements.append(Spacer(1, 4))
 
         bio_details = details.get("biological", {}) or {}
         # Extract green-channel rPPG from video as fallback when bio analysis was skipped
         green_channel_data = None
         if bio_details.get("skipped") or not bio_details.get("rppg", {}).get("signal"):
             green_channel_data = self.xai.extract_green_channel_rppg(job_id)
+
+        # Dynamic interpretation based on actual rPPG analysis results
+        rppg_interp = XAIInterpretation.interpret_rppg(
+            bio_details, green_channel_data, verdict, language)
+        if rppg_interp:
+            elements.append(Paragraph(rppg_interp, styles["KoreanBody"]))
+        elements.append(Spacer(1, 6))
         rppg_bytes = self.xai.generate_rppg_waveform(
             bio_details, language=language, green_channel_data=green_channel_data
         )
@@ -1255,6 +1569,13 @@ class ReportGenerator:
             "Positive values (red) contribute toward FAKE, negative (green) toward REAL.",
             styles["KoreanBody"]
         ))
+        elements.append(Spacer(1, 4))
+
+        # Dynamic interpretation based on actual fusion scores and evidence
+        shap_interp = XAIInterpretation.interpret_shap(
+            fusion_scores, details, evidence, verdict, language)
+        if shap_interp:
+            elements.append(Paragraph(shap_interp, styles["KoreanBody"]))
         elements.append(Spacer(1, 6))
 
         shap_bytes = self.xai.generate_shap_chart(

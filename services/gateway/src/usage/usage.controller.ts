@@ -13,7 +13,7 @@ export class UsageController {
   constructor(private readonly usageService: UsageService) {}
 
   @Get('stats')
-  @Roles('ADMIN', 'ANALYST')
+  @Roles('ADMIN', 'ANALYST', 'USER')
   async getStats(
     @Request() req: any,
     @Query('start') start?: string,

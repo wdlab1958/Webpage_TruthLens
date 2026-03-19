@@ -58,9 +58,9 @@ export default function LLMSettingsPage() {
   const [modelMap, setModelMap] = useState<ModelMapping>({});
 
   // Model assignments
-  const [llmModel, setLlmModel] = useState('llama3.2:3b');
-  const [vlmModel, setVlmModel] = useState('llava:7b');
-  const [embeddingModel, setEmbeddingModel] = useState('nomic-embed-text');
+  const [llmModel, setLlmModel] = useState('qwen2.5:7b');
+  const [vlmModel, setVlmModel] = useState('llama3.2-vision:latest');
+  const [embeddingModel, setEmbeddingModel] = useState('nomic-embed-text:latest');
 
   // Performance
   const [contextWindow, setContextWindow] = useState(4096);
@@ -131,7 +131,14 @@ export default function LLMSettingsPage() {
     try {
       const res = await api.get('/inference/status');
       setConnected(res.data.connected);
-      if (res.data.models) setModels(res.data.models);
+      // status endpoint returns running_models, not the full list
+      // fetch full model list separately
+      const modelsRes = await api.get('/ollama/models');
+      const rawModels = modelsRes.data.models ?? [];
+      setModels(rawModels.map((m: InferenceModel & { modified_at?: string }) => ({
+        ...m,
+        modified: m.modified_at ?? m.modified ?? '',
+      })));
     } catch {
       try {
         const res = await api.get('/ollama/status');

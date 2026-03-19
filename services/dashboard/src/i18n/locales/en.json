@@ -24,6 +24,7 @@
       "defenseXai": "Defense & XAI",
       "infraRealtime": "Realtime & Infra"
     },
+    "multiAgent": "Multi-Agent Framework",
     "agentSettings": "Agent Settings",
     "autogenDebate": "AutoGen Debate",
     "llmSettings": "LLM / Inference",
