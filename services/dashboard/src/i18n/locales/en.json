@@ -21,7 +21,8 @@
       "spatialFreq": "Spatial/Frequency",
       "temporalBio": "Temporal/Bio",
       "audioForensics": "Audio Forensics",
-      "defenseXai": "Defense & XAI",
+      "forensicTools": "Forensic Tools",
+      "defense": "Defense & Classification",
       "infraRealtime": "Realtime & Infra"
     },
     "multiAgent": "Multi-Agent Framework",

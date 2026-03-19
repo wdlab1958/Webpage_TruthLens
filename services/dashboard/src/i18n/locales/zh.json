@@ -21,7 +21,8 @@
       "spatialFreq": "空间/频率检测",
       "temporalBio": "时间/生物分析",
       "audioForensics": "音频取证",
-      "defenseXai": "防御 & XAI",
+      "forensicTools": "取证工具",
+      "defense": "防御 & 分类",
       "infraRealtime": "实时 & 基础设施"
     },
     "multiAgent": "多智能体框架",

@@ -21,7 +21,8 @@
       "spatialFreq": "공간/주파수 탐지",
       "temporalBio": "시간/생체 분석",
       "audioForensics": "오디오 포렌식",
-      "defenseXai": "방어 & XAI",
+      "forensicTools": "포렌식 도구",
+      "defense": "방어 & 분류",
       "infraRealtime": "실시간 & 인프라"
     },
     "multiAgent": "멀티에이전트 프레임워크",

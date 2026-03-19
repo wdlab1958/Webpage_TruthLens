@@ -98,10 +98,16 @@ const audioForensicItems = [
   { path: '/vocoder-id', labelKey: 'nav.vocoderId', icon: Mic2 },
 ];
 
-// Rev 3.0 — 방어 & XAI
-const defenseXaiItems = [
-  { path: '/xai-deep-dive', labelKey: 'nav.xaiDeepDive', icon: Scale },
+// Rev 3.0 — 포렌식 도구
+const forensicToolItems = [
   { path: '/forensic-report', labelKey: 'nav.forensicReport', icon: BookOpen },
+  { path: '/fingerprint-db', labelKey: 'nav.fingerprintDB', icon: Fingerprint },
+  { path: '/threat-intel', labelKey: 'nav.threatIntel', icon: AlertTriangle },
+  { path: '/xai-deep-dive', labelKey: 'nav.xaiDeepDive', icon: Scale },
+];
+
+// Rev 3.0 — 방어 & 분류
+const defenseItems = [
   { path: '/three-class', labelKey: 'nav.threeClass', icon: ShieldAlert },
   { path: '/proactive-defense', labelKey: 'nav.proactiveDefense', icon: Zap },
 ];
@@ -109,8 +115,6 @@ const defenseXaiItems = [
 // Rev 3.0 — 실시간 & 인프라
 const infraItems = [
   { path: '/realtime-monitor', labelKey: 'nav.realtimeMonitor', icon: Radio },
-  { path: '/threat-intel', labelKey: 'nav.threatIntel', icon: AlertTriangle },
-  { path: '/fingerprint-db', labelKey: 'nav.fingerprintDB', icon: Fingerprint },
   { path: '/model-distillation', labelKey: 'nav.modelDistillation', icon: Network },
 ];
 
@@ -123,7 +127,8 @@ const bottomItems = [
 const rev3SpatialPaths = spatialItems.map(i => i.path);
 const rev3TemporalBioPaths = temporalBioItems.map(i => i.path);
 const rev3AudioPaths = audioForensicItems.map(i => i.path);
-const rev3DefensePaths = defenseXaiItems.map(i => i.path);
+const rev3ForensicPaths = forensicToolItems.map(i => i.path);
+const rev3DefensePaths = defenseItems.map(i => i.path);
 const rev3InfraPaths = infraItems.map(i => i.path);
 // Map route paths to page title keys for the header breadcrumb
 const PAGE_TITLE_MAP: Record<string, string> = {
@@ -187,7 +192,8 @@ function getBreadcrumbSection(pathname: string, t: (k: string) => string): strin
   if (rev3SpatialPaths.some(p => pathname.startsWith(p))) return t('nav.section.spatialFreq');
   if (rev3TemporalBioPaths.some(p => pathname.startsWith(p))) return t('nav.section.temporalBio');
   if (rev3AudioPaths.some(p => pathname.startsWith(p))) return t('nav.section.audioForensics');
-  if (rev3DefensePaths.some(p => pathname.startsWith(p))) return t('nav.section.defenseXai');
+  if (rev3ForensicPaths.some(p => pathname.startsWith(p))) return t('nav.section.forensicTools');
+  if (rev3DefensePaths.some(p => pathname.startsWith(p))) return t('nav.section.defense');
   if (rev3InfraPaths.some(p => pathname.startsWith(p))) return t('nav.section.infraRealtime');
   return null;
 }
@@ -212,6 +218,9 @@ export default function Layout() {
   );
   const [audioOpen, setAudioOpen] = useState(
     rev3AudioPaths.some(p => location.pathname.startsWith(p)),
+  );
+  const [forensicOpen, setForensicOpen] = useState(
+    rev3ForensicPaths.some(p => location.pathname.startsWith(p)),
   );
   const [defenseOpen, setDefenseOpen] = useState(
     rev3DefensePaths.some(p => location.pathname.startsWith(p)),
@@ -376,14 +385,26 @@ export default function Layout() {
           )}
         </div>
 
-        {/* Rev 3.0 — 방어 & XAI */}
+        {/* Rev 3.0 — 포렌식 도구 */}
         <div className="pt-1">
           {renderCollapsibleSection(
-            t('nav.section.defenseXai'),
+            t('nav.section.forensicTools'),
+            Fingerprint,
+            forensicOpen,
+            setForensicOpen,
+            forensicToolItems.map(renderNavLink),
+            rev3ForensicPaths.some(p => location.pathname.startsWith(p)),
+          )}
+        </div>
+
+        {/* Rev 3.0 — 방어 & 분류 */}
+        <div className="pt-1">
+          {renderCollapsibleSection(
+            t('nav.section.defense'),
             ShieldAlert,
             defenseOpen,
             setDefenseOpen,
-            defenseXaiItems.map(renderNavLink),
+            defenseItems.map(renderNavLink),
             rev3DefensePaths.some(p => location.pathname.startsWith(p)),
           )}
         </div>

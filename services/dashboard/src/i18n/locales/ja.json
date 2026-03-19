@@ -21,7 +21,8 @@
       "spatialFreq": "空間/周波数検出",
       "temporalBio": "時間/生体分析",
       "audioForensics": "オーディオフォレンジック",
-      "defenseXai": "防御 & XAI",
+      "forensicTools": "フォレンジックツール",
+      "defense": "防御 & 分類",
       "infraRealtime": "リアルタイム & インフラ"
     },
     "multiAgent": "マルチエージェントフレームワーク",
