@@ -84,6 +84,7 @@ class DetectionState(TypedDict):
     media_path: str
     media_type: Literal["video", "audio", "image"]
     download_metadata: Optional[Dict[str, Any]]  # NEW: 다운로드 메타데이터
+    options: Dict[str, Any]  # 분석 옵션 (analysis_mode: rapid/standard/precise)
 
     # 전처리 결과
     frames: List[Any]
@@ -1402,7 +1403,8 @@ class TruthLensDeepfakeDetector:
         self,
         media_path: str,
         media_type: str = "auto",
-        download_metadata: Optional[Dict[str, Any]] = None
+        download_metadata: Optional[Dict[str, Any]] = None,
+        options: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """딥페이크 탐지 실행
 
@@ -1410,6 +1412,7 @@ class TruthLensDeepfakeDetector:
             media_path: 미디어 파일 경로
             media_type: 미디어 타입 ("auto", "video", "audio", "image")
             download_metadata: URL 다운로드 메타데이터 (선택)
+            options: 분석 옵션 (analysis_mode: "rapid"/"standard"/"precise" 등)
 
         Returns:
             탐지 결과 딕셔너리
@@ -1429,10 +1432,14 @@ class TruthLensDeepfakeDetector:
 
             logger.info(f"Starting detection: {media_path} (type: {media_type})")
 
+            _options = options or {}
+            logger.info(f"Detection options: {_options} (mode={_options.get('mode', _options.get('analysis_mode', 'standard'))})")
+
             initial_state: DetectionState = {
                 "media_path": media_path,
                 "media_type": media_type,
                 "download_metadata": download_metadata,
+                "options": _options,
                 "frames": [],
                 "audio_data": {},
                 "face_regions": [],

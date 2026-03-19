@@ -509,6 +509,138 @@ export default function MCSimulationPage() {
               </div>
             </div>
           </div>
+
+          {/* ========== 시뮬레이션 결과 종합 리포트 ========== */}
+          <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
+            <div className="px-6 py-4 border-b bg-gradient-to-r from-indigo-50 to-blue-50">
+              <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-indigo-600" />
+                시뮬레이션 결과 종합 리포트
+              </h3>
+              <p className="text-xs text-gray-500 mt-1">
+                실행 시간: {new Date().toLocaleString()} · 소요: {(result.duration_ms / 1000).toFixed(1)}초 · {result.grid_search_combinations}개 조합 탐색
+              </p>
+            </div>
+            <div className="p-6 space-y-6">
+              {/* 1) 실행 요약 */}
+              <div>
+                <h4 className="text-sm font-bold text-gray-800 mb-3 border-b pb-2">1. 실행 요약</h4>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                  <div className="bg-gray-50 rounded-lg p-3"><span className="text-gray-500 block text-xs">샘플 수</span><span className="font-bold text-lg">{result.config.n_samples}</span></div>
+                  <div className="bg-gray-50 rounded-lg p-3"><span className="text-gray-500 block text-xs">Grid 간격</span><span className="font-bold text-lg">{result.config.step}</span></div>
+                  <div className="bg-gray-50 rounded-lg p-3"><span className="text-gray-500 block text-xs">MC 반복 횟수</span><span className="font-bold text-lg">{result.config.mc_runs}</span></div>
+                  <div className="bg-gray-50 rounded-lg p-3"><span className="text-gray-500 block text-xs">노이즈 σ</span><span className="font-bold text-lg">{result.config.noise_std}</span></div>
+                </div>
+              </div>
+
+              {/* 2) 최적 가중치 결과 */}
+              <div>
+                <h4 className="text-sm font-bold text-gray-800 mb-3 border-b pb-2">2. 최적 가중치 결과</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50"><tr>
+                      <th className="px-3 py-2 text-left text-xs text-gray-500">항목</th>
+                      <th className="px-3 py-2 text-center text-xs text-gray-500">기본값</th>
+                      <th className="px-3 py-2 text-center text-xs text-gray-500">최적값</th>
+                      <th className="px-3 py-2 text-center text-xs text-gray-500">변화</th>
+                    </tr></thead>
+                    <tbody className="divide-y">
+                      {[
+                        { label: 'Visual', def: result.vs_default.current.visual, opt: result.decision.recommended_weights.w_visual },
+                        { label: 'Audio', def: result.vs_default.current.audio, opt: result.decision.recommended_weights.w_audio },
+                        { label: 'Biological', def: result.vs_default.current.biological, opt: result.decision.recommended_weights.w_biological },
+                      ].map(row => {
+                        const diff = row.opt - row.def;
+                        return (
+                          <tr key={row.label}>
+                            <td className="px-3 py-2 font-medium">{row.label}</td>
+                            <td className="px-3 py-2 text-center font-mono text-gray-500">{(row.def * 100).toFixed(1)}%</td>
+                            <td className="px-3 py-2 text-center font-mono font-bold">{(row.opt * 100).toFixed(1)}%</td>
+                            <td className={`px-3 py-2 text-center font-mono font-bold ${diff >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                              {diff >= 0 ? '+' : ''}{(diff * 100).toFixed(1)}%p
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      <tr className="bg-indigo-50 font-bold">
+                        <td className="px-3 py-2">MC F1 Score</td>
+                        <td className="px-3 py-2 text-center font-mono">{result.vs_default.current_mc_f1.toFixed(4)}</td>
+                        <td className="px-3 py-2 text-center font-mono">{result.decision.validation.mean_f1.toFixed(4)}</td>
+                        <td className={`px-3 py-2 text-center font-mono ${result.vs_default.improvement_pct >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          {result.vs_default.improvement_pct >= 0 ? '+' : ''}{result.vs_default.improvement_pct.toFixed(2)}%
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 3) 방법별 성능 비교 */}
+              <div>
+                <h4 className="text-sm font-bold text-gray-800 mb-3 border-b pb-2">3. 방법별 성능 비교</h4>
+                <div className="space-y-3">
+                  {result.methods.map(m => {
+                    const barMax = Math.max(...result.methods.map(x => x.mean_f1 || 0), 0.01);
+                    const isTop = m.method === result.methods[0]?.method;
+                    return (
+                      <div key={m.method} className={`rounded-lg p-3 ${isTop ? 'bg-indigo-50 border border-indigo-200' : 'bg-gray-50'}`}>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm font-medium flex items-center gap-2">
+                            {METHOD_LABELS[m.method] || m.method}
+                            {isTop && <span className="text-[10px] px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded font-bold">BEST</span>}
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold border ${GRADE_COLORS[m.reliability_grade] || 'bg-gray-100'}`}>{m.reliability_grade}</span>
+                          </span>
+                          <span className="text-sm font-mono font-bold">
+                            F1: {m.f1_score.toFixed(4)} · MC: {(m.mean_f1 || 0).toFixed(4)}±{(m.std_f1 || 0).toFixed(4)}
+                          </span>
+                        </div>
+                        <div className="w-full bg-gray-200 rounded-full h-3">
+                          <div className={`h-3 rounded-full transition-all ${isTop ? 'bg-indigo-500' : 'bg-gray-400'}`}
+                            style={{ width: `${((m.mean_f1 || 0) / barMax) * 100}%` }} />
+                        </div>
+                        <div className="flex gap-4 mt-1 text-xs text-gray-500">
+                          <span>V={((m.w_visual ?? 0) * 100).toFixed(0)}%</span>
+                          <span>A={((m.w_audio ?? 0) * 100).toFixed(0)}%</span>
+                          <span>B={((m.w_biological ?? 0) * 100).toFixed(0)}%</span>
+                          <span>안정성: {((m.stability ?? 0) * 100).toFixed(1)}%</span>
+                          <span>신뢰도: {m.reliability_score}/100</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 4) 수렴도 판정 */}
+              <div>
+                <h4 className="text-sm font-bold text-gray-800 mb-3 border-b pb-2">4. 수렴도 판정</h4>
+                <div className="flex items-center gap-4">
+                  <span className={`px-4 py-2 rounded-lg text-sm font-bold ${CONV_COLORS[result.convergence.level] || 'text-gray-600 bg-gray-50'}`}>
+                    {result.convergence.level === 'HIGH' ? '높음 (HIGH) — 결과가 매우 안정적' :
+                     result.convergence.level === 'MEDIUM' ? '보통 (MEDIUM) — 대체로 안정적' :
+                     '낮음 (LOW) — 방법 간 차이가 큼'}
+                  </span>
+                  <span className="text-sm text-gray-500">최대 편차: {(result.convergence.max_range * 100).toFixed(1)}%</span>
+                </div>
+              </div>
+
+              {/* 5) 결론 및 권고 */}
+              <div>
+                <h4 className="text-sm font-bold text-gray-800 mb-3 border-b pb-2">5. 결론 및 권고</h4>
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-gray-700 space-y-2">
+                  <p><strong>적용 전략:</strong> {STRATEGY_LABELS[result.decision.strategy] || result.decision.strategy}</p>
+                  <p><strong>근거:</strong> {result.decision.reason}</p>
+                  <p><strong>90% 신뢰구간:</strong> [{result.decision.validation.ci_lower.toFixed(4)}, {result.decision.validation.ci_upper.toFixed(4)}]</p>
+                  <p><strong>성능 개선:</strong>
+                    <span className={`ml-1 font-bold ${result.vs_default.improvement_pct >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                      {result.vs_default.improvement_pct >= 0 ? '+' : ''}{result.vs_default.improvement_pct.toFixed(2)}% (기본값 대비)
+                    </span>
+                  </p>
+                  <p className="text-xs text-gray-400 mt-2">※ "가중치 적용" 버튼을 클릭하면 Agent Settings의 Fusion 탭에 추천 가중치가 즉시 반영됩니다.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </>
       )}
     </div>

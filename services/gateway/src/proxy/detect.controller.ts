@@ -126,8 +126,10 @@ export class DetectController {
 
     try {
       const fetch = (await import('node-fetch')).default;
-      // Use /detect/async to enqueue and return immediately, enabling progress tracking
-      const response = await fetch(`${AI_CORE_URL}/detect/async`, {
+      // Extract analysis_mode from query params (rapid/standard/precise)
+      const analysisMode = req.query.analysis_mode || 'standard';
+      // Use /detect/async/v2 with analysis_mode to enable mode-based routing
+      const response = await fetch(`${AI_CORE_URL}/detect/async/v2?analysis_mode=${analysisMode}`, {
         method: 'POST',
         body: form,
         headers: form.getHeaders(),

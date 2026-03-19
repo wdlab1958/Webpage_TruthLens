@@ -40,12 +40,12 @@ def analyze_media_task(self, job_id: str, file_path: str, options: dict = None):
 
         update_progress(10, "Preprocessing")
 
-        # Run analysis
+        # Run analysis — pass options (analysis_mode) to detector
         start_time = time.time()
         result = asyncio.get_event_loop().run_until_complete(
-            detector.analyze(file_path, options=options)
+            detector.detect(file_path, options=options)
         ) if not asyncio.get_event_loop().is_running() else asyncio.run(
-            detector.analyze(file_path, options=options)
+            detector.detect(file_path, options=options)
         )
 
         processing_time_ms = int((time.time() - start_time) * 1000)

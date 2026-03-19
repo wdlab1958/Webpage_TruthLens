@@ -176,7 +176,7 @@ class TestForensicReport:
         assert r.status_code == 200
         data = r.json()
         assert "templates" in data
-        assert "analyses" in data
+        assert "recent_analyses" in data or "analyses" in data
         assert "hash_chain" in data
         assert len(data["templates"]) >= 3
 

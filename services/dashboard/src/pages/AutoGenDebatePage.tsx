@@ -90,10 +90,18 @@ export default function AutoGenDebatePage() {
     } catch { /* ignore */ }
   };
 
+  // Save confirmation report
+  const [saveReport, setSaveReport] = useState<{
+    saved_at: string; status: string; model: string; mode: string;
+    max_rounds: number; agents_count: number; threshold_range: string;
+    always_debate: boolean;
+  } | null>(null);
+
   const saveConfig = async () => {
     setLoading(true);
+    setSaveReport(null);
     try {
-      await api.put('/autogen/config', {
+      const configData = {
         enabled: true,
         model_name: modelName,
         max_rounds: maxRounds,
@@ -103,8 +111,19 @@ export default function AutoGenDebatePage() {
         debate_mode: debateMode,
         agents: { prosecutor, defense, judge },
         groupchat_agents: groupAgents,
-      });
+      };
+      const res = await api.put('/autogen/config', configData);
       toast.success('AutoGen configuration saved');
+      setSaveReport({
+        saved_at: new Date().toISOString(),
+        status: res.status === 200 ? 'success' : 'warning',
+        model: modelName,
+        mode: debateMode,
+        max_rounds: maxRounds,
+        agents_count: debateMode === '1v1' ? 3 : Object.keys(groupAgents).length + 1,
+        threshold_range: `${thresholdLow.toFixed(2)} ~ ${thresholdHigh.toFixed(2)}`,
+        always_debate: alwaysDebate,
+      });
     } catch {
       toast.error('Failed to save configuration');
     } finally {
@@ -219,10 +238,41 @@ export default function AutoGenDebatePage() {
         </div>
       )}
 
-      <button onClick={saveConfig} disabled={loading} className="flex items-center gap-2 px-6 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 text-sm font-medium mb-8">
+      <button onClick={saveConfig} disabled={loading} className="flex items-center gap-2 px-6 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 text-sm font-medium mb-4">
         <Save className="w-4 h-4" />
         Save Configuration
       </button>
+
+      {/* Save Confirmation Report */}
+      {saveReport && (
+        <div className="bg-green-50 border border-green-200 rounded-xl p-5 mb-8">
+          <h3 className="text-sm font-bold text-green-800 flex items-center gap-2 mb-3">
+            <Shield className="w-4 h-4" />
+            설정 저장 완료 리포트
+          </h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+            <div className="bg-white rounded-lg p-2 border border-green-100">
+              <span className="text-xs text-gray-500 block">저장 시각</span>
+              <span className="font-medium">{new Date(saveReport.saved_at).toLocaleString()}</span>
+            </div>
+            <div className="bg-white rounded-lg p-2 border border-green-100">
+              <span className="text-xs text-gray-500 block">모델</span>
+              <span className="font-medium font-mono">{saveReport.model}</span>
+            </div>
+            <div className="bg-white rounded-lg p-2 border border-green-100">
+              <span className="text-xs text-gray-500 block">모드 / 에이전트</span>
+              <span className="font-medium">{saveReport.mode === '1v1' ? '1v1' : 'Group'} ({saveReport.agents_count}명)</span>
+            </div>
+            <div className="bg-white rounded-lg p-2 border border-green-100">
+              <span className="text-xs text-gray-500 block">토론 범위</span>
+              <span className="font-medium">{saveReport.threshold_range} ({saveReport.max_rounds}R)</span>
+            </div>
+          </div>
+          <p className="text-xs text-green-600 mt-2">
+            {saveReport.always_debate ? '상시 토론 활성화 — 모든 분석에서 자동 토론 수행' : `융합 점수 ${saveReport.threshold_range} 범위에서 자동 토론 트리거`}
+          </p>
+        </div>
+      )}
 
       {/* Debate History */}
       <div className="bg-white rounded-xl border border-gray-200 p-6">

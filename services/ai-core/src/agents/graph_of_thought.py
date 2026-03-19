@@ -213,71 +213,139 @@ async def preprocess_node(state: GraphState) -> GraphState:
 
 
 async def router_node(state: GraphState) -> GraphState:
-    """Determine which detection modalities to activate based on file type."""
+    """Determine which detection modalities to activate based on file type and analysis mode.
+
+    모드별 탐지기 구성:
+      rapid   (<30s): 핵심 탐지기만 — visual + CNN앙상블 + 기본 주파수 + rPPG
+      standard (<2m): 주요 탐지기 — rapid + ViT + DM탐지 + 오디오 + 시간분석
+      precise  (<5m): 전체 탐지기 — standard + 블렌딩/양안/미세표정/머리포즈/텍스트/핑거프린트 등
+    """
     file_type = state["file_type"]
     has_frames = state.get("frames") is not None
     has_audio = state.get("audio_path") is not None
     has_faces = len(state.get("face_regions", [])) > 0
     options = state.get("options", {})
-    mode = options.get("analysis_mode", "standard")
+    mode = options.get("analysis_mode", options.get("mode", "standard"))
 
     active = []
 
     if file_type == "VIDEO":
-        if has_frames:
-            active.append("visual")
-            active.append("vit_analysis")        # Phase 1: ViT 탐지
-            active.append("blending_check")      # Phase 1: 블렌딩 경계
-            active.append("freq_analysis")       # Phase 1: 주파수 분석
-            active.append("foundation_detect")   # Phase 1: Foundation Model
-            active.append("dm_screening")        # Phase 2: DM 탐지 오케스트레이터
-            active.append("temporal_adv")        # Phase 3: 시간 도메인 고도화
-            active.append("optical_flow")        # Phase 3: 광학 흐름
-            active.append("env_consistency")     # Phase 4: 환경 일관성
-            active.append("three_class")         # Phase 5: 3-class 분류
-            active.append("fingerprint")         # Phase 6: 핑거프린트
-            if has_faces:
-                active.append("biosignal")
-                active.append("gaze_check")      # Phase 1: 양안 분석
-                active.append("lip_forensics")   # Phase 3: 립싱크 분석
-                active.append("micro_expr")      # Phase 3: 미세 표정
-                active.append("head_pose")       # Phase 3: 머리 포즈
-            active.append("temporal")
-        if has_audio:
-            active.append("audio")
-            active.append("audio_ssl")           # Phase 4: SSL 음성 탐지
-            active.append("audio_e2e")           # Phase 4: E2E 파형 분석
-            active.append("vocoder_id")          # Phase 4: 보코더 ID
-        active.append("c2pa")
-        active.append("synthid")
-        if mode == "precise":
+        if mode == "rapid":
+            # ─── 신속 분석: 핵심 탐지기만 (<30초 목표) ───
+            if has_frames:
+                active.append("visual")              # CNN 앙상블
+                active.append("freq_analysis")       # 기본 주파수 (FFT/DCT)
+                if has_faces:
+                    active.append("biosignal")       # rPPG 기본
+                active.append("temporal")            # 기본 시간분석
+            if has_audio:
+                active.append("audio")               # 기본 A/V 동기화
+            active.append("c2pa")
+            active.append("synthid")
+
+        elif mode == "precise":
+            # ─── 정밀 분석: 전체 38개 탐지기 (<5분) ───
+            if has_frames:
+                active.append("visual")
+                active.append("vit_analysis")
+                active.append("blending_check")
+                active.append("freq_analysis")
+                active.append("foundation_detect")
+                active.append("dm_screening")
+                active.append("temporal_adv")
+                active.append("optical_flow")
+                active.append("env_consistency")
+                active.append("three_class")
+                active.append("fingerprint")
+                if has_faces:
+                    active.append("biosignal")
+                    active.append("gaze_check")
+                    active.append("lip_forensics")
+                    active.append("micro_expr")
+                    active.append("head_pose")
+                active.append("temporal")
+            if has_audio:
+                active.append("audio")
+                active.append("audio_ssl")
+                active.append("audio_e2e")
+                active.append("vocoder_id")
+            active.append("c2pa")
+            active.append("synthid")
             active.append("text")
 
+        else:
+            # ─── 표준 분석 (기본값): 주요 탐지기 (<2분) ───
+            if has_frames:
+                active.append("visual")
+                active.append("vit_analysis")
+                active.append("freq_analysis")
+                active.append("foundation_detect")
+                active.append("dm_screening")
+                active.append("temporal_adv")
+                if has_faces:
+                    active.append("biosignal")
+                    active.append("lip_forensics")
+                active.append("temporal")
+            if has_audio:
+                active.append("audio")
+                active.append("audio_ssl")
+            active.append("c2pa")
+            active.append("synthid")
+
     elif file_type == "IMAGE":
-        if has_frames:
-            active.append("visual")
-            active.append("vit_analysis")
-            active.append("blending_check")
-            active.append("freq_analysis")
-            active.append("foundation_detect")
-            active.append("dm_screening")
-            active.append("env_consistency")
-            active.append("three_class")
-            active.append("fingerprint")
-            if has_faces:
-                active.append("gaze_check")
-                active.append("micro_expr")
-        active.append("text")
-        active.append("c2pa")
-        active.append("synthid")
+        if mode == "rapid":
+            if has_frames:
+                active.append("visual")
+                active.append("freq_analysis")
+            active.append("c2pa")
+            active.append("synthid")
+
+        elif mode == "precise":
+            if has_frames:
+                active.append("visual")
+                active.append("vit_analysis")
+                active.append("blending_check")
+                active.append("freq_analysis")
+                active.append("foundation_detect")
+                active.append("dm_screening")
+                active.append("env_consistency")
+                active.append("three_class")
+                active.append("fingerprint")
+                if has_faces:
+                    active.append("gaze_check")
+                    active.append("micro_expr")
+            active.append("text")
+            active.append("c2pa")
+            active.append("synthid")
+
+        else:
+            # 표준
+            if has_frames:
+                active.append("visual")
+                active.append("vit_analysis")
+                active.append("freq_analysis")
+                active.append("foundation_detect")
+                active.append("dm_screening")
+            active.append("c2pa")
+            active.append("synthid")
 
     elif file_type == "AUDIO":
-        if has_audio:
-            active.append("audio")
-            active.append("audio_ssl")
-            active.append("audio_e2e")
-            active.append("vocoder_id")
-        active.append("synthid")
+        if mode == "rapid":
+            if has_audio:
+                active.append("audio")
+            active.append("synthid")
+        elif mode == "precise":
+            if has_audio:
+                active.append("audio")
+                active.append("audio_ssl")
+                active.append("audio_e2e")
+                active.append("vocoder_id")
+            active.append("synthid")
+        else:
+            if has_audio:
+                active.append("audio")
+                active.append("audio_ssl")
+            active.append("synthid")
 
     else:
         active.append("text")
