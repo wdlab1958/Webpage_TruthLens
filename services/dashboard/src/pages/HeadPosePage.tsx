@@ -242,15 +242,15 @@ export default function HeadPosePage() {
                         onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
                         className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                       >
-                        <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.inertia_score))}>{(r.inertia_score * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pose_expression_correlation))}>{(r.pose_expression_correlation * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', anomalyColor(r.jerk_anomaly_ratio))}>{(r.jerk_anomaly_ratio * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.angular_velocity_consistency))}>{(r.angular_velocity_consistency * 100).toFixed(1)}%</td>
-                        <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
-                        <td className="px-4 py-3">
+                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.inertia_score))}>{(r.inertia_score * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pose_expression_correlation))}>{(r.pose_expression_correlation * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', anomalyColor(r.jerk_anomaly_ratio))}>{(r.jerk_anomaly_ratio * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.angular_velocity_consistency))}>{(r.angular_velocity_consistency * 100).toFixed(1)}%</span>
+                        <span className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</span>
+                        <span className="px-4 py-3">
                           {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </td>
+                        </span>
                       </button>
 
                       {expandedId === r.id && (

@@ -210,15 +210,15 @@ export default function MicroExpressionPage() {
                         onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
                         className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                       >
-                        <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.au_consistency))}>{(r.au_consistency * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.emotion_transition))}>{(r.emotion_transition * 100).toFixed(1)}%</td>
-                        <td className="px-4 py-3 text-right font-mono text-gray-900 dark:text-white">{r.micro_expressions_detected}</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', r.impossible_au_pairs > 0 ? 'text-red-500' : 'text-green-500')}>{r.impossible_au_pairs}</td>
-                        <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
-                        <td className="px-4 py-3">
+                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.au_consistency))}>{(r.au_consistency * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.emotion_transition))}>{(r.emotion_transition * 100).toFixed(1)}%</span>
+                        <span className="px-4 py-3 text-right font-mono text-gray-900 dark:text-white">{r.micro_expressions_detected}</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', r.impossible_au_pairs > 0 ? 'text-red-500' : 'text-green-500')}>{r.impossible_au_pairs}</span>
+                        <span className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</span>
+                        <span className="px-4 py-3">
                           {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </td>
+                        </span>
                       </button>
 
                       {expandedId === r.id && (

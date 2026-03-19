@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Layers,
   Loader2,
@@ -259,8 +259,8 @@ export default function ThreeClassPage() {
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredResults.map((r) => (
-                  <>
-                    <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-750 transition cursor-pointer" onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
+                  <React.Fragment key={r.id}>
+                    <tr className="hover:bg-gray-50 dark:hover:bg-gray-750 transition cursor-pointer" onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
                       <td className="px-4 py-3 font-medium text-gray-900 dark:text-white max-w-[180px] truncate">{r.filename}</td>
                       <td className="px-4 py-3 font-mono text-green-600 dark:text-green-400">{pct(r.real_prob)}%</td>
                       <td className="px-4 py-3 font-mono text-red-600 dark:text-red-400">{pct(r.fake_prob)}%</td>
@@ -346,7 +346,7 @@ export default function ThreeClassPage() {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

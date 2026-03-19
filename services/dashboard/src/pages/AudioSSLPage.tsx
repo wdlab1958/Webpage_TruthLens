@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BrainCircuit,
   Loader2,
@@ -223,8 +223,8 @@ export default function AudioSSLPage() {
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredResults.map((r) => (
-                  <>
-                    <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-750 transition cursor-pointer" onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
+                  <React.Fragment key={r.id}>
+                    <tr className="hover:bg-gray-50 dark:hover:bg-gray-750 transition cursor-pointer" onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
                       <td className="px-4 py-3 font-medium text-gray-900 dark:text-white max-w-[200px] truncate">{r.filename}</td>
                       <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-400">{pct(r.wav2vec2)}%</td>
                       <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-400">{pct(r.hubert)}%</td>
@@ -283,7 +283,7 @@ export default function AudioSSLPage() {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

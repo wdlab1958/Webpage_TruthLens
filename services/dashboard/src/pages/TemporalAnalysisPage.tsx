@@ -192,16 +192,16 @@ export default function TemporalAnalysisPage() {
                         onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
                         className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                       >
-                        <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.videomae_score))}>{(r.videomae_score * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.tall_score))}>{(r.tall_score * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.vast_score))}>{(r.vast_score * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.resnext_lstm_score))}>{(r.resnext_lstm_score * 100).toFixed(1)}%</td>
-                        <td className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400">{(r.temporal_consistency * 100).toFixed(1)}%</td>
-                        <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
-                        <td className="px-4 py-3 text-center">
+                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px] flex-1">{r.filename}</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.videomae_score))}>{(r.videomae_score * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.tall_score))}>{(r.tall_score * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.vast_score))}>{(r.vast_score * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.resnext_lstm_score))}>{(r.resnext_lstm_score * 100).toFixed(1)}%</span>
+                        <span className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400 flex-1">{(r.temporal_consistency * 100).toFixed(1)}%</span>
+                        <span className="px-4 py-3 text-center flex-1">{verdictBadge(r.verdict)}</span>
+                        <span className="px-4 py-3 text-center w-12">
                           {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </td>
+                        </span>
                       </button>
 
                       {expandedId === r.id && (

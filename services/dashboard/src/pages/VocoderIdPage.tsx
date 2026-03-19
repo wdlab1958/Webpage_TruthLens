@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Waves,
   Loader2,
@@ -191,8 +191,8 @@ export default function VocoderIdPage() {
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredResults.map((r) => (
-                  <>
-                    <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-750 transition cursor-pointer" onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
+                  <React.Fragment key={r.id}>
+                    <tr className="hover:bg-gray-50 dark:hover:bg-gray-750 transition cursor-pointer" onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
                       <td className="px-4 py-3 font-medium text-gray-900 dark:text-white max-w-[180px] truncate">{r.filename}</td>
                       <td className="px-4 py-3 text-rose-600 dark:text-rose-400 font-semibold">{r.identified_vocoder}</td>
                       <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-400">{pct(r.confidence)}%</td>
@@ -249,7 +249,7 @@ export default function VocoderIdPage() {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

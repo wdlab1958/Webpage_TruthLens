@@ -207,22 +207,22 @@ export default function LipForensicsPage() {
                         onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
                         className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                       >
-                        <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[180px]">{r.filename}</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.lip_forensics_score))}>{(r.lip_forensics_score * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.syncnet_score))}>{(r.syncnet_score * 100).toFixed(1)}%</td>
-                        <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.temporal_transformer_score))}>{(r.temporal_transformer_score * 100).toFixed(1)}%</td>
-                        <td className="px-4 py-3 text-center">
+                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[180px] flex-1">{r.filename}</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.lip_forensics_score))}>{(r.lip_forensics_score * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.syncnet_score))}>{(r.syncnet_score * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.temporal_transformer_score))}>{(r.temporal_transformer_score * 100).toFixed(1)}%</span>
+                        <span className="px-4 py-3 text-center flex-1">
                           {r.detected_tool ? (
                             <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 text-xs font-medium">{r.detected_tool}</span>
                           ) : (
                             <span className="text-gray-400 text-xs">미식별</span>
                           )}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400">{(r.delay_ms ?? 0).toFixed(0)}</td>
-                        <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
-                        <td className="px-4 py-3 text-center">
+                        </span>
+                        <span className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400 flex-1">{(r.delay_ms ?? 0).toFixed(0)}</span>
+                        <span className="px-4 py-3 text-center flex-1">{verdictBadge(r.verdict)}</span>
+                        <span className="px-4 py-3 text-center w-12">
                           {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </td>
+                        </span>
                       </button>
 
                       {expandedId === r.id && (

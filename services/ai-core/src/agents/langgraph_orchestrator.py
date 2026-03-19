@@ -1465,6 +1465,17 @@ class TruthLensDeepfakeDetector:
 
             final_state = await self.workflow.ainvoke(initial_state, config)
 
+            # HITL auto-resume: if graph was interrupted before make_verdict,
+            # automatically resume so the verdict is always computed.
+            # The interrupt_before mechanism is designed for interactive use
+            # (dashboard HITL review), not for API batch analysis.
+            if (self.human_review
+                    and final_state.get("verdict") == "UNCERTAIN"
+                    and final_state.get("confidence") == 0.0
+                    and final_state.get("fusion_scores", {}).get("final") is not None):
+                logger.info("HITL interrupt detected — auto-resuming pipeline to compute verdict")
+                final_state = await self.workflow.ainvoke(None, config)
+
             # 에러가 있는 경우 로깅
             if final_state.get("errors"):
                 logger.warning(f"Errors during detection: {final_state['errors']}")
