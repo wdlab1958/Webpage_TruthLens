@@ -402,7 +402,7 @@ async def visual_analysis_node(state: DetectionState) -> Dict:
         opencv_results = [fallback_analyzer.analyze_frame(frame) for frame in sample_frames]
 
         # Average results
-        avg_fake_prob = np.mean([r['fake_probability'] for r in opencv_results])
+        avg_fake_prob = float(np.mean([r['fake_probability'] for r in opencv_results]))
 
         # UI에 필요한 메트릭 계산
         laplacian_values = [r.get('laplacian_variance', 0) for r in opencv_results]
@@ -758,7 +758,7 @@ async def parallel_analysis_node(state: DetectionState) -> Dict:
     if errors_list:
         merged["errors"] = errors_list
 
-    return merged
+    return convert_to_serializable(merged)
 
 
 def _get_dynamic_fusion_weights(state: DetectionState) -> Dict[str, float]:
@@ -862,14 +862,18 @@ async def fusion_node(state: DetectionState) -> Dict:
         logger.error("All analyses skipped or failed, using default probability")
         final_prob = 0.5
 
-    fusion_scores["final"] = final_prob
+    fusion_scores["final"] = float(final_prob)
+
+    # Ensure all fusion_scores are native Python floats (prevent numpy.float64 leak)
+    fusion_scores = {k: float(v) if isinstance(v, (int, float)) or hasattr(v, 'item') else v
+                     for k, v in fusion_scores.items()}
 
     logger.info(f"Fusion complete: final_prob={final_prob:.3f}, weights_used={weights}")
 
-    return {
+    return convert_to_serializable({
         "fusion_scores": fusion_scores,
-        "audit_log": [{"stage": "fusion", "status": "complete", "final_prob": final_prob}]
-    }
+        "audit_log": [{"stage": "fusion", "status": "complete", "final_prob": float(final_prob)}]
+    })
 
 
 async def xai_node(state: DetectionState) -> Dict:
@@ -907,10 +911,10 @@ async def xai_node(state: DetectionState) -> Dict:
     
     explanation_text = "\n".join(explanations) if explanations else "주요 이상 징후 없음"
     
-    return {
+    return convert_to_serializable({
         "explanation": explanation_text,
         "audit_log": [{"stage": "xai", "status": "complete"}]
-    }
+    })
 
 
 async def autogen_debate_node(state: DetectionState) -> Dict:
@@ -931,19 +935,19 @@ async def autogen_debate_node(state: DetectionState) -> Dict:
         duration = time.time() - start_time
         logger.info(f"AutoGen debate node completed in {duration:.2f}s")
 
-        return {
+        return convert_to_serializable({
             "debate_result": debate_result,
             "audit_log": [{"stage": "autogen_debate", "status": "complete",
                           "debated": not debate_result.get("debate_skipped", True)}]
-        }
+        })
 
     except Exception as e:
         logger.warning(f"AutoGen debate failed: {e}")
-        return {
+        return convert_to_serializable({
             "debate_result": {"debate_skipped": True, "reason": f"Error: {str(e)}"},
             "errors": [f"AutoGen debate error: {str(e)}"],
             "audit_log": [{"stage": "autogen_debate", "status": "failed", "error": str(e)}]
-        }
+        })
 
 
 async def verdict_node(state: DetectionState) -> Dict:
@@ -1067,36 +1071,36 @@ async def verdict_node(state: DetectionState) -> Dict:
 
         logger.info(f"Verdict: {verdict} (confidence: {confidence:.2f}, method: {method})")
 
-        return {
+        return convert_to_serializable({
             "verdict": verdict,
-            "confidence": confidence,
+            "confidence": float(confidence),
             "evidence": evidence,
             "crewai_verdict": crewai_result,
             "audit_log": [{"stage": "verdict", "status": "complete",
                           "result": verdict, "method": method}]
-        }
+        })
 
     except Exception as e:
         logger.error(f"Verdict node failed: {e}")
         # Ultimate fallback
         fusion_scores = state.get("fusion_scores", {})
-        final_prob = fusion_scores.get("final", 0.5)
+        final_prob = float(fusion_scores.get("final", 0.5))
         if final_prob >= 0.65:
             verdict = "FAKE"
         elif final_prob <= 0.35:
             verdict = "REAL"
         else:
             verdict = "UNCERTAIN"
-        confidence = abs(final_prob - 0.5) * 2
+        confidence = float(abs(final_prob - 0.5) * 2)
 
-        return {
+        return convert_to_serializable({
             "verdict": verdict,
             "confidence": confidence,
             "evidence": [],
             "crewai_verdict": {"error": str(e)},
             "errors": [f"Verdict error: {str(e)}"],
             "audit_log": [{"stage": "verdict", "status": "failed", "error": str(e)}]
-        }
+        })
 
 
 async def c2pa_analysis_node(state: DetectionState) -> Dict:
@@ -1487,9 +1491,9 @@ class TruthLensDeepfakeDetector:
             if final_state.get("errors"):
                 logger.warning(f"Errors during detection: {final_state['errors']}")
 
-            return {
+            return convert_to_serializable({
                 "verdict": final_state["verdict"],
-                "confidence": final_state["confidence"],
+                "confidence": float(final_state["confidence"]),
                 "evidence": final_state["evidence"],
                 "explanation": final_state["explanation"],
                 "fusion_scores": final_state["fusion_scores"],
@@ -1510,7 +1514,7 @@ class TruthLensDeepfakeDetector:
                 "debate_result": final_state.get("debate_result"),
                 "crewai_verdict": final_state.get("crewai_verdict"),
                 "errors": final_state.get("errors", [])
-            }
+            })
 
         except (FileNotFoundError, ValueError) as e:
             # 파일 검증 오류는 그대로 전파

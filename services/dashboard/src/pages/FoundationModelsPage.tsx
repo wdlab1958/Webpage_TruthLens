@@ -248,7 +248,7 @@ export default function FoundationModelsPage() {
                         <div className="flex-1 truncate font-medium text-gray-900 dark:text-white">{r.filename}</div>
                         <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{(r.unifd_score ?? 0).toFixed(3)}</div>
                         <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{(r.lnclip_score ?? 0).toFixed(3)}</div>
-                        <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{r.dinov2_score.toFixed(3)}</div>
+                        <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{(r.dinov2_score ?? 0).toFixed(3)}</div>
                         <div className="w-24 text-center">{techniqueBadge(r.technique)}</div>
                         <div className="w-20 text-center font-mono font-bold text-gray-900 dark:text-white">{(r.ensemble_score ?? 0).toFixed(3)}</div>
                         <div className="w-24 text-center">{verdictBadge(r.verdict)}</div>
@@ -270,7 +270,7 @@ export default function FoundationModelsPage() {
                                     <div key={fe.dimension}>
                                       <div className="flex justify-between text-xs mb-0.5">
                                         <span className="text-gray-600 dark:text-gray-300">{fe.dimension}</span>
-                                        <span className="font-mono text-gray-400">{fe.value.toFixed(4)}</span>
+                                        <span className="font-mono text-gray-400">{(fe.value ?? 0).toFixed(4)}</span>
                                       </div>
                                       <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
                                         <div
@@ -292,15 +292,15 @@ export default function FoundationModelsPage() {
                                   <div key={cb.model} className="bg-white dark:bg-gray-800 rounded-lg p-3 border border-gray-200 dark:border-gray-700">
                                     <div className="flex items-center justify-between mb-1">
                                       <span className="text-sm font-medium text-gray-800 dark:text-gray-200">{cb.model}</span>
-                                      <span className={clsx('text-sm font-bold', cb.confidence > 0.7 ? 'text-red-500' : cb.confidence > 0.4 ? 'text-yellow-500' : 'text-green-500')}>
-                                        {(cb.confidence * 100).toFixed(1)}%
+                                      <span className={clsx('text-sm font-bold', (cb.confidence ?? 0) > 0.7 ? 'text-red-500' : (cb.confidence ?? 0) > 0.4 ? 'text-yellow-500' : 'text-green-500')}>
+                                        {((cb.confidence ?? 0) * 100).toFixed(1)}%
                                       </span>
                                     </div>
                                     <p className="text-xs text-gray-500">{cb.detail}</p>
                                     <div className="mt-1 w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
                                       <div
-                                        className={clsx('h-1.5 rounded-full', cb.confidence > 0.7 ? 'bg-red-500' : cb.confidence > 0.4 ? 'bg-yellow-500' : 'bg-green-500')}
-                                        style={{ width: `${Math.min(cb.confidence * 100, 100)}%` }}
+                                        className={clsx('h-1.5 rounded-full', (cb.confidence ?? 0) > 0.7 ? 'bg-red-500' : (cb.confidence ?? 0) > 0.4 ? 'bg-yellow-500' : 'bg-green-500')}
+                                        style={{ width: `${Math.min((cb.confidence ?? 0) * 100, 100)}%` }}
                                       />
                                     </div>
                                   </div>

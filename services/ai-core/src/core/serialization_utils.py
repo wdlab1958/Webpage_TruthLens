@@ -27,27 +27,24 @@ def convert_to_serializable(obj: Any, max_depth: int = 20, _current_depth: int =
         logger.warning(f"Max recursion depth ({max_depth}) exceeded in serialization")
         return f"<Max depth exceeded: {type(obj).__name__}>"
 
+    # numpy generic types MUST be checked BEFORE Python builtins,
+    # because numpy.float64/int64/bool_ pass isinstance(obj, float/int/bool)
+    # but are NOT msgpack-serializable.
+    if isinstance(obj, np.generic):
+        if isinstance(obj, np.bool_):
+            return bool(obj)
+        elif isinstance(obj, np.integer):
+            return int(obj)
+        elif isinstance(obj, np.floating):
+            return float(obj)
+        elif isinstance(obj, np.complexfloating):
+            return {"real": float(obj.real), "imag": float(obj.imag)}
+        else:
+            return obj.item()
+
     # None, bool, int, float, str은 그대로 반환
     if obj is None or isinstance(obj, (bool, int, float, str)):
         return obj
-
-    # numpy generic types (모든 numpy 스칼라 타입을 한번에 처리)
-    if isinstance(obj, np.generic):
-        # numpy.bool_
-        if isinstance(obj, np.bool_):
-            return bool(obj)
-        # numpy integer types
-        elif isinstance(obj, np.integer):
-            return int(obj)
-        # numpy float types
-        elif isinstance(obj, np.floating):
-            return float(obj)
-        # numpy complex types
-        elif isinstance(obj, np.complexfloating):
-            return {"real": float(obj.real), "imag": float(obj.imag)}
-        # fallback for other numpy scalars
-        else:
-            return obj.item()
 
     # numpy array
     if isinstance(obj, np.ndarray):

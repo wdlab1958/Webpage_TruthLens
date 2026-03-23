@@ -246,7 +246,7 @@ export default function BlendingAnalysisPage() {
                                         <span className="text-xs text-gray-400">{b.length_px}px</span>
                                       </div>
                                       <p className="text-xs text-gray-500">
-                                        bbox: [{b.bbox.join(', ')}] &middot; intensity: {(b.intensity * 100).toFixed(1)}%
+                                        bbox: [{Array.isArray(b.bbox) ? b.bbox.join(', ') : String(b.bbox ?? '')}] &middot; intensity: {((b.intensity ?? 0) * 100).toFixed(1)}%
                                       </p>
                                     </li>
                                   ))}
@@ -265,9 +265,9 @@ export default function BlendingAnalysisPage() {
                                     <div key={c.region}>
                                       <div className="flex justify-between text-xs mb-0.5">
                                         <span className="text-gray-600 dark:text-gray-300">{c.region}</span>
-                                        <span className="text-gray-400">{c.deviation.toFixed(3)}</span>
+                                        <span className="text-gray-400">{(c.deviation ?? 0).toFixed(3)}</span>
                                       </div>
-                                      {deviationBar(c.deviation)}
+                                      {deviationBar(c.deviation ?? 0)}
                                     </div>
                                   ))}
                                 </div>
@@ -281,9 +281,9 @@ export default function BlendingAnalysisPage() {
                                     <div key={l.region}>
                                       <div className="flex justify-between text-xs mb-0.5">
                                         <span className="text-gray-600 dark:text-gray-300">{l.region}</span>
-                                        <span className="text-gray-400">{l.deviation.toFixed(3)}</span>
+                                        <span className="text-gray-400">{(l.deviation ?? 0).toFixed(3)}</span>
                                       </div>
-                                      {deviationBar(l.deviation)}
+                                      {deviationBar(l.deviation ?? 0)}
                                     </div>
                                   ))}
                                 </div>

@@ -237,8 +237,8 @@ export default function FrequencyAnalysisPage() {
                                       <li key={idx} className="bg-white dark:bg-gray-800 rounded-lg p-3 border border-gray-200 dark:border-gray-700">
                                         <div className="flex items-center justify-between mb-1">
                                           <span className="text-sm font-medium text-gray-800 dark:text-gray-200">{a.frequency_band}</span>
-                                          <span className={clsx('text-xs font-mono', a.deviation > 0.5 ? 'text-red-500' : 'text-gray-400')}>
-                                            +{a.deviation.toFixed(3)}
+                                          <span className={clsx('text-xs font-mono', (a.deviation ?? 0) > 0.5 ? 'text-red-500' : 'text-gray-400')}>
+                                            +{(a.deviation ?? 0).toFixed(3)}
                                           </span>
                                         </div>
                                         <p className="text-xs text-gray-500">{a.description}</p>
@@ -261,8 +261,8 @@ export default function FrequencyAnalysisPage() {
                                         </span>
                                       </div>
                                       <div className="flex gap-4 text-xs text-gray-500">
-                                        <span>energy: {wl.energy.toFixed(4)}</span>
-                                        <span>entropy: {wl.entropy.toFixed(4)}</span>
+                                        <span>energy: {(wl.energy ?? 0).toFixed(4)}</span>
+                                        <span>entropy: {(wl.entropy ?? 0).toFixed(4)}</span>
                                       </div>
                                       <div className="mt-1 w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
                                         <div
@@ -288,7 +288,7 @@ export default function FrequencyAnalysisPage() {
                                           key={idx}
                                           className="flex-1 bg-cyan-500 dark:bg-cyan-400 rounded-t-sm hover:bg-cyan-600 transition"
                                           style={{ height: `${heightPct}%` }}
-                                          title={`${p.angle}\u00B0: ${p.magnitude.toFixed(3)}`}
+                                          title={`${p.angle ?? 0}\u00B0: ${(p.magnitude ?? 0).toFixed(3)}`}
                                         />
                                       );
                                     })}

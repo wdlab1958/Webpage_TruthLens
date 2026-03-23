@@ -235,10 +235,10 @@ export default function GazeAnalysisPage() {
                         className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                       >
                         <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[180px]">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.corneal_specular))}>{(r.corneal_specular * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.gaze_consistency))}>{(r.gaze_consistency * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.iris_texture))}>{(r.iris_texture * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pupil_symmetry))}>{(r.pupil_symmetry * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.corneal_specular ?? 0))}>{((r.corneal_specular ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.gaze_consistency ?? 0))}>{((r.gaze_consistency ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.iris_texture ?? 0))}>{((r.iris_texture ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pupil_symmetry ?? 0))}>{((r.pupil_symmetry ?? 0) * 100).toFixed(1)}%</span>
                         <span className={clsx('px-4 py-3 text-right font-mono', (r.anomalies || []).length > 0 ? 'text-red-500' : 'text-green-500')}>{(r.anomalies || []).length}</span>
                         <span className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</span>
                         <span className="px-4 py-3">
@@ -298,12 +298,12 @@ export default function GazeAnalysisPage() {
                               {r.gaze_vectors?.slice(0, 20).map((gv, i) => (
                                 <div key={i} className="flex items-center gap-3 text-xs">
                                   <span className="font-mono text-gray-500 dark:text-gray-400 w-16 text-right">{gv.timestamp_ms}ms</span>
-                                  <span className="text-blue-500 w-24">L({gv.left_x.toFixed(2)}, {gv.left_y.toFixed(2)})</span>
-                                  <span className="text-purple-500 w-24">R({gv.right_x.toFixed(2)}, {gv.right_y.toFixed(2)})</span>
+                                  <span className="text-blue-500 w-24">L({(gv.left_x ?? 0).toFixed(2)}, {(gv.left_y ?? 0).toFixed(2)})</span>
+                                  <span className="text-purple-500 w-24">R({(gv.right_x ?? 0).toFixed(2)}, {(gv.right_y ?? 0).toFixed(2)})</span>
                                   <div className="flex-1 bg-gray-100 dark:bg-gray-700 rounded-full h-2">
                                     <div className={clsx('h-full rounded-full', gv.divergence > 0.3 ? 'bg-red-500' : gv.divergence > 0.15 ? 'bg-yellow-500' : 'bg-green-500')} style={{ width: `${Math.min(gv.divergence * 200, 100)}%` }} />
                                   </div>
-                                  <span className={clsx('font-mono w-12 text-right', gv.divergence > 0.3 ? 'text-red-500' : 'text-green-500')}>{gv.divergence.toFixed(3)}</span>
+                                  <span className={clsx('font-mono w-12 text-right', (gv.divergence ?? 0) > 0.3 ? 'text-red-500' : 'text-green-500')}>{(gv.divergence ?? 0).toFixed(3)}</span>
                                 </div>
                               ))}
                               {(!r.gaze_vectors || r.gaze_vectors.length === 0) && <p className="text-sm text-gray-400">시선 벡터 데이터 없음</p>}

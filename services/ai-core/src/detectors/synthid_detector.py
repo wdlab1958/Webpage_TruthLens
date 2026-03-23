@@ -395,7 +395,7 @@ class SynthIDDetector:
 
         # 가중 평균 confidence
         if confidences:
-            result['confidence'] = np.mean(confidences)
+            result['confidence'] = float(np.mean(confidences))
             result['has_watermark'] = detected_count >= 2  # 2개 이상 탐지 시 양성
 
             # 워터마크 타입 추정

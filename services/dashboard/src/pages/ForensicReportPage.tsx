@@ -214,7 +214,7 @@ function ShapSection({ data }: { data: Record<string, unknown> }) {
             <div className="flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
               <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${pct}%` }} />
             </div>
-            <span className="text-xs font-mono text-gray-700 dark:text-gray-300 w-14 text-right">{f.contribution.toFixed(4)}</span>
+            <span className="text-xs font-mono text-gray-700 dark:text-gray-300 w-14 text-right">{(f.contribution ?? 0).toFixed(4)}</span>
           </div>
         );
       })}
@@ -376,7 +376,7 @@ export default function ForensicReportPage() {
           media_type: analysis.media_type,
           analysis_date: analysis.created_at,
           processing_time_sec: analysis.processing_time,
-          conclusion: `분석 대상 '${analysis.filename}'은(는) ${analysis.overall_verdict === 'fake' ? '딥페이크로 판정' : analysis.overall_verdict === 'real' ? '진본으로 판정' : '판정 불가'}되었습니다. (신뢰도 ${(analysis.overall_score * 100).toFixed(1)}%)`,
+          conclusion: `분석 대상 '${analysis.filename}'은(는) ${analysis.overall_verdict === 'fake' ? '딥페이크로 판정' : analysis.overall_verdict === 'real' ? '진본으로 판정' : '판정 불가'}되었습니다. (신뢰도 ${((analysis.overall_score ?? 0) * 100).toFixed(1)}%)`,
         };
         sections.modality_scores = { title: '모달리티별 점수', scores: analysis.modality_scores };
         sections.evidence_chain = { title: '증거 체인', items: analysis.evidence };
@@ -578,7 +578,7 @@ export default function ForensicReportPage() {
                         <VerdictBadge verdict={a.overall_verdict} size="sm" />
                       </div>
                       <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                        {new Date(a.created_at).toLocaleString()} | Score: {(a.overall_score * 100).toFixed(1)}%
+                        {new Date(a.created_at).toLocaleString()} | Score: {((a.overall_score ?? 0) * 100).toFixed(1)}%
                       </div>
                     </button>
                   ))

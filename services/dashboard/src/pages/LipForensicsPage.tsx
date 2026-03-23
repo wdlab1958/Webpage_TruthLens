@@ -208,9 +208,9 @@ export default function LipForensicsPage() {
                         className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                       >
                         <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[180px] flex-1">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.lip_forensics_score))}>{(r.lip_forensics_score * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.syncnet_score))}>{(r.syncnet_score * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.temporal_transformer_score))}>{(r.temporal_transformer_score * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.lip_forensics_score ?? 0))}>{((r.lip_forensics_score ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.syncnet_score ?? 0))}>{((r.syncnet_score ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.temporal_transformer_score ?? 0))}>{((r.temporal_transformer_score ?? 0) * 100).toFixed(1)}%</span>
                         <span className="px-4 py-3 text-center flex-1">
                           {r.detected_tool ? (
                             <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 text-xs font-medium">{r.detected_tool}</span>
@@ -255,7 +255,7 @@ export default function LipForensicsPage() {
                                     </div>
                                   </div>
                                   <span className={clsx('text-xs font-mono w-14 text-right', Math.abs(pt.sync_diff) > 5 ? 'text-red-500' : 'text-green-500')}>
-                                    {pt.sync_diff > 0 ? '+' : ''}{pt.sync_diff.toFixed(1)}
+                                    {(pt.sync_diff ?? 0) > 0 ? '+' : ''}{(pt.sync_diff ?? 0).toFixed(1)}
                                   </span>
                                 </div>
                               ))}

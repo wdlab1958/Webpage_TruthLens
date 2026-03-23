@@ -14,7 +14,7 @@
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-38-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-52%20tools-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--03--19-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--03--23-green.svg)
 
 차세대 멀티모달 에이전틱 AI 기반 딥페이크 탐지 시스템
 
@@ -26,15 +26,126 @@
 [API](#-api-문서) •
 [에이전트](#-멀티-에이전트-프레임워크) •
 [사용자 가이드 Rev2](TruthLens_Users_Guide_Rev2.md) •
-[사용자 가이드 Rev3](TruthLens_Users_Guide_Rev3.md)
+[사용자 가이드 Rev3](TruthLens_Users_Guide_Rev3.md) •
+[사용자 가이드 Rev4](TruthLens_Users_Guide_Rev4.md)
 
 </div>
 
 ---
 
-## 최근 업데이트 (2026-03-19)
+## 최근 업데이트 (2026-03-23)
 
-**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 19, 2026**
+**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 23, 2026**
+
+### v4.1.0 — LangGraph 파이프라인 안정화 + XAI 심층 분석 워크스페이스 + 대시보드 런타임 오류 수정
+
+TruthLens v4.1.0은 **LangGraph StateGraph 파이프라인의 치명적 직렬화 버그를 수정**하고, **XAI 심층 분석 워크스페이스를 실제 분석 결과 기반으로 재구현**한 안정화 릴리스입니다.
+
+#### 1. LangGraph 파이프라인 msgpack 직렬화 버그 수정 (Critical)
+
+**증상**: 표준 분석 시 10분 이상 무한 대기 — 파이프라인이 `tracking_report_node` 직후 `Type is not msgpack serializable: numpy.float64` 에러로 사일런트 실패
+
+**근본 원인**: `serialization_utils.py`의 `convert_to_serializable()` 함수에서 타입 검사 순서 버그
+
+```python
+# 버그: numpy.float64는 isinstance(obj, float) == True 이므로
+# Python 기본 타입으로 잘못 인식되어 변환을 건너뜀
+if isinstance(obj, (bool, int, float, str)):  # ← np.float64 통과!
+    return obj  # numpy.float64 그대로 반환 → msgpack 실패
+```
+
+LangGraph `MemorySaver`는 `JsonPlusSerializer`(msgpack 기반)로 state를 직렬화하며, `numpy.float64/int64/bool_`는 msgpack이 처리할 수 없어 전체 파이프라인이 실패합니다.
+
+**수정 사항** (3개 파일):
+
+| 파일 | 수정 내용 |
+|------|----------|
+| `core/serialization_utils.py` | `np.generic` 검사를 Python 기본 타입 검사 **앞으로** 이동 (근본 수정) |
+| `agents/langgraph_orchestrator.py` | 6개 노드(`parallel_analysis`, `fusion`, `xai`, `autogen_debate`, `verdict`, `detect()` return)에 `convert_to_serializable` 방어적 적용 |
+| `detectors/synthid_detector.py` | `np.mean()` 결과를 `float()`로 변환 |
+
+#### 2. Celery Worker 가용성 검사 추가
+
+**문제**: Celery broker(Redis)에 연결 가능하지만 worker가 없을 때, `apply_async()`가 에러 없이 반환되어 분석이 실행되지 않음
+
+**수정**: 서버 시작 시 Celery worker 존재 여부를 확인하여 `_celery_available` 플래그 설정. Worker가 없으면 항상 in-process task queue 사용
+
+```python
+# server.py — 시작 시 1회 검사
+inspector = analyze_media_task.app.control.inspect(timeout=2.0)
+active = inspector.active_queues()
+_celery_available = bool(active)
+```
+
+#### 3. Report 엔드포인트 디스크 캐시 Fallback
+
+**문제**: 서버 재시작 시 in-memory task queue 초기화로 이전 분석 결과 유실 → Report 생성 404
+
+**수정**: 이미 생성된 리포트 파일이 디스크에 존재하면 캐시 응답 반환
+
+#### 4. XAI 심층 분석 워크스페이스 구현
+
+**Backend** — `/ai/xai/deep-dive` 엔드포인트를 실제 분석 결과 기반으로 재구현:
+
+| XAI 기법 | 데이터 소스 | 시각화 |
+|----------|-----------|--------|
+| **SHAP** | `fusion_scores` → 모듈별 Shapley 기여 방향/크기 | 양방향 폭포차트 (빨강=FAKE, 파랑=REAL) |
+| **Grad-CAM++** | `visual_result.fake_probability` → 16×16 히트맵 | 연속 색상 스케일 (blue→yellow→red) |
+| **Bayesian** | 모듈별 사후 분포(mean, std, 90% CI) | CI 범위 시각화 + 사후 평균 dot |
+| **Module 기여도** | `fusion_scores` 절대 기여 비율 | 색상 코드 바차트 + 종합 신뢰도 |
+
+데이터 소스 우선순위: task_queue(실시간) → history(디스크) → fallback
+
+**Frontend** — `XAIDeepDivePage.tsx` 전면 재작성:
+- 분석 셀렉터에 verdict 배지 + 파일명 표시
+- Summary Banner: 판정/신뢰도/시간 한눈에 확인
+- 4개 패널 (SHAP, Grad-CAM++, Bayesian, 기여도) + 빈 상태 안내
+- undefined-safe 렌더링, 다크 모드 대응
+
+#### 5. 대시보드 런타임 오류 일괄 수정 (10개 페이지)
+
+백엔드에서 `undefined`/`null` 값이 반환될 때 `.toFixed()`, `.join()` 호출로 크래시하는 문제를 10개 분석 페이지에서 일괄 수정:
+
+| 페이지 | 수정 건수 | 주요 패턴 |
+|--------|---------|----------|
+| `HeadPosePage.tsx` | 10 | `r.displacement?.x ?? 0` |
+| `MCSimulationPage.tsx` | 25+ | 전체 result 속성 guard |
+| `XAIDeepDivePage.tsx` | 10 | 전면 재작성 |
+| `GazeAnalysisPage.tsx` | 7 | `gv.left_x ?? 0` |
+| `FrequencyAnalysisPage.tsx` | 4 | `a.deviation ?? 0` |
+| `ModelDistillationPage.tsx` | 5 | `m.size_mb ?? 0` |
+| `LipForensicsPage.tsx` | 4 | `pt.sync_diff ?? 0` |
+| `BlendingAnalysisPage.tsx` | 3 | `Array.isArray(b.bbox)` guard |
+| `ViTAnalysisPage.tsx` | 2 | `r.swin_v2_score ?? 0` |
+| `FoundationModelsPage.tsx` | 4 | `r.dinov2_score ?? 0` |
+| `ProactiveDefensePage.tsx` | 3 | `protectResult.psnr ?? 0` |
+| `ForensicReportPage.tsx` | 3 | `f.contribution ?? 0` |
+
+#### 6. 서비스 시작 스크립트 (`start_truthlens.sh`)
+
+원클릭 서비스 시작 스크립트 작성:
+
+```bash
+./start_truthlens.sh          # 전체 시작 + API 검증 + Firefox 열기
+./start_truthlens.sh --stop   # 전체 서비스 중지
+```
+
+- AI Core Backend (FastAPI, port 8000) + Frontend Dashboard (Vite, port 7001) 동시 시작
+- 26개 API 엔드포인트 라우팅 자동 검증 (8개 카테고리)
+- `Ctrl+C`로 전체 서비스 일괄 종료
+
+#### 변경 파일 요약
+
+| 영역 | 파일 수 | 주요 변경 |
+|------|--------|----------|
+| Backend (AI Core) | 4 | 직렬화 버그 수정, Celery fallback, XAI 엔드포인트, Report 캐시 |
+| Frontend (Dashboard) | 12 | XAI 워크스페이스 구현, 10개 페이지 런타임 오류 수정 |
+| Infrastructure | 1 | `start_truthlens.sh` 서비스 시작 스크립트 |
+| **Total** | **17 files** | **+620 / -334 lines** |
+
+---
+
+### 이전 업데이트 (2026-03-19)
 
 ### v4.0.0 — P0/P1 Multi-Agent Framework 확장 (8개 프레임워크 통합)
 

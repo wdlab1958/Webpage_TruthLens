@@ -273,15 +273,15 @@ export default function ProactiveDefensePage() {
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div>
                   <div className="text-xs text-gray-500">PSNR</div>
-                  <div className="text-lg font-bold text-gray-900 dark:text-white">{protectResult.psnr.toFixed(1)} dB</div>
+                  <div className="text-lg font-bold text-gray-900 dark:text-white">{(protectResult.psnr ?? 0).toFixed(1)} dB</div>
                 </div>
                 <div>
                   <div className="text-xs text-gray-500">SSIM</div>
-                  <div className="text-lg font-bold text-gray-900 dark:text-white">{protectResult.ssim.toFixed(4)}</div>
+                  <div className="text-lg font-bold text-gray-900 dark:text-white">{(protectResult.ssim ?? 0).toFixed(4)}</div>
                 </div>
                 <div>
                   <div className="text-xs text-gray-500">L-inf Norm</div>
-                  <div className="text-lg font-bold text-gray-900 dark:text-white">{protectResult.l_inf.toFixed(4)}</div>
+                  <div className="text-lg font-bold text-gray-900 dark:text-white">{(protectResult.l_inf ?? 0).toFixed(4)}</div>
                 </div>
               </div>
             </div>

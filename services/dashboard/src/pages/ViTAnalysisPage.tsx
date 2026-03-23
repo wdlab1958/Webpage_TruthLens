@@ -205,7 +205,7 @@ export default function ViTAnalysisPage() {
                         <div className="w-28 text-center text-gray-500 dark:text-gray-400 text-xs">
                           {new Date(r.timestamp).toLocaleDateString('ko-KR')}
                         </div>
-                        <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{r.swin_v2_score.toFixed(3)}</div>
+                        <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{(r.swin_v2_score ?? 0).toFixed(3)}</div>
                         <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{(r.cross_vit_score ?? 0).toFixed(3)}</div>
                         <div className="w-20 text-center font-mono text-gray-700 dark:text-gray-300">{(r.timm_score ?? 0).toFixed(3)}</div>
                         <div className="w-20 text-center font-mono font-bold text-gray-900 dark:text-white">{(r.ensemble_score ?? 0).toFixed(3)}</div>
@@ -255,7 +255,7 @@ export default function ViTAnalysisPage() {
                                         {verdictIcon(region.confidence > 0.7 ? 'fake' : 'uncertain')}
                                       </div>
                                       <p className="text-xs text-gray-500 mt-1">
-                                        bbox: [{region.bbox.join(', ')}] &middot; conf: {(region.confidence * 100).toFixed(1)}%
+                                        bbox: [{Array.isArray(region.bbox) ? region.bbox.join(', ') : String(region.bbox ?? '')}] &middot; conf: {((region.confidence ?? 0) * 100).toFixed(1)}%
                                       </p>
                                     </li>
                                   ))}
@@ -263,7 +263,7 @@ export default function ViTAnalysisPage() {
                               )}
                               <div className="mt-3 p-3 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
                                 <span className="text-xs text-gray-500">Temporal Consistency</span>
-                                <p className="text-lg font-bold text-gray-900 dark:text-white">{(r.temporal_consistency * 100).toFixed(1)}%</p>
+                                <p className="text-lg font-bold text-gray-900 dark:text-white">{((r.temporal_consistency ?? 0) * 100).toFixed(1)}%</p>
                               </div>
                             </div>
 

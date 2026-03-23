@@ -266,7 +266,7 @@ export default function ModelDistillationPage() {
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div>
                     <div className="text-xs text-gray-500">Accuracy</div>
-                    <div className="text-sm font-bold text-green-600">{(t.accuracy * 100).toFixed(1)}%</div>
+                    <div className="text-sm font-bold text-green-600">{((t.accuracy ?? 0) * 100).toFixed(1)}%</div>
                   </div>
                   <div>
                     <div className="text-xs text-gray-500">Size</div>
@@ -427,17 +427,17 @@ export default function ModelDistillationPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                      <HardDrive className="w-3 h-3" /> {m.size_mb.toFixed(1)}
+                      <HardDrive className="w-3 h-3" /> {(m.size_mb ?? 0).toFixed(1)}
                     </td>
                     <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                      <Timer className="w-3 h-3" /> {m.latency_ms.toFixed(1)}
+                      <Timer className="w-3 h-3" /> {(m.latency_ms ?? 0).toFixed(1)}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <div className="w-16 bg-gray-200 dark:bg-gray-600 rounded-full h-2">
                           <div className="h-2 rounded-full bg-green-500" style={{ width: `${m.accuracy * 100}%` }} />
                         </div>
-                        <span className="font-mono text-gray-700 dark:text-gray-300">{(m.accuracy * 100).toFixed(1)}%</span>
+                        <span className="font-mono text-gray-700 dark:text-gray-300">{((m.accuracy ?? 0) * 100).toFixed(1)}%</span>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">{new Date(m.timestamp).toLocaleDateString()}</td>
@@ -488,7 +488,7 @@ export default function ModelDistillationPage() {
                     </tr></thead>
                     <tbody className="divide-y dark:divide-gray-700">
                       {[
-                        { label: '정확도', teacher: `${(report.results.teacher_accuracy * 100).toFixed(1)}%`, student: `${(report.results.student_accuracy * 100).toFixed(1)}%`, change: `${report.results.accuracy_retention}% 유지`, good: report.results.accuracy_retention >= 95 },
+                        { label: '정확도', teacher: `${((report.results.teacher_accuracy ?? 0) * 100).toFixed(1)}%`, student: `${((report.results.student_accuracy ?? 0) * 100).toFixed(1)}%`, change: `${report.results.accuracy_retention ?? 0}% 유지`, good: (report.results.accuracy_retention ?? 0) >= 95 },
                         { label: '모델 크기', teacher: `${report.results.teacher_size_mb} MB`, student: `${report.results.student_size_mb} MB`, change: `${report.results.size_reduction}% 감소`, good: true },
                         { label: '추론 레이턴시', teacher: `${report.results.teacher_latency_ms} ms`, student: `${report.results.student_latency_ms} ms`, change: `${report.results.speedup}x 가속`, good: true },
                         { label: '학습 Loss', teacher: '-', student: `${report.results.training_loss_final}`, change: '-', good: report.results.training_loss_final < 0.05 },

@@ -248,7 +248,7 @@ export default function MCSimulationPage() {
           </button>
           {result && (
             <span className="text-sm text-gray-500">
-              {t('mcSim.elapsed')}: {(result.duration_ms / 1000).toFixed(1)}s
+              {t('mcSim.elapsed')}: {((result.duration_ms ?? 0) / 1000).toFixed(1)}s
               · {result.grid_search_combinations} {t('mcSim.combos')}
               · {result.config.mc_runs} MC runs
             </span>
@@ -275,7 +275,7 @@ export default function MCSimulationPage() {
                 <div className="grid grid-cols-3 gap-4 mb-4">
                   {(['w_visual', 'w_audio', 'w_biological'] as const).map((key) => {
                     const label = key.replace('w_', '');
-                    const val = result.decision.recommended_weights[key];
+                    const val = result.decision.recommended_weights[key] ?? 0;
                     const colors = { w_visual: 'bg-blue-500', w_audio: 'bg-green-500', w_biological: 'bg-purple-500' };
                     return (
                       <div key={key} className="bg-white rounded-lg p-3 border">
@@ -291,15 +291,15 @@ export default function MCSimulationPage() {
 
                 <div className="flex items-center gap-6 text-sm">
                   <span className="text-gray-600">
-                    MC F1: <strong>{result.decision.validation.mean_f1.toFixed(4)}</strong>
-                    <span className="text-gray-400"> ±{result.decision.validation.std_f1.toFixed(4)}</span>
+                    MC F1: <strong>{(result.decision.validation.mean_f1 ?? 0).toFixed(4)}</strong>
+                    <span className="text-gray-400"> ±{(result.decision.validation.std_f1 ?? 0).toFixed(4)}</span>
                   </span>
                   <span className="text-gray-600">
-                    90% CI: [{result.decision.validation.ci_lower.toFixed(4)}, {result.decision.validation.ci_upper.toFixed(4)}]
+                    90% CI: [{(result.decision.validation.ci_lower ?? 0).toFixed(4)}, {(result.decision.validation.ci_upper ?? 0).toFixed(4)}]
                   </span>
-                  <span className={result.vs_default.improvement_pct >= 0 ? 'text-green-600' : 'text-red-600'}>
+                  <span className={(result.vs_default.improvement_pct ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'}>
                     <TrendingUp className="w-3 h-3 inline" />
-                    {' '}{result.vs_default.improvement_pct >= 0 ? '+' : ''}{result.vs_default.improvement_pct.toFixed(2)}%
+                    {' '}{(result.vs_default.improvement_pct ?? 0) >= 0 ? '+' : ''}{(result.vs_default.improvement_pct ?? 0).toFixed(2)}%
                     {' '}{t('mcSim.vsDefault')}
                   </span>
                 </div>
@@ -322,7 +322,7 @@ export default function MCSimulationPage() {
                   {result.convergence.level}
                 </span>
                 <span className="text-sm text-gray-500">
-                  {t('mcSim.maxRange')}: {(result.convergence.max_range * 100).toFixed(1)}%
+                  {t('mcSim.maxRange')}: {((result.convergence.max_range ?? 0) * 100).toFixed(1)}%
                 </span>
               </div>
               <div className="space-y-2">
@@ -402,18 +402,18 @@ export default function MCSimulationPage() {
                           {idx === 0 && <span className="text-[10px] px-1.5 py-0.5 bg-yellow-100 text-yellow-700 rounded">#1</span>}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-center text-sm">{(m.w_visual * 100).toFixed(0)}%</td>
-                      <td className="px-4 py-3 text-center text-sm">{(m.w_audio * 100).toFixed(0)}%</td>
-                      <td className="px-4 py-3 text-center text-sm">{(m.w_biological * 100).toFixed(0)}%</td>
-                      <td className="px-4 py-3 text-center text-sm font-mono">{m.f1_score.toFixed(4)}</td>
+                      <td className="px-4 py-3 text-center text-sm">{((m.w_visual ?? 0) * 100).toFixed(0)}%</td>
+                      <td className="px-4 py-3 text-center text-sm">{((m.w_audio ?? 0) * 100).toFixed(0)}%</td>
+                      <td className="px-4 py-3 text-center text-sm">{((m.w_biological ?? 0) * 100).toFixed(0)}%</td>
+                      <td className="px-4 py-3 text-center text-sm font-mono">{(m.f1_score ?? 0).toFixed(4)}</td>
                       <td className="px-4 py-3 text-center text-sm font-mono">
                         {m.mean_f1?.toFixed(4) || '-'}
-                        {m.std_f1 ? <span className="text-gray-400 text-xs"> ±{m.std_f1.toFixed(4)}</span> : null}
+                        {m.std_f1 ? <span className="text-gray-400 text-xs"> ±{(m.std_f1 ?? 0).toFixed(4)}</span> : null}
                       </td>
                       <td className="px-4 py-3 text-center text-sm">
                         {m.stability ? (
-                          <span className={m.stability >= 0.99 ? 'text-green-600' : m.stability >= 0.97 ? 'text-yellow-600' : 'text-red-600'}>
-                            {(m.stability * 100).toFixed(2)}%
+                          <span className={(m.stability ?? 0) >= 0.99 ? 'text-green-600' : (m.stability ?? 0) >= 0.97 ? 'text-yellow-600' : 'text-red-600'}>
+                            {((m.stability ?? 0) * 100).toFixed(2)}%
                           </span>
                         ) : '-'}
                       </td>
@@ -460,7 +460,7 @@ export default function MCSimulationPage() {
                       <div key={b.label}>
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs text-gray-500">{b.label}</span>
-                          <span className="text-xs font-bold">{b.val.toFixed(1)}/{b.max}</span>
+                          <span className="text-xs font-bold">{(b.val ?? 0).toFixed(1)}/{b.max}</span>
                         </div>
                         <div className="bg-gray-200 rounded-full h-2">
                           <div className={`${b.color} h-2 rounded-full`} style={{ width: `${(b.val / b.max) * 100}%` }} />
@@ -469,9 +469,9 @@ export default function MCSimulationPage() {
                     ))}
                   </div>
                   <div className="mt-3 flex gap-6 text-xs text-gray-500">
-                    <span>FPR: {(m.fpr * 100).toFixed(1)}%</span>
-                    <span>Uncertain: {(m.uncertain_rate * 100).toFixed(1)}%</span>
-                    {m.ci_lower != null && <span>90% CI: [{m.ci_lower.toFixed(4)}, {m.ci_upper.toFixed(4)}]</span>}
+                    <span>FPR: {((m.fpr ?? 0) * 100).toFixed(1)}%</span>
+                    <span>Uncertain: {((m.uncertain_rate ?? 0) * 100).toFixed(1)}%</span>
+                    {m.ci_lower != null && <span>90% CI: [{(m.ci_lower ?? 0).toFixed(4)}, {(m.ci_upper ?? 0).toFixed(4)}]</span>}
                   </div>
                 </div>
               );
@@ -487,7 +487,7 @@ export default function MCSimulationPage() {
                 <p className="text-sm font-mono">
                   V={result.vs_default.current.visual} A={result.vs_default.current.audio} B={result.vs_default.current.biological}
                 </p>
-                <p className="text-sm text-gray-500 mt-1">MC F1: {result.vs_default.current_mc_f1.toFixed(4)}</p>
+                <p className="text-sm text-gray-500 mt-1">MC F1: {(result.vs_default.current_mc_f1 ?? 0).toFixed(4)}</p>
               </div>
               <div className="text-center px-6">
                 <AlertTriangle className="w-5 h-5 text-gray-300 mx-auto" />
@@ -496,14 +496,14 @@ export default function MCSimulationPage() {
               <div className="flex-1">
                 <p className="text-xs text-gray-500 mb-1">{t('mcSim.optimized')}</p>
                 <p className="text-sm font-mono">
-                  V={result.decision.recommended_weights.w_visual.toFixed(2)}{' '}
-                  A={result.decision.recommended_weights.w_audio.toFixed(2)}{' '}
-                  B={result.decision.recommended_weights.w_biological.toFixed(2)}
+                  V={(result.decision.recommended_weights.w_visual ?? 0).toFixed(2)}{' '}
+                  A={(result.decision.recommended_weights.w_audio ?? 0).toFixed(2)}{' '}
+                  B={(result.decision.recommended_weights.w_biological ?? 0).toFixed(2)}
                 </p>
                 <p className="text-sm mt-1">
-                  MC F1: <strong>{result.decision.validation.mean_f1.toFixed(4)}</strong>
-                  <span className={`ml-2 font-bold ${result.vs_default.improvement_pct >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    ({result.vs_default.improvement_pct >= 0 ? '+' : ''}{result.vs_default.improvement_pct.toFixed(2)}%)
+                  MC F1: <strong>{(result.decision.validation.mean_f1 ?? 0).toFixed(4)}</strong>
+                  <span className={`ml-2 font-bold ${(result.vs_default.improvement_pct ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    ({(result.vs_default.improvement_pct ?? 0) >= 0 ? '+' : ''}{(result.vs_default.improvement_pct ?? 0).toFixed(2)}%)
                   </span>
                 </p>
               </div>
@@ -518,7 +518,7 @@ export default function MCSimulationPage() {
                 시뮬레이션 결과 종합 리포트
               </h3>
               <p className="text-xs text-gray-500 mt-1">
-                실행 시간: {new Date().toLocaleString()} · 소요: {(result.duration_ms / 1000).toFixed(1)}초 · {result.grid_search_combinations}개 조합 탐색
+                실행 시간: {new Date().toLocaleString()} · 소요: {((result.duration_ms ?? 0) / 1000).toFixed(1)}초 · {result.grid_search_combinations}개 조합 탐색
               </p>
             </div>
             <div className="p-6 space-y-6">
@@ -546,9 +546,9 @@ export default function MCSimulationPage() {
                     </tr></thead>
                     <tbody className="divide-y">
                       {[
-                        { label: 'Visual', def: result.vs_default.current.visual, opt: result.decision.recommended_weights.w_visual },
-                        { label: 'Audio', def: result.vs_default.current.audio, opt: result.decision.recommended_weights.w_audio },
-                        { label: 'Biological', def: result.vs_default.current.biological, opt: result.decision.recommended_weights.w_biological },
+                        { label: 'Visual', def: result.vs_default.current.visual ?? 0, opt: result.decision.recommended_weights.w_visual ?? 0 },
+                        { label: 'Audio', def: result.vs_default.current.audio ?? 0, opt: result.decision.recommended_weights.w_audio ?? 0 },
+                        { label: 'Biological', def: result.vs_default.current.biological ?? 0, opt: result.decision.recommended_weights.w_biological ?? 0 },
                       ].map(row => {
                         const diff = row.opt - row.def;
                         return (
@@ -564,10 +564,10 @@ export default function MCSimulationPage() {
                       })}
                       <tr className="bg-indigo-50 font-bold">
                         <td className="px-3 py-2">MC F1 Score</td>
-                        <td className="px-3 py-2 text-center font-mono">{result.vs_default.current_mc_f1.toFixed(4)}</td>
-                        <td className="px-3 py-2 text-center font-mono">{result.decision.validation.mean_f1.toFixed(4)}</td>
-                        <td className={`px-3 py-2 text-center font-mono ${result.vs_default.improvement_pct >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {result.vs_default.improvement_pct >= 0 ? '+' : ''}{result.vs_default.improvement_pct.toFixed(2)}%
+                        <td className="px-3 py-2 text-center font-mono">{(result.vs_default.current_mc_f1 ?? 0).toFixed(4)}</td>
+                        <td className="px-3 py-2 text-center font-mono">{(result.decision.validation.mean_f1 ?? 0).toFixed(4)}</td>
+                        <td className={`px-3 py-2 text-center font-mono ${(result.vs_default.improvement_pct ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          {(result.vs_default.improvement_pct ?? 0) >= 0 ? '+' : ''}{(result.vs_default.improvement_pct ?? 0).toFixed(2)}%
                         </td>
                       </tr>
                     </tbody>
@@ -591,7 +591,7 @@ export default function MCSimulationPage() {
                             <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold border ${GRADE_COLORS[m.reliability_grade] || 'bg-gray-100'}`}>{m.reliability_grade}</span>
                           </span>
                           <span className="text-sm font-mono font-bold">
-                            F1: {m.f1_score.toFixed(4)} · MC: {(m.mean_f1 || 0).toFixed(4)}±{(m.std_f1 || 0).toFixed(4)}
+                            F1: {(m.f1_score ?? 0).toFixed(4)} · MC: {(m.mean_f1 || 0).toFixed(4)}±{(m.std_f1 || 0).toFixed(4)}
                           </span>
                         </div>
                         <div className="w-full bg-gray-200 rounded-full h-3">
@@ -620,7 +620,7 @@ export default function MCSimulationPage() {
                      result.convergence.level === 'MEDIUM' ? '보통 (MEDIUM) — 대체로 안정적' :
                      '낮음 (LOW) — 방법 간 차이가 큼'}
                   </span>
-                  <span className="text-sm text-gray-500">최대 편차: {(result.convergence.max_range * 100).toFixed(1)}%</span>
+                  <span className="text-sm text-gray-500">최대 편차: {((result.convergence.max_range ?? 0) * 100).toFixed(1)}%</span>
                 </div>
               </div>
 
@@ -630,10 +630,10 @@ export default function MCSimulationPage() {
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-gray-700 space-y-2">
                   <p><strong>적용 전략:</strong> {STRATEGY_LABELS[result.decision.strategy] || result.decision.strategy}</p>
                   <p><strong>근거:</strong> {result.decision.reason}</p>
-                  <p><strong>90% 신뢰구간:</strong> [{result.decision.validation.ci_lower.toFixed(4)}, {result.decision.validation.ci_upper.toFixed(4)}]</p>
+                  <p><strong>90% 신뢰구간:</strong> [{(result.decision.validation.ci_lower ?? 0).toFixed(4)}, {(result.decision.validation.ci_upper ?? 0).toFixed(4)}]</p>
                   <p><strong>성능 개선:</strong>
-                    <span className={`ml-1 font-bold ${result.vs_default.improvement_pct >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {result.vs_default.improvement_pct >= 0 ? '+' : ''}{result.vs_default.improvement_pct.toFixed(2)}% (기본값 대비)
+                    <span className={`ml-1 font-bold ${(result.vs_default.improvement_pct ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                      {(result.vs_default.improvement_pct ?? 0) >= 0 ? '+' : ''}{(result.vs_default.improvement_pct ?? 0).toFixed(2)}% (기본값 대비)
                     </span>
                   </p>
                   <p className="text-xs text-gray-400 mt-2">※ "가중치 적용" 버튼을 클릭하면 Agent Settings의 Fusion 탭에 추천 가중치가 즉시 반영됩니다.</p>

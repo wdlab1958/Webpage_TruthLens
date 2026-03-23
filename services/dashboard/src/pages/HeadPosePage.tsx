@@ -211,7 +211,7 @@ export default function HeadPosePage() {
                   <item.icon className={clsx('w-5 h-5 mx-auto mb-1', item.color)} />
                   <div className="text-xs text-gray-500 dark:text-gray-400">{item.label}</div>
                   <div className="text-lg font-bold text-gray-900 dark:text-white mt-0.5">
-                    {item.value.toFixed(2)}<span className="text-xs text-gray-400 ml-0.5">{item.unit}</span>
+                    {(item.value ?? 0).toFixed(2)}<span className="text-xs text-gray-400 ml-0.5">{item.unit}</span>
                   </div>
                 </div>
               ))}
@@ -243,10 +243,10 @@ export default function HeadPosePage() {
                         className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                       >
                         <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.inertia_score))}>{(r.inertia_score * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pose_expression_correlation))}>{(r.pose_expression_correlation * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', anomalyColor(r.jerk_anomaly_ratio))}>{(r.jerk_anomaly_ratio * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.angular_velocity_consistency))}>{(r.angular_velocity_consistency * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.inertia_score ?? 0))}>{((r.inertia_score ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pose_expression_correlation ?? 0))}>{((r.pose_expression_correlation ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', anomalyColor(r.jerk_anomaly_ratio ?? 0))}>{((r.jerk_anomaly_ratio ?? 0) * 100).toFixed(1)}%</span>
+                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.angular_velocity_consistency ?? 0))}>{((r.angular_velocity_consistency ?? 0) * 100).toFixed(1)}%</span>
                         <span className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</span>
                         <span className="px-4 py-3">
                           {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
@@ -273,15 +273,15 @@ export default function HeadPosePage() {
                               </div>
                               <div className="p-2 rounded bg-gray-50 dark:bg-gray-700 text-center">
                                 <div className="text-xs text-gray-400">X</div>
-                                <div className="font-bold text-gray-900 dark:text-white">{r.displacement.x.toFixed(2)}</div>
+                                <div className="font-bold text-gray-900 dark:text-white">{(r.displacement?.x ?? 0).toFixed(2)}</div>
                               </div>
                               <div className="p-2 rounded bg-gray-50 dark:bg-gray-700 text-center">
                                 <div className="text-xs text-gray-400">Y</div>
-                                <div className="font-bold text-gray-900 dark:text-white">{r.displacement.y.toFixed(2)}</div>
+                                <div className="font-bold text-gray-900 dark:text-white">{(r.displacement?.y ?? 0).toFixed(2)}</div>
                               </div>
                               <div className="p-2 rounded bg-gray-50 dark:bg-gray-700 text-center">
                                 <div className="text-xs text-gray-400">Z</div>
-                                <div className="font-bold text-gray-900 dark:text-white">{r.displacement.z.toFixed(2)}</div>
+                                <div className="font-bold text-gray-900 dark:text-white">{(r.displacement?.z ?? 0).toFixed(2)}</div>
                               </div>
                             </div>
                           </div>
@@ -305,7 +305,7 @@ export default function HeadPosePage() {
                                     </div>
                                   </div>
                                   <span className="font-mono text-gray-400 w-28 text-right">
-                                    a:{vt.angular_velocity.toFixed(1)} l:{vt.linear_velocity.toFixed(1)} acc:{vt.acceleration.toFixed(1)}
+                                    a:{(vt.angular_velocity ?? 0).toFixed(1)} l:{(vt.linear_velocity ?? 0).toFixed(1)} acc:{(vt.acceleration ?? 0).toFixed(1)}
                                   </span>
                                 </div>
                               ))}
@@ -350,7 +350,7 @@ export default function HeadPosePage() {
                                     <div className="text-xs text-gray-500 dark:text-gray-400">예상: {pe.expected_pose}</div>
                                   </div>
                                   <div className="flex items-center gap-2">
-                                    <span className="text-xs font-mono text-gray-600 dark:text-gray-400">편차: {pe.actual_deviation.toFixed(2)}</span>
+                                    <span className="text-xs font-mono text-gray-600 dark:text-gray-400">편차: {(pe.actual_deviation ?? 0).toFixed(2)}</span>
                                     <span className={clsx('px-1.5 py-0.5 rounded text-xs font-medium', pe.is_natural ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400')}>
                                       {pe.is_natural ? '자연' : '부자연'}
                                     </span>
