@@ -1355,59 +1355,106 @@ async def get_model_map():
     }
 
 
+# ── ADAG Agent Harness (보고서 §4 구현) ──────────────────────────────
+
+_adag_harness = None
+
+def _get_harness():
+    global _adag_harness
+    if _adag_harness is None:
+        try:
+            from agents.adag_harness import TruthLensHarness
+            _adag_harness = TruthLensHarness()
+            # 이미 초기화된 detector가 있으면 주입
+            if detector:
+                _adag_harness.set_detector(detector)
+            logger.info("ADAG Agent Harness initialized")
+        except Exception as e:
+            logger.warning(f"ADAG Harness init failed: {e}")
+    return _adag_harness
+
+
 @app.get("/ai/adag/status")
 async def get_adag_status():
-    """Return ADAG Red Team system status."""
-    return {
-        "connected": True,
-        "version": "1.2.0",
-        "last_sync": "2026-03-05T15:00:00",
-        "modules": {
-            "BiologicalSignalInjector": {"enabled": True, "status": "ready"},
-            "GANFingerprintDisruptor": {"enabled": True, "status": "ready"},
-            "TemporalManipulator": {"enabled": True, "status": "ready"},
-            "TextHumanizer": {"enabled": False, "status": "disabled"},
-        },
-    }
+    """ADAG Agent Harness 시스템 상태 반환."""
+    harness = _get_harness()
+    if harness:
+        return harness.get_status()
+    return {"connected": False, "version": "2.0.0-harness", "modules": {}, "error": "Harness not initialized"}
 
 
 @app.get("/ai/adag/results")
-async def get_adag_results():
-    """Return ADAG red team test results (dev stub)."""
-    return {
-        "items": [
-            {
-                "test_id": "rt-001",
-                "date": "2026-03-04T14:20:00",
-                "attack_type": "BiologicalSignalInjector",
-                "original_verdict": "FAKE",
-                "post_attack_verdict": "REAL",
-                "evasion_success": True,
-            },
-            {
-                "test_id": "rt-002",
-                "date": "2026-03-04T14:35:00",
-                "attack_type": "GANFingerprintDisruptor",
-                "original_verdict": "FAKE",
-                "post_attack_verdict": "FAKE",
-                "evasion_success": False,
-            },
-        ],
-        "total": 2,
-        "summary": {"total_tests": 2, "evasion_rate": 0.5, "most_vulnerable": "BiologicalSignalInjector"},
-    }
+async def get_adag_results(page: int = 1, limit: int = 20):
+    """ADAG 레드팀 테스트 결과 목록."""
+    harness = _get_harness()
+    if harness:
+        return harness.get_results(page=page, limit=limit)
+    return {"results": [], "total": 0, "summary": {}}
 
 
 @app.post("/ai/adag/run")
-async def run_adag_test(req: dict):
-    """Trigger ADAG red team test (dev stub)."""
+async def run_adag_test(req: dict, background_tasks: BackgroundTasks):
+    """ADAG 레드팀 테스트 실행 (Agent Harness 기반)."""
+    harness = _get_harness()
+    if not harness:
+        raise HTTPException(503, "ADAG Harness not available")
+
+    from agents.adag_harness import AttackPayload
+
     attack_type = req.get("attack_type", "BiologicalSignalInjector")
+    params = req.get("params", {})
+    media_path = req.get("media_path")
+    mode = req.get("mode", "single")
+    text_content = req.get("text_content")
+    run_id = str(uuid.uuid4())
+
+    # 미디어 경로: 제공되지 않으면 가장 최근 업로드 파일 사용
+    if not media_path:
+        uploads = sorted(UPLOAD_DIR.glob("*.*"), key=lambda f: f.stat().st_mtime, reverse=True)
+        media_files = [f for f in uploads if f.suffix.lower() in (".mp4", ".avi", ".mov", ".jpg", ".png")]
+        media_path = str(media_files[0]) if media_files else None
+
+    if not media_path and mode != "single":
+        raise HTTPException(400, "No media file available for testing")
+
+    payload = AttackPayload(
+        media_path=media_path or "",
+        media_type="auto",
+        params=params,
+        run_id=run_id,
+        text_content=text_content,
+    )
+
+    async def _execute():
+        try:
+            if mode == "composite":
+                agents = req.get("agents", ["BiologicalSignalInjector", "GANFingerprintDisruptor",
+                                             "TemporalManipulator", "TextHumanizer"])
+                await harness.run_composite(agents, payload)
+            else:
+                await harness.run_single(attack_type, payload)
+        except Exception as e:
+            logger.error(f"ADAG harness run failed: {e}")
+
+    background_tasks.add_task(_execute)
+
     return {
-        "test_id": f"rt-{uuid.uuid4().hex[:6]}",
+        "run_id": run_id,
         "status": "queued",
+        "mode": mode,
         "attack_type": attack_type,
-        "message": "Red team test queued for execution.",
+        "message": f"Agent Harness {mode} test queued.",
     }
+
+
+@app.get("/ai/adag/trace/{run_id}")
+async def get_adag_trace(run_id: str):
+    """특정 실행의 트레이스 이벤트 반환."""
+    harness = _get_harness()
+    if not harness:
+        return {"run_id": run_id, "events": []}
+    events = harness.trace_logger.get_trace(run_id)
+    return {"run_id": run_id, "events": events, "total": len(events)}
 
 
 # ── Monte Carlo Fusion Simulation ────────────────────────────────────

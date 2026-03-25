@@ -14,7 +14,8 @@
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-38-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-52%20tools-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--03--23-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--03--25-green.svg)
+![Harness](https://img.shields.io/badge/Agent%20Harness-ADAG%20Red%20Team-red.svg)
 
 차세대 멀티모달 에이전틱 AI 기반 딥페이크 탐지 시스템
 
@@ -33,9 +34,68 @@
 
 ---
 
-## 최근 업데이트 (2026-03-23)
+## 최근 업데이트 (2026-03-25)
 
-**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 23, 2026**
+**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 25, 2026**
+
+### v4.2.0 — ADAG Agent Harness Engineering + XAI 워크스페이스 + 파이프라인 안정화
+
+TruthLens v4.2.0은 **ADAG Agent Harness 제어 프레임워크를 구현**하여 4개 ADAG 레드팀 모듈을 에이전틱 행위자(Agentic Actor)로 래핑하고, 17노드 LangGraph 탐지 파이프라인을 SUT(System Under Test)로 설정하여 **재현 가능한 적대적 공격 벤치마크 체계**를 확립한 릴리스입니다.
+
+#### ADAG Agent Harness Engineering (신규)
+
+`truthlens_adag_harness_report.docx` 통합설계 보고서 기준 구현.
+
+**5-Layer Architecture (보고서 §2.1)**
+
+```
+L0 제어  │ HarnessRunner    — 실행 흐름 제어, 타임아웃, 세션 관리
+L1 관찰  │ TraceLogger      — JSONL append-only + SHA-256 해시 체인 무결성
+L2 평가  │ EvaluatorSuite   — DER/회피율/품질/레이턴시 자동 산출
+L3 공격  │ ADAG 4 Agents    — BSI/GFD/TM/TH 표준 인터페이스 래핑
+L4 탐지  │ TruthLens SUT    — 17노드 LangGraph StateGraph 탐지 파이프라인
+```
+
+**Agent Harness 패키지** (`services/ai-core/src/agents/adag_harness/`):
+
+| 파일 | 역할 | 보고서 섹션 |
+|------|------|------------|
+| `base_agent.py` | AttackPayload, AgentResult, HarnessResult, BaseADAGAgent 추상 클래스 | §3.1 |
+| `agents.py` | BSIAgent, GFDAgent, TMAgent, THAgent — 기존 ADAG 모듈 래핑 | §3.2–3.5 |
+| `harness_runner.py` | TruthLensHarness — Single/Composite/Regression 3모드 실행 엔진 | §4.1, §6.1 |
+| `trace_logger.py` | JSONL append-only 로거 + SHA-256 해시 체인 감사 추적 | §4.2 |
+| `evaluator.py` | EvaluatorSuite — DER(Detection Evasion Rate) 자동 평가 | §4.3 |
+
+**3가지 실행 모드 (보고서 §6.1)**
+
+| 모드 | 설명 | 활용 |
+|------|------|------|
+| **Single** | 단일 모듈 격리 실행 | BSI 50% 회피율 재검증, 모듈별 성능 튜닝 |
+| **Composite** | BSI→GFD→TM→TH 순차 파이프라인 | 복합 공격 최악 시나리오 시뮬레이션 |
+| **Regression** | 버전 업 시 이전 대비 성능 델타 측정 | CI/CD 자동 회귀 테스트 연동 |
+
+**신규 API 엔드포인트**
+
+| Method | Path | 설명 |
+|--------|------|------|
+| `GET` | `/ai/adag/status` | Harness + 4모듈 상태 (실제 연결) |
+| `GET` | `/ai/adag/results` | 테스트 결과 목록 + 요약 통계 |
+| `POST` | `/ai/adag/run` | Single/Composite 비동기 실행 |
+| `GET` | `/ai/adag/trace/{run_id}` | 트레이스 이벤트 + 무결성 검증 |
+
+**검증 결과** (BSI Single 모드, wdlee.mp4):
+
+```
+harness_start    → detection_original (REAL, conf 0.744, 92s)
+attack_start     → BSI rPPG 주입 (1.38s)
+attack_end       → detection_adversarial (REAL, conf 0.869, 75s)
+evaluation       → DER: -16.77% (회피 실패 — 원본이 REAL이므로 정상)
+harness_end      → 총 169초, SHA-256 해시 체인 무결성 전체 OK ✓
+```
+
+---
+
+### 이전 업데이트 (2026-03-23)
 
 ### v4.1.0 — LangGraph 파이프라인 안정화 + XAI 심층 분석 워크스페이스 + 대시보드 런타임 오류 수정
 

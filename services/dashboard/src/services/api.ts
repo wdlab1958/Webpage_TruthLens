@@ -194,8 +194,10 @@ export const inferenceApi = {
 
 export const adagApi = {
   getStatus: () => api.get('/adag/status'),
-  getResults: () => api.get('/adag/results'),
+  getResults: (page?: number, limit?: number) =>
+    api.get('/adag/results', { params: { page: page ?? 1, limit: limit ?? 20 } }),
   runTest: (data: any) => api.post('/adag/run', data),
+  getTrace: (runId: string) => api.get(`/adag/trace/${runId}`),
 };
 
 export const mcSimApi = {
