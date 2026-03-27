@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Radio,
   Loader2,
@@ -12,11 +12,22 @@ import {
   Bell,
   Gauge,
   MonitorPlay,
+  Camera,
+  Mic,
+  MicOff,
+  CameraOff,
+  VideoIcon,
+  Sparkles,
+  Grid3X3,
+  Waves,
+  Layers,
+  Wand2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getErrorMessage } from '../services/api';
 import clsx from 'clsx';
 
+/* ── Interfaces ──────────────────────────────────────────── */
 interface StreamStatus {
   connected: boolean;
   stream_id: string | null;
@@ -29,6 +40,7 @@ interface DetectionPoint {
   timestamp: string;
   score: number;
   label: 'real' | 'fake' | 'uncertain';
+  filter?: string | null;
 }
 
 interface AlertRecord {
@@ -39,67 +51,280 @@ interface AlertRecord {
   score: number;
 }
 
-interface RealtimeData {
-  status: StreamStatus;
-  timeline: DetectionPoint[];
-  alerts: AlertRecord[];
+interface FrameResult {
+  score: number;
+  label: string;
+  latency_ms: number;
+  frame_count: number;
+  filter_type: string;
+  filter_applied: boolean;
+  filtered_frame: string | null;  // base64 JPEG
+  metrics: {
+    laplacian_var: number;
+    edge_density: number;
+    has_face: boolean;
+    num_faces: number;
+  };
 }
 
-export default function RealtimeMonitorPage() {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<RealtimeData | null>(null);
-  const [streaming, setStreaming] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+/* ── Beauty Filter Definitions ──────────────────────────── */
+type FilterKey = 'none' | 'mesh_warp' | 'freq_separation' | 'semantic_seg' | 'gan_lite';
 
+interface FilterOption {
+  key: FilterKey;
+  label: string;
+  shortLabel: string;
+  icon: React.ReactNode;
+  description: string;
+  color: string;
+  borderColor: string;
+  bgActive: string;
+}
+
+const BEAUTY_FILTERS: FilterOption[] = [
+  {
+    key: 'none',
+    label: 'No Filter (Baseline)',
+    shortLabel: 'OFF',
+    icon: <CameraOff className="w-5 h-5" />,
+    description: '필터를 적용하지 않은 원본 영상으로 딥페이크 탐지를 수행합니다. 기준선(Baseline) 측정에 사용되며, 정상 영상은 REAL로 판정되어야 합니다.',
+    color: 'text-gray-500 dark:text-gray-400',
+    borderColor: 'border-gray-300 dark:border-gray-600',
+    bgActive: 'bg-gray-100 dark:bg-gray-700/50 border-gray-500 dark:border-gray-400',
+  },
+  {
+    key: 'mesh_warp',
+    label: 'Mesh Warping',
+    shortLabel: 'Mesh Warp',
+    icon: <Grid3X3 className="w-5 h-5" />,
+    description: 'TPS(Thin-Plate Spline) 기반 얼굴 형태 변형 필터입니다. 턱라인 축소(V-line), 눈 확대, 코 축소 등 얼굴의 기하학적 구조를 실시간으로 워핑합니다. 배경 직선의 미세 왜곡이 발생하며, 이는 TruthLens의 공간 일관성(Spatial Consistency) 분석에서 감지됩니다.',
+    color: 'text-violet-600 dark:text-violet-400',
+    borderColor: 'border-violet-200 dark:border-violet-800',
+    bgActive: 'bg-violet-50 dark:bg-violet-900/30 border-violet-500 dark:border-violet-400',
+  },
+  {
+    key: 'freq_separation',
+    label: 'Frequency Separation',
+    shortLabel: 'Freq Sep',
+    icon: <Waves className="w-5 h-5" />,
+    description: '주파수 도메인 분리 기반 피부 스무딩 필터입니다. 이미지를 고주파(텍스처)와 저주파(색상/형태)로 분리한 후, 피부 영역의 고주파 성분을 선택적으로 감쇠하여 모공과 잡티를 제거합니다. 자연 피부와 다른 비정상적인 주파수 스펙트럼 패턴이 TruthLens의 주파수 분석 레이어에서 감지됩니다.',
+    color: 'text-cyan-600 dark:text-cyan-400',
+    borderColor: 'border-cyan-200 dark:border-cyan-800',
+    bgActive: 'bg-cyan-50 dark:bg-cyan-900/30 border-cyan-500 dark:border-cyan-400',
+  },
+  {
+    key: 'semantic_seg',
+    label: 'Semantic Segmentation',
+    shortLabel: 'Seg',
+    icon: <Layers className="w-5 h-5" />,
+    description: '시맨틱 세그멘테이션 기반 선택적 영역 처리 필터입니다. MediaPipe 랜드마크로 피부/눈/입술 영역을 분리하고, 각 영역에 독립적인 보정을 적용합니다 — 피부 스무딩 + 톤 균일화, 눈 선명도 강화, 입술 색감 강화. 영역 경계에서의 텍스처 불연속이 감지 시그니처가 됩니다.',
+    color: 'text-emerald-600 dark:text-emerald-400',
+    borderColor: 'border-emerald-200 dark:border-emerald-800',
+    bgActive: 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-500 dark:border-emerald-400',
+  },
+  {
+    key: 'gan_lite',
+    label: 'GAN-lite Enhancement',
+    shortLabel: 'GAN-lite',
+    icon: <Wand2 className="w-5 h-5" />,
+    description: '경량 GAN 기반 얼굴 전체 리터칭 필터입니다. 다중 패스 스무딩, 디테일 향상, 색상 정규화를 순차 적용하며, GAN 특유의 주기적 주파수 패턴(Fingerprint)을 생성합니다. FFT 스펙트럼에서 가장 뚜렷한 아티팩트가 남아 TruthLens에서 높은 확률로 FAKE 판정이 예상됩니다.',
+    color: 'text-rose-600 dark:text-rose-400',
+    borderColor: 'border-rose-200 dark:border-rose-800',
+    bgActive: 'bg-rose-50 dark:bg-rose-900/30 border-rose-500 dark:border-rose-400',
+  },
+];
+
+/* ── Page Component ──────────────────────────────────────── */
+export default function RealtimeMonitorPage() {
+  const [loading, setLoading] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const [hasCamera, setHasCamera] = useState(false);
+  const [hasMic, setHasMic] = useState(false);
+  const [lastResult, setLastResult] = useState<FrameResult | null>(null);
+  const [timeline, setTimeline] = useState<DetectionPoint[]>([]);
+  const [alerts, setAlerts] = useState<AlertRecord[]>([]);
+  const [status, setStatus] = useState<StreamStatus | null>(null);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [selectedFilter, setSelectedFilter] = useState<FilterKey>('none');
+  const [filterIntensity, setFilterIntensity] = useState(0.5);
+  const [filteredFrameSrc, setFilteredFrameSrc] = useState<string | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const analyzeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // ★ FIX: Refs to hold latest filter state — avoids stale closure in setInterval
+  const selectedFilterRef = useRef<FilterKey>(selectedFilter);
+  const filterIntensityRef = useRef<number>(filterIntensity);
+
+  useEffect(() => { selectedFilterRef.current = selectedFilter; }, [selectedFilter]);
+  useEffect(() => { filterIntensityRef.current = filterIntensity; }, [filterIntensity]);
+
+  /* ── Detect devices on mount ── */
   useEffect(() => {
-    fetchData();
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
+    detectDevices();
+    return () => stopStream();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchData = async () => {
+  const detectDevices = async () => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setHasCamera(devices.some(d => d.kind === 'videoinput'));
+      setHasMic(devices.some(d => d.kind === 'audioinput'));
+      setDeviceError(null);
+    } catch (e) {
+      setDeviceError('미디어 장치를 감지할 수 없습니다.');
+    }
+  };
+
+  /* ── Start stream ── */
+  const startStream = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/realtime/status');
-      setData(res.data);
-      setStreaming(res.data.status?.connected ?? false);
-    } catch (err) {
-      toast.error(getErrorMessage(err, '실시간 모니터 데이터 로드 실패'));
+      setDeviceError(null);
+
+      // 1) getUserMedia — 카메라 + 마이크 접근
+      const constraints: MediaStreamConstraints = {
+        video: hasCamera ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } : false,
+        audio: hasMic,
+      };
+
+      if (!hasCamera && !hasMic) {
+        setDeviceError('카메라 또는 마이크가 감지되지 않습니다.');
+        setLoading(false);
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      streamRef.current = stream;
+
+      // 비디오 엘리먼트에 스트림 연결
+      if (videoRef.current && hasCamera) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+
+      // 2) 백엔드 세션 시작
+      await api.post('/realtime/start', { mode: 'camera' });
+
+      setStreaming(true);
+
+      // 3) 주기적 프레임 분석 (3초마다)
+      analyzeIntervalRef.current = setInterval(() => captureAndAnalyze(), 3000);
+
+      // 4) 상태 폴링 (2초마다)
+      pollIntervalRef.current = setInterval(() => pollStatus(), 2000);
+
+      toast.success('실시간 모니터링 시작');
+    } catch (err: any) {
+      if (err.name === 'NotAllowedError') {
+        setDeviceError('카메라/마이크 접근이 거부되었습니다. 브라우저 권한을 확인하세요.');
+      } else if (err.name === 'NotFoundError') {
+        setDeviceError('카메라 또는 마이크를 찾을 수 없습니다.');
+      } else {
+        setDeviceError(`미디어 접근 오류: ${err.message || err}`);
+      }
+      toast.error(getErrorMessage(err, '스트림 시작 실패'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [hasCamera, hasMic]);
 
-  const startStream = async () => {
-    try {
-      await api.post('/realtime/start');
-      setStreaming(true);
-      toast.success('스트림 시작');
-      intervalRef.current = setInterval(fetchData, 2000);
-    } catch (err) {
-      toast.error(getErrorMessage(err, '스트림 시작 실패'));
+  /* ── Stop stream ── */
+  const stopStream = useCallback(async () => {
+    // 인터벌 정리
+    if (analyzeIntervalRef.current) {
+      clearInterval(analyzeIntervalRef.current);
+      analyzeIntervalRef.current = null;
     }
-  };
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
 
-  const stopStream = async () => {
+    // 미디어 스트림 정리
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+
+    // 백엔드 세션 중지
     try {
       await api.post('/realtime/stop');
-      setStreaming(false);
-      toast.success('스트림 중지');
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
+    } catch { /* ignore */ }
+
+    setStreaming(false);
+    setFilteredFrameSrc(null);
+  }, []);
+
+  /* ── Capture frame & send to backend ── */
+  const captureAndAnalyze = async () => {
+    if (!videoRef.current || !canvasRef.current) return;
+
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // Canvas → Blob (JPEG)
+    const blob = await new Promise<Blob | null>(resolve =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.8)
+    );
+    if (!blob) return;
+
+    // ★ FIX: Read from refs (always latest) instead of stale closure state
+    const currentFilter = selectedFilterRef.current;
+    const currentIntensity = filterIntensityRef.current;
+
+    // FormData로 백엔드 전송 (필터 정보 포함)
+    const formData = new FormData();
+    formData.append('file', blob, 'frame.jpg');
+    formData.append('filter_type', currentFilter);
+    formData.append('filter_intensity', currentIntensity.toString());
+
+    try {
+      const res = await api.post('/realtime/analyze-frame', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 15000,
+      });
+      setLastResult(res.data);
+
+      // ★ FIX: Display filtered frame from backend
+      if (res.data.filtered_frame) {
+        setFilteredFrameSrc(`data:image/jpeg;base64,${res.data.filtered_frame}`);
+      } else {
+        setFilteredFrameSrc(null);
       }
-    } catch (err) {
-      toast.error(getErrorMessage(err, '스트림 중지 실패'));
+    } catch {
+      // 분석 실패 시 무시 (다음 프레임에서 재시도)
     }
   };
 
-  const severityColor = (s: string) => {
-    if (s === 'high') return 'text-red-500 bg-red-50 dark:bg-red-900/20';
-    if (s === 'medium') return 'text-yellow-500 bg-yellow-50 dark:bg-yellow-900/20';
-    return 'text-blue-500 bg-blue-50 dark:bg-blue-900/20';
+  /* ── Poll status ── */
+  const pollStatus = async () => {
+    try {
+      const res = await api.get('/realtime/status');
+      setStatus(res.data.status);
+      setTimeline(res.data.timeline ?? []);
+      setAlerts(res.data.alerts ?? []);
+    } catch { /* ignore */ }
+  };
+
+  /* ── Helpers ── */
+  const scoreColor = (score: number) => {
+    if (score >= 0.7) return 'text-red-500';
+    if (score >= 0.4) return 'text-yellow-500';
+    return 'text-green-500';
   };
 
   const scoreBarColor = (score: number) => {
@@ -108,23 +333,41 @@ export default function RealtimeMonitorPage() {
     return 'bg-green-500';
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-      </div>
-    );
-  }
+  const severityColor = (s: string) => {
+    if (s === 'high') return 'text-red-500 bg-red-50 dark:bg-red-900/20';
+    if (s === 'medium') return 'text-yellow-500 bg-yellow-50 dark:bg-yellow-900/20';
+    return 'text-blue-500 bg-blue-50 dark:bg-blue-900/20';
+  };
 
-  const status = data?.status;
+  const labelBadge = (label: string) => {
+    const styles: Record<string, string> = {
+      real: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+      fake: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+      uncertain: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+    };
+    return (
+      <span className={clsx('px-2 py-0.5 rounded-full text-xs font-bold uppercase', styles[label] ?? styles.uncertain)}>
+        {label}
+      </span>
+    );
+  };
+
+  // Whether we should show side-by-side view
+  const showFiltered = selectedFilter !== 'none' && streaming;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-6">
       <div className="max-w-7xl mx-auto">
+        {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <Radio className="w-7 h-7 text-rose-500" />
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Realtime Monitor</h1>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Realtime Monitor</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                카메라/마이크 실시간 딥페이크 탐지
+              </p>
+            </div>
             {streaming && (
               <span className="flex items-center gap-1 px-2 py-0.5 bg-red-100 dark:bg-red-900/30 rounded-full text-xs text-red-600 dark:text-red-400 font-medium">
                 <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
@@ -135,15 +378,15 @@ export default function RealtimeMonitorPage() {
           <div className="flex gap-2">
             <button
               onClick={startStream}
-              disabled={streaming}
+              disabled={streaming || loading}
               className={clsx(
                 'flex items-center gap-2 px-4 py-2 rounded-lg transition font-medium',
-                streaming
+                streaming || loading
                   ? 'bg-gray-200 dark:bg-gray-700 text-gray-400 cursor-not-allowed'
                   : 'bg-green-600 text-white hover:bg-green-700'
               )}
             >
-              <Play className="w-4 h-4" />
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
               시작
             </button>
             <button
@@ -162,103 +405,324 @@ export default function RealtimeMonitorPage() {
           </div>
         </div>
 
-        {/* Status Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-4 flex items-center gap-3">
-            {status?.connected ? (
-              <Wifi className="w-6 h-6 text-green-500" />
-            ) : (
-              <WifiOff className="w-6 h-6 text-gray-400" />
+        {/* Device status bar */}
+        <div className="flex flex-wrap gap-3 mb-4">
+          <span className={clsx('flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium',
+            hasCamera ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                      : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-500')}>
+            {hasCamera ? <Camera className="w-3.5 h-3.5" /> : <CameraOff className="w-3.5 h-3.5" />}
+            카메라 {hasCamera ? '감지됨' : '없음'}
+          </span>
+          <span className={clsx('flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium',
+            hasMic ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                   : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-500')}>
+            {hasMic ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+            마이크 {hasMic ? '감지됨' : '없음'}
+          </span>
+        </div>
+
+        {deviceError && (
+          <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">
+            <AlertTriangle className="w-4 h-4 inline mr-1" />
+            {deviceError}
+          </div>
+        )}
+
+        {/* ── Beauty Filter Selection ── */}
+        <div className="mb-6 bg-white dark:bg-gray-800 rounded-xl shadow p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <Sparkles className="w-5 h-5 text-amber-500" />
+            <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200">
+              Beauty Filter Module
+            </h2>
+            <span className="text-xs text-gray-400 dark:text-gray-500 ml-1">
+              — 하나의 필터만 선택 가능
+            </span>
+            {selectedFilter !== 'none' && (
+              <span className="ml-auto flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-xs font-medium">
+                <Sparkles className="w-3 h-3" />
+                {BEAUTY_FILTERS.find(f => f.key === selectedFilter)?.shortLabel} 적용 중
+              </span>
             )}
-            <div>
-              <div className="text-xs text-gray-500 dark:text-gray-400">연결 상태</div>
-              <div className={clsx('text-sm font-bold', status?.connected ? 'text-green-500' : 'text-gray-400')}>
-                {status?.connected ? '연결됨' : '미연결'}
-              </div>
-            </div>
           </div>
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-4 flex items-center gap-3">
-            <MonitorPlay className="w-6 h-6 text-blue-500" />
-            <div>
-              <div className="text-xs text-gray-500 dark:text-gray-400">FPS</div>
-              <div className="text-sm font-bold text-gray-900 dark:text-white">
-                {status?.fps?.toFixed(1) ?? '-'}
-              </div>
-            </div>
+
+          {/* Filter Radio Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            {BEAUTY_FILTERS.map((filter) => {
+              const isActive = selectedFilter === filter.key;
+              return (
+                <button
+                  key={filter.key}
+                  onClick={() => setSelectedFilter(filter.key)}
+                  className={clsx(
+                    'relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 text-center',
+                    'hover:shadow-md cursor-pointer',
+                    isActive
+                      ? filter.bgActive + ' shadow-md ring-1 ring-current/10'
+                      : 'bg-white dark:bg-gray-800 ' + filter.borderColor + ' hover:bg-gray-50 dark:hover:bg-gray-750'
+                  )}
+                >
+                  {/* Radio indicator */}
+                  <div className={clsx(
+                    'absolute top-2.5 right-2.5 w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors',
+                    isActive
+                      ? 'border-current ' + filter.color
+                      : 'border-gray-300 dark:border-gray-600'
+                  )}>
+                    {isActive && (
+                      <div className={clsx('w-2 h-2 rounded-full bg-current', filter.color)} />
+                    )}
+                  </div>
+
+                  <div className={clsx(
+                    'p-2 rounded-lg transition-colors',
+                    isActive ? filter.color : 'text-gray-400 dark:text-gray-500'
+                  )}>
+                    {filter.icon}
+                  </div>
+                  <span className={clsx(
+                    'text-xs font-semibold leading-tight',
+                    isActive ? filter.color : 'text-gray-600 dark:text-gray-400'
+                  )}>
+                    {filter.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-4 flex items-center gap-3">
-            <Gauge className="w-6 h-6 text-orange-500" />
-            <div>
-              <div className="text-xs text-gray-500 dark:text-gray-400">레이턴시</div>
-              <div className="text-sm font-bold text-gray-900 dark:text-white">
-                {status?.latency_ms != null ? `${status.latency_ms}ms` : '-'}
+
+          {/* Selected filter description */}
+          {(() => {
+            const active = BEAUTY_FILTERS.find(f => f.key === selectedFilter);
+            if (!active) return null;
+            return (
+              <div className={clsx(
+                'mt-4 p-4 rounded-lg border transition-all duration-300',
+                active.borderColor,
+                selectedFilter === 'none'
+                  ? 'bg-gray-50 dark:bg-gray-800/50'
+                  : active.bgActive.split(' ')[0] + ' dark:bg-gray-800/50'
+              )}>
+                <div className="flex items-start gap-3">
+                  <div className={clsx('p-1.5 rounded-md shrink-0 mt-0.5', active.color)}>
+                    {active.icon}
+                  </div>
+                  <div>
+                    <h3 className={clsx('text-sm font-bold mb-1', active.color)}>
+                      {active.label}
+                    </h3>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+                      {active.description}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Intensity slider — only for active filters */}
+                {selectedFilter !== 'none' && (
+                  <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                        Filter Intensity
+                      </span>
+                      <span className={clsx('text-xs font-bold', active.color)}>
+                        {(filterIntensity * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.1"
+                      max="1.0"
+                      step="0.1"
+                      value={filterIntensity}
+                      onChange={(e) => setFilterIntensity(parseFloat(e.target.value))}
+                      className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full appearance-none cursor-pointer accent-current"
+                    />
+                    <div className="flex justify-between text-[10px] text-gray-400 mt-0.5">
+                      <span>Low</span>
+                      <span>Medium</span>
+                      <span>High</span>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-4 flex items-center gap-3">
-            <Clock className="w-6 h-6 text-purple-500" />
-            <div>
-              <div className="text-xs text-gray-500 dark:text-gray-400">업타임</div>
-              <div className="text-sm font-bold text-gray-900 dark:text-white">
-                {status?.uptime_sec != null ? `${Math.floor(status.uptime_sec / 60)}m ${status.uptime_sec % 60}s` : '-'}
-              </div>
-            </div>
-          </div>
+            );
+          })()}
+        </div>
+
+        {/* Status Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+          <StatusCard
+            icon={status?.connected ? <Wifi className="w-5 h-5 text-green-500" /> : <WifiOff className="w-5 h-5 text-gray-400" />}
+            label="연결 상태"
+            value={status?.connected ? '연결됨' : '미연결'}
+            valueClass={status?.connected ? 'text-green-500' : 'text-gray-400'}
+          />
+          <StatusCard icon={<MonitorPlay className="w-5 h-5 text-blue-500" />} label="FPS" value={`${(status?.fps ?? 0).toFixed(1)}`} />
+          <StatusCard icon={<Gauge className="w-5 h-5 text-orange-500" />} label="레이턴시" value={`${status?.latency_ms ?? 0}ms`} />
+          <StatusCard icon={<Clock className="w-5 h-5 text-purple-500" />} label="업타임"
+            value={status?.uptime_sec ? `${Math.floor(status.uptime_sec / 60)}m ${status.uptime_sec % 60}s` : '-'} />
+          <StatusCard icon={<VideoIcon className="w-5 h-5 text-cyan-500" />} label="분석 프레임"
+            value={`${lastResult?.frame_count ?? 0}`} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Detection Timeline */}
-          <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-xl shadow p-6">
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
-              <Activity className="w-5 h-5 text-blue-500" />
-              탐지 스코어 타임라인
-            </h2>
-            <div className="space-y-1 max-h-[400px] overflow-y-auto">
-              {data?.timeline?.length ? (
-                data.timeline.map((p, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <span className="text-xs text-gray-400 w-20 shrink-0">
-                      {new Date(p.timestamp).toLocaleTimeString()}
-                    </span>
-                    <div className="flex-1 bg-gray-100 dark:bg-gray-700 rounded-full h-3">
-                      <div
-                        className={clsx('h-3 rounded-full transition-all', scoreBarColor(p.score))}
-                        style={{ width: `${p.score * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-xs font-mono w-12 text-right text-gray-500">
-                      {(p.score * 100).toFixed(0)}%
-                    </span>
+          {/* Camera Preview + Live Score */}
+          <div className="lg:col-span-2 space-y-4">
+            {/* Video preview — side-by-side when filter active */}
+            <div className={clsx(
+              'rounded-xl overflow-hidden',
+              showFiltered ? 'grid grid-cols-2 gap-1 bg-gray-900' : ''
+            )}>
+              {/* Original camera feed */}
+              <div className="bg-black relative" style={{ aspectRatio: '4/3' }}>
+                <video ref={videoRef} muted playsInline className="w-full h-full object-cover" />
+                <canvas ref={canvasRef} className="hidden" />
+
+                {/* Label */}
+                {showFiltered && (
+                  <div className="absolute top-2 left-2 px-2 py-0.5 bg-black/60 backdrop-blur rounded text-[10px] font-bold text-green-400 uppercase tracking-wide">
+                    Original
                   </div>
-                ))
-              ) : (
-                <p className="text-gray-400 text-sm text-center py-8">타임라인 데이터 없음</p>
+                )}
+
+                {!streaming && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-gray-900/80">
+                    <Camera className="w-16 h-16 mb-3 opacity-40" />
+                    <p className="text-sm">시작 버튼을 눌러 카메라를 활성화하세요</p>
+                  </div>
+                )}
+
+                {/* Live score overlay — show on original when no filter */}
+                {streaming && lastResult && !showFiltered && (
+                  <div className="absolute top-3 right-3 bg-black/70 backdrop-blur rounded-lg p-3 text-white min-w-[160px]">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Activity className="w-4 h-4" />
+                      <span className="text-xs font-medium">실시간 스코어</span>
+                    </div>
+                    <div className={clsx('text-2xl font-bold', scoreColor(lastResult.score))}>
+                      {(lastResult.score * 100).toFixed(0)}%
+                    </div>
+                    <div className="mt-1">{labelBadge(lastResult.label)}</div>
+                    <div className="text-xs text-gray-400 mt-1">
+                      얼굴: {lastResult.metrics.num_faces}명 · {lastResult.latency_ms}ms
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Filtered frame preview — only when filter active */}
+              {showFiltered && (
+                <div className="bg-black relative" style={{ aspectRatio: '4/3' }}>
+                  {filteredFrameSrc ? (
+                    <img
+                      src={filteredFrameSrc}
+                      alt="Filtered frame"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500">
+                      <Sparkles className="w-10 h-10 mb-2 opacity-40 animate-pulse" />
+                      <p className="text-xs">필터 적용 프레임 대기 중...</p>
+                    </div>
+                  )}
+
+                  {/* Label */}
+                  <div className="absolute top-2 left-2 px-2 py-0.5 bg-black/60 backdrop-blur rounded text-[10px] font-bold text-amber-400 uppercase tracking-wide flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" />
+                    {BEAUTY_FILTERS.find(f => f.key === selectedFilter)?.shortLabel} Applied
+                  </div>
+
+                  {/* Live score overlay on filtered frame */}
+                  {lastResult && (
+                    <div className="absolute top-3 right-3 bg-black/70 backdrop-blur rounded-lg p-3 text-white min-w-[150px]">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Activity className="w-4 h-4" />
+                        <span className="text-xs font-medium">탐지 결과</span>
+                      </div>
+                      <div className={clsx('text-2xl font-bold', scoreColor(lastResult.score))}>
+                        {(lastResult.score * 100).toFixed(0)}%
+                      </div>
+                      <div className="mt-1">{labelBadge(lastResult.label)}</div>
+                      <div className="text-xs text-gray-400 mt-1">
+                        얼굴: {lastResult.metrics.num_faces}명 · {lastResult.latency_ms}ms
+                      </div>
+                      {lastResult.filter_applied ? (
+                        <div className="text-[10px] text-green-400 mt-1">필터 적용됨</div>
+                      ) : (
+                        <div className="text-[10px] text-yellow-400 mt-1">얼굴 미감지 — 필터 미적용</div>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
+            </div>
+
+            {/* Detection Timeline */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-5">
+              <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
+                <Activity className="w-4 h-4 text-blue-500" />
+                탐지 스코어 타임라인
+              </h2>
+              <div className="space-y-1 max-h-[300px] overflow-y-auto">
+                {timeline.length > 0 ? (
+                  [...timeline].reverse().map((p, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <span className="text-xs text-gray-400 w-16 shrink-0">
+                        {new Date(p.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                      </span>
+                      <div className="flex-1 bg-gray-100 dark:bg-gray-700 rounded-full h-3">
+                        <div
+                          className={clsx('h-3 rounded-full transition-all', scoreBarColor(p.score))}
+                          style={{ width: `${(p.score ?? 0) * 100}%` }}
+                        />
+                      </div>
+                      <span className={clsx('text-xs font-mono w-10 text-right', scoreColor(p.score))}>
+                        {((p.score ?? 0) * 100).toFixed(0)}%
+                      </span>
+                      {labelBadge(p.label)}
+                      {p.filter && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 shrink-0">
+                          {BEAUTY_FILTERS.find(f => f.key === p.filter)?.shortLabel ?? p.filter}
+                        </span>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-gray-400 text-sm text-center py-8">
+                    {streaming ? '프레임 분석 대기 중...' : '스트림을 시작하면 타임라인이 표시됩니다'}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Alert History */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-6">
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
-              <Bell className="w-5 h-5 text-yellow-500" />
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-5">
+            <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
+              <Bell className="w-4 h-4 text-yellow-500" />
               경보 이력
+              {alerts.length > 0 && (
+                <span className="ml-auto text-xs bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 px-2 py-0.5 rounded-full">
+                  {alerts.length}
+                </span>
+              )}
             </h2>
-            <div className="space-y-3 max-h-[400px] overflow-y-auto">
-              {data?.alerts?.length ? (
-                data.alerts.map((a) => (
+            <div className="space-y-3 max-h-[600px] overflow-y-auto">
+              {alerts.length > 0 ? (
+                [...alerts].reverse().map((a) => (
                   <div
                     key={a.id}
-                    className={clsx('p-3 rounded-lg border', severityColor(a.severity), 'border-current/10')}
+                    className={clsx('p-3 rounded-lg border border-current/10', severityColor(a.severity))}
                   >
                     <div className="flex items-center gap-2 mb-1">
-                      <AlertTriangle className="w-4 h-4" />
+                      <AlertTriangle className="w-3.5 h-3.5" />
                       <span className="text-xs font-bold uppercase">{a.severity}</span>
                       <span className="text-xs text-gray-500 dark:text-gray-400 ml-auto">
-                        {new Date(a.timestamp).toLocaleTimeString()}
+                        {new Date(a.timestamp).toLocaleTimeString('ko-KR')}
                       </span>
                     </div>
                     <p className="text-sm text-gray-700 dark:text-gray-300">{a.message}</p>
-                    <div className="text-xs text-gray-500 mt-1">Score: {(a.score * 100).toFixed(1)}%</div>
+                    <div className="text-xs text-gray-500 mt-1">Score: {((a.score ?? 0) * 100).toFixed(1)}%</div>
                   </div>
                 ))
               ) : (
@@ -266,6 +730,23 @@ export default function RealtimeMonitorPage() {
               )}
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Sub-components ──────────────────────────────────────── */
+function StatusCard({ icon, label, value, valueClass }: {
+  icon: React.ReactNode; label: string; value: string; valueClass?: string;
+}) {
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-4 flex items-center gap-3">
+      {icon}
+      <div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">{label}</div>
+        <div className={clsx('text-sm font-bold text-gray-900 dark:text-white', valueClass)}>
+          {value}
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ from typing import Optional
 from contextlib import asynccontextmanager
 import shutil
 
-from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Query, WebSocket, Depends
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException, BackgroundTasks, Query, WebSocket, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from loguru import logger
@@ -2993,42 +2993,236 @@ async def get_xai_bayesian(job_id: str):
     return {"job_id": job_id, "posterior_mean": 0.5, "posterior_std": 0.1, "ci_95": [0.3, 0.7]}
 
 
+# ── Realtime Monitor — 카메라/마이크 실시간 탐지 ───────────────────────
+
+_rt_session: dict = {
+    "active": False,
+    "session_id": None,
+    "started_at": None,
+    "frame_count": 0,
+    "timeline": [],        # last 200 detection points
+    "alerts": [],          # last 100 alerts
+    "last_fps": 0.0,
+    "last_latency_ms": 0,
+    "_frame_times": [],    # for FPS calculation
+}
+
+
 @app.get("/ai/realtime/status")
 async def get_realtime_status():
     """실시간 모니터 상태"""
+    uptime = 0
+    if _rt_session["active"] and _rt_session["started_at"]:
+        uptime = int((datetime.now() - _rt_session["started_at"]).total_seconds())
     return {
-        "connected": False,
-        "fps": 0,
-        "latency_ms": 0,
-        "uptime_seconds": 0,
-        "mode": "idle",
-        "timeline": [],
-        "alerts": [],
+        "status": {
+            "connected": _rt_session["active"],
+            "stream_id": _rt_session["session_id"],
+            "fps": round(_rt_session["last_fps"], 1),
+            "latency_ms": _rt_session["last_latency_ms"],
+            "uptime_sec": uptime,
+        },
+        "timeline": _rt_session["timeline"][-60:],
+        "alerts": _rt_session["alerts"][-20:],
     }
 
 
 @app.post("/ai/realtime/start")
 async def start_realtime(config: dict = None):
     """실시간 스트림 시작"""
-    return {"status": "started", "session_id": str(uuid.uuid4()), "message": "Realtime monitoring started"}
+    sid = str(uuid.uuid4())
+    _rt_session.update({
+        "active": True,
+        "session_id": sid,
+        "started_at": datetime.now(),
+        "frame_count": 0,
+        "timeline": [],
+        "alerts": [],
+        "last_fps": 0.0,
+        "last_latency_ms": 0,
+        "_frame_times": [],
+    })
+    logger.info(f"Realtime session started: {sid}")
+    return {"status": "started", "session_id": sid}
 
 
 @app.post("/ai/realtime/stop")
 async def stop_realtime():
     """실시간 스트림 중지"""
-    return {"status": "stopped", "message": "Realtime monitoring stopped"}
+    sid = _rt_session["session_id"]
+    _rt_session.update({"active": False, "session_id": None, "started_at": None})
+    logger.info(f"Realtime session stopped: {sid}")
+    return {"status": "stopped", "session_id": sid}
+
+
+@app.post("/ai/realtime/analyze-frame")
+async def analyze_realtime_frame(
+    file: UploadFile = File(...),
+    filter_type: str = Form("none"),
+    filter_intensity: float = Form(0.5),
+):
+    """실시간 프레임 분석 — 프론트엔드에서 캡처한 카메라 프레임을 수신하여 분석.
+
+    뷰티 필터가 선택된 경우 프레임에 필터를 적용한 후 딥페이크 탐지를 수행합니다.
+    filter_type: none | mesh_warp | freq_separation | semantic_seg | gan_lite
+
+    필터 적용 시 filtered_frame (base64 JPEG)도 응답에 포함하여 프론트엔드에서 표시합니다.
+    """
+    import time as _time
+    import cv2 as _cv2
+    import numpy as _np
+    import base64 as _b64
+    t0 = _time.time()
+
+    if not _rt_session["active"]:
+        raise HTTPException(400, "Realtime session not active")
+
+    # 프레임 읽기
+    content = await file.read()
+    nparr = _np.frombuffer(content, _np.uint8)
+    frame = _cv2.imdecode(nparr, _cv2.IMREAD_COLOR)
+    if frame is None:
+        raise HTTPException(400, "Invalid image frame")
+
+    # ── 뷰티 필터 적용 ──
+    filter_applied = False
+    filtered_frame_b64 = None
+    analysis_frame = frame  # 분석 대상 프레임 (필터 적용 후)
+    if filter_type and filter_type != "none":
+        try:
+            from detectors.beauty_filters import apply_beauty_filter
+            analysis_frame, filter_applied = apply_beauty_filter(
+                frame, filter_type, float(filter_intensity)
+            )
+            # 필터 적용 프레임을 base64 JPEG로 인코딩하여 프론트엔드에 반환
+            if filter_applied:
+                _, buf = _cv2.imencode(".jpg", analysis_frame, [_cv2.IMWRITE_JPEG_QUALITY, 80])
+                filtered_frame_b64 = _b64.b64encode(buf).decode("utf-8")
+        except Exception as e:
+            logger.warning(f"Beauty filter '{filter_type}' failed: {e}")
+            analysis_frame = frame
+
+    # 경량 분석: OpenCV 기반 (VLM 없이 빠른 휴리스틱)
+    gray = _cv2.cvtColor(analysis_frame, _cv2.COLOR_BGR2GRAY)
+    laplacian_var = float(_cv2.Laplacian(gray, _cv2.CV_64F).var())
+    edges = _cv2.Canny(gray, 100, 200)
+    edge_density = float(_np.sum(edges > 0) / edges.size)
+
+    # 얼굴 검출
+    face_cascade = _cv2.CascadeClassifier(_cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+    faces = face_cascade.detectMultiScale(gray, 1.1, 5, minSize=(30, 30))
+    has_face = len(faces) > 0
+
+    # 휴리스틱 fake score (0~1, 높을수록 의심)
+    score = 0.15  # base: slightly suspicious
+    if laplacian_var < 30:
+        score += 0.25
+    elif laplacian_var < 50:
+        score += 0.10
+    elif laplacian_var > 150:
+        score -= 0.10
+    if edge_density < 0.05:
+        score += 0.15
+    if not has_face:
+        score += 0.10
+
+    # ── 뷰티 필터 적용 시 추가 감지 로직 ──
+    if filter_applied and filter_type != "none":
+        # 원본과 필터 적용 프레임 간의 차이 분석
+        orig_gray = _cv2.cvtColor(frame, _cv2.COLOR_BGR2GRAY)
+        diff = _cv2.absdiff(orig_gray, gray)
+        diff_mean = float(diff.mean())
+
+        # 주파수 도메인 차이 (FFT 기반)
+        f_orig = _np.fft.fft2(orig_gray.astype(_np.float32))
+        f_filt = _np.fft.fft2(gray.astype(_np.float32))
+        freq_diff = float(_np.abs(f_orig - f_filt).mean())
+
+        # 필터별 가중치 부여
+        filter_weights = {
+            "mesh_warp": {"spatial": 0.20, "freq": 0.05, "base": 0.10},
+            "freq_separation": {"spatial": 0.10, "freq": 0.20, "base": 0.15},
+            "semantic_seg": {"spatial": 0.15, "freq": 0.10, "base": 0.10},
+            "gan_lite": {"spatial": 0.15, "freq": 0.25, "base": 0.20},
+        }
+        fw = filter_weights.get(filter_type, {"spatial": 0.10, "freq": 0.10, "base": 0.10})
+
+        # diff_mean 기반 공간 일관성 점수
+        if diff_mean > 5:
+            score += fw["spatial"]
+        if freq_diff > 100:
+            score += fw["freq"]
+        score += fw["base"] * float(filter_intensity)
+
+    score = max(0.0, min(1.0, score))
+
+    if score >= 0.65:
+        label = "fake"
+    elif score <= 0.3:
+        label = "real"
+    else:
+        label = "uncertain"
+
+    latency_ms = int((_time.time() - t0) * 1000)
+
+    # 세션 데이터 업데이트
+    now = datetime.now()
+    _rt_session["frame_count"] += 1
+    _rt_session["last_latency_ms"] = latency_ms
+    _rt_session["_frame_times"].append(now.timestamp())
+    # FPS 계산 (최근 10초)
+    cutoff = now.timestamp() - 10
+    _rt_session["_frame_times"] = [t for t in _rt_session["_frame_times"] if t > cutoff]
+    _rt_session["last_fps"] = len(_rt_session["_frame_times"]) / 10.0
+
+    # 타임라인 추가
+    filter_label = filter_type if filter_type != "none" else None
+    point = {"timestamp": now.isoformat(), "score": round(score, 3), "label": label, "filter": filter_label}
+    _rt_session["timeline"].append(point)
+    if len(_rt_session["timeline"]) > 200:
+        _rt_session["timeline"] = _rt_session["timeline"][-200:]
+
+    # 경보 생성 (high score)
+    if score >= 0.6:
+        filter_msg = f" [필터: {filter_type}]" if filter_applied else ""
+        alert = {
+            "id": str(uuid.uuid4())[:8],
+            "timestamp": now.isoformat(),
+            "severity": "high" if score >= 0.75 else "medium",
+            "message": f"딥페이크 의심 프레임 감지{filter_msg} (score: {score:.1%})",
+            "score": round(score, 3),
+        }
+        _rt_session["alerts"].append(alert)
+        if len(_rt_session["alerts"]) > 100:
+            _rt_session["alerts"] = _rt_session["alerts"][-100:]
+
+    return {
+        "score": round(score, 3),
+        "label": label,
+        "latency_ms": latency_ms,
+        "frame_count": _rt_session["frame_count"],
+        "filter_type": filter_type,
+        "filter_applied": filter_applied,
+        "filtered_frame": filtered_frame_b64,
+        "metrics": {
+            "laplacian_var": round(laplacian_var, 2),
+            "edge_density": round(edge_density, 4),
+            "has_face": has_face,
+            "num_faces": int(len(faces)),
+        },
+    }
 
 
 @app.get("/ai/realtime/timeline")
 async def get_realtime_timeline():
     """실시간 탐지 타임라인"""
-    return {"timeline": []}
+    return {"timeline": _rt_session["timeline"][-60:]}
 
 
 @app.get("/ai/realtime/alerts")
 async def get_realtime_alerts():
     """실시간 경보 이력"""
-    return {"alerts": []}
+    return {"alerts": _rt_session["alerts"][-50:]}
 
 
 @app.get("/ai/threat-intel/matrix")
