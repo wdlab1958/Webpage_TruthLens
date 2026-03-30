@@ -45,6 +45,7 @@
     "audioSSL": "SSL语音检测",
     "vocoderId": "声码器识别",
     "xaiDeepDive": "XAI深度分析",
+    "modelFingerprinter": "模型指纹识别",
     "forensicReport": "取证报告",
     "threeClass": "三分类器",
     "proactiveDefense": "主动防御",

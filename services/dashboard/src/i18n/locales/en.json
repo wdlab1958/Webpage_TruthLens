@@ -45,6 +45,7 @@
     "audioSSL": "SSL Voice Detection",
     "vocoderId": "Vocoder ID",
     "xaiDeepDive": "XAI Deep Dive",
+    "modelFingerprinter": "Model Fingerprinter",
     "forensicReport": "Forensic Report",
     "threeClass": "3-Class Classifier",
     "proactiveDefense": "Proactive Defense",

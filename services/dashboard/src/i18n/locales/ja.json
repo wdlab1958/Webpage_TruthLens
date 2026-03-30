@@ -45,6 +45,7 @@
     "audioSSL": "SSL音声検出",
     "vocoderId": "ボコーダー識別",
     "xaiDeepDive": "XAI詳細分析",
+    "modelFingerprinter": "モデルフィンガープリンター",
     "forensicReport": "フォレンジックレポート",
     "threeClass": "3クラス分類",
     "proactiveDefense": "プロアクティブ防御",

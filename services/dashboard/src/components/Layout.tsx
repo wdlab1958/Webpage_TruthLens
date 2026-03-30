@@ -104,6 +104,7 @@ const forensicToolItems = [
   { path: '/fingerprint-db', labelKey: 'nav.fingerprintDB', icon: Fingerprint },
   { path: '/threat-intel', labelKey: 'nav.threatIntel', icon: AlertTriangle },
   { path: '/xai-deep-dive', labelKey: 'nav.xaiDeepDive', icon: Scale },
+  { path: '/model-fingerprinter', labelKey: 'nav.modelFingerprinter', icon: Sparkles },
 ];
 
 // Rev 3.0 — 방어 & 분류

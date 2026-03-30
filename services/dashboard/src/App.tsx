@@ -44,6 +44,8 @@ import XAIDeepDivePage from './pages/XAIDeepDivePage';
 import ForensicReportPage from './pages/ForensicReportPage';
 import ThreeClassPage from './pages/ThreeClassPage';
 import ProactiveDefensePage from './pages/ProactiveDefensePage';
+// Module #39 — Model Fingerprinter
+import ModelFingerprinterPage from './pages/ModelFingerprinterPage';
 // Rev 3.0 — 실시간 & 인프라
 import RealtimeMonitorPage from './pages/RealtimeMonitorPage';
 import ThreatIntelPage from './pages/ThreatIntelPage';
@@ -111,6 +113,7 @@ const router = createBrowserRouter(
             { path: 'vocoder-id', element: <VocoderIdPage /> },
             // Rev 3.0 — 방어 & XAI (전용 페이지)
             { path: 'xai-deep-dive', element: <XAIDeepDivePage /> },
+            { path: 'model-fingerprinter', element: <ModelFingerprinterPage /> },
             { path: 'forensic-report', element: <ForensicReportPage /> },
             { path: 'three-class', element: <ThreeClassPage /> },
             { path: 'proactive-defense', element: <ProactiveDefensePage /> },

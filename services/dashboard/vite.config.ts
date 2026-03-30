@@ -130,6 +130,13 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/v1\/distillation/, '/ai/distillation'),
       },
+      // Module #39 — Model Fingerprinter
+      '/api/v1/fingerprinter': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/fingerprinter/, '/ai/fingerprinter'),
+        timeout: 120000,
+      },
       '/api/v1/auth': {
         target: 'http://localhost:8000',
         changeOrigin: true,

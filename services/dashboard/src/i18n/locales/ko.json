@@ -45,6 +45,7 @@
     "audioSSL": "SSL 음성 탐지",
     "vocoderId": "보코더 식별",
     "xaiDeepDive": "XAI 심층 분석",
+    "modelFingerprinter": "모델 핑거프린터",
     "forensicReport": "포렌식 보고서",
     "threeClass": "3-Class 분류",
     "proactiveDefense": "사전 방어",

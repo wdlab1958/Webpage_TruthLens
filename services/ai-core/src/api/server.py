@@ -3225,6 +3225,125 @@ async def get_realtime_alerts():
     return {"alerts": _rt_session["alerts"][-50:]}
 
 
+# ── Module #39: Model Fingerprinter API ──────────────────────────────
+
+@app.get("/ai/fingerprinter/status")
+async def get_fingerprinter_status():
+    """Module #39 시스템 상태."""
+    return {
+        "module_id": 39,
+        "name": "ModelFingerprinter",
+        "version": "1.0.0",
+        "enabled": True,
+        "supported_models": ["sora", "kling", "runway_gen4", "stable_diffusion_xl", "pika"],
+        "sub_modules": [
+            "NoisePrintExtractor", "FrequencyAnalyzer", "CausalFingerprintDecoupler",
+            "TemporalConsistencyAnalyzer", "ModelAttributionClassifier", "ForgeryRiskAssessor",
+        ],
+        "fallback_mode": True,  # DnCNN/VAE 가중치 없이 폴백 동작
+    }
+
+
+@app.post("/ai/fingerprinter/analyze")
+async def fingerprinter_analyze(file: UploadFile = File(...)):
+    """Module #39: 업로드된 미디어의 생성 모델 귀속 분석."""
+    import time as _time
+    t0 = _time.time()
+
+    content = await file.read()
+    import numpy as _np
+    import cv2 as _cv2
+
+    # 미디어 타입 감지
+    ext = Path(file.filename or "").suffix.lower()
+    is_video = ext in (".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv")
+
+    frames = []
+    if is_video:
+        # 비디오: 임시 파일에 저장 후 프레임 추출
+        tmp_path = UPLOAD_DIR / f"fp_{uuid.uuid4().hex[:8]}{ext}"
+        with open(tmp_path, "wb") as f:
+            f.write(content)
+        cap = _cv2.VideoCapture(str(tmp_path))
+        total = int(cap.get(_cv2.CAP_PROP_FRAME_COUNT) or 0)
+        sample_indices = set(_np.linspace(0, max(total - 1, 0), min(16, max(total, 1)), dtype=int))
+        idx = 0
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                break
+            if idx in sample_indices:
+                frames.append(frame)
+            idx += 1
+            if idx > 500:
+                break
+        cap.release()
+        try:
+            tmp_path.unlink()
+        except Exception:
+            pass
+    else:
+        # 이미지
+        nparr = _np.frombuffer(content, _np.uint8)
+        frame = _cv2.imdecode(nparr, _cv2.IMREAD_COLOR)
+        if frame is not None:
+            frames = [frame]
+
+    if not frames:
+        raise HTTPException(400, "No valid frames extracted from media")
+
+    # Module #39 실행
+    try:
+        from detectors.fingerprinter import ModelFingerprinter
+        fingerprinter = ModelFingerprinter()
+        result = fingerprinter.run(frames, is_video=is_video)
+
+        elapsed = _time.time() - t0
+        return {
+            "status": "completed",
+            "elapsed_sec": round(elapsed, 2),
+            "model_attribution": result.to_dict(),
+        }
+    except Exception as e:
+        logger.error(f"Fingerprinter analysis failed: {e}")
+        raise HTTPException(500, f"Fingerprinter analysis failed: {str(e)}")
+
+
+@app.get("/ai/fingerprinter/profiles")
+async def get_fingerprinter_profiles():
+    """등록된 생성 모델 프로파일 목록."""
+    try:
+        from detectors.fingerprinter.model_profiles import get_all_profiles
+        profiles = get_all_profiles()
+        return {
+            "profiles": [
+                {"model": name, **{k: v for k, v in p.items() if k != "model_name"}}
+                for name, p in profiles.items()
+            ],
+            "total": len(profiles),
+        }
+    except Exception as e:
+        return {"profiles": [], "total": 0, "error": str(e)}
+
+
+@app.get("/ai/fingerprinter/results")
+async def get_fingerprinter_results():
+    """최근 핑거프린팅 분석 결과 (히스토리에서 attribution 데이터 추출)."""
+    # 분석 히스토리에서 model_attribution 데이터가 있는 항목 반환
+    results = []
+    for entry in _analysis_history[:20]:
+        job_id = entry.get("job_id", "")
+        # 완료된 분석에서 fusion_scores 기반으로 간이 귀속 데이터 생성
+        results.append({
+            "job_id": job_id,
+            "verdict": entry.get("verdict", "UNCERTAIN"),
+            "confidence": entry.get("confidence", 0),
+            "created_at": entry.get("created_at", ""),
+            "file_name": entry.get("file_name", job_id[:12]),
+        })
+    return {"results": results, "total": len(results)}
+
+
 @app.get("/ai/threat-intel/matrix")
 async def get_threat_intel_matrix():
     """위협 인텔리전스 매트릭스 — 52종 생성 도구 대응 현황"""

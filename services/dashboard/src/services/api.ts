@@ -268,6 +268,18 @@ export const fingerprintApi = {
   getMatches: (fingerprintId: string) => api.get(`/fingerprint-db/${fingerprintId}/matches`),
 };
 
+// Module #39 — Model Fingerprinter
+export const modelFingerprinterApi = {
+  getStatus: () => api.get('/fingerprinter/status'),
+  analyze: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post('/fingerprinter/analyze', form, { timeout: 120000 });
+  },
+  getProfiles: () => api.get('/fingerprinter/profiles'),
+  getResults: () => api.get('/fingerprinter/results'),
+};
+
 export const threeClassApi = {
   getResults: () => api.get('/detection/three-class'),
   getDetail: (jobId: string) => api.get(`/detection/three-class/${jobId}`),
