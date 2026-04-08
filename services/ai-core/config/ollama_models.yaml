@@ -54,12 +54,12 @@ inference:
   vllm:
     base_url: http://localhost:8000
     api_key: EMPTY
-    gpu_memory_utilization: 0.90
+    gpu_memory_utilization: 0.9
     max_model_len: 8192
     tensor_parallel_size: 1
     dtype: auto
 ollama:
-  host: http://localhost:11434
+  host: http://localhost:8000
   timeout: 300
   retry_count: 3
   servers:

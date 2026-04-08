@@ -105,7 +105,7 @@ autogen:
 
         '
   max_rounds: 3
-  model_name: llama3.2:3b
+  model_name: deepseek-r1:8b
 crewai:
   agents:
     adversarial_defense_expert:
@@ -226,7 +226,7 @@ crewai:
   enabled: true
   max_iter: 3
   memory_backend: sqlite
-  model_name: ollama/llama3.2:3b
+  model_name: ollama/deepseek-r1:8b
   process_mode: sequential
   verbose: true
 dspy:
@@ -273,9 +273,9 @@ handoff_router:
 langgraph:
   enable_checkpoint: true
   fusion_weights:
-    audio: 0.17043636324056033
-    biological: 0.5
-    visual: 0.3295636367594397
+    audio: 0.73
+    biological: 0.13
+    visual: 0.14
   human_review: true
   human_review_threshold: 0.4
   total_crewai_experts: 12
