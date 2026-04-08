@@ -37,86 +37,9 @@
 
 ---
 
-<<<<<<< HEAD
-## 최근 업데이트 (2026-03-30)
-
-**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 30, 2026**
-
-### v4.3.0 — Module #39 Model Fingerprinter (생성 AI 모델 핑거프린팅)
-
-`TruthLens_Module39_ModelFingerprinter_Directive.docx` 기준 Agent Harness Engineering 방식으로 구현.
-
-기존 38모듈 LangGraph 파이프라인에 **Attribution Layer**를 추가하여 AI 생성 콘텐츠를 Sora·Kling·RunwayGen4·SDXL·Pika 5개 모델로 귀속한다.
-
-#### 6단계 핑거프린팅 파이프라인
-
-```
-Stage 1: NoisePrintExtractor      — DnCNN 디노이즈 잔차 추출 (scipy 폴백)
-Stage 2: FrequencyAnalyzer         — DCT/FFT/QFT 멀티도메인 주파수 분석
-Stage 3: CausalFingerprintDecoupler — 6-SILS 인과적 핑거프린트 역결합
-Stage 4: TemporalConsistencyAnalyzer — 프레임 간 드리프트 패턴 (영상 전용)
-Stage 5: ForgeryRiskAssessor       — Edinburgh SaTML 2026 위조위험 평가
-Stage 6: ModelAttributionClassifier — FDR 기반 다중 클래스 귀속
-```
-
-#### 설계 제약 (§10 준수)
-
-| 구분 | 내용 |
-|------|------|
-| 보조 신호 전용 | fingerprint_result 단독 최종 판정 금지 — CrewAI 합의 보조 신호로만 사용 |
-| Edinburgh 경고 | forgery_risk ≥ 0.5 → is_reliable=False 강제 |
-| 무중단 폴백 | DnCNN/VAE 가중치 없이 scipy gaussian_filter 폴백 동작 |
-| 근거 기록 | 모든 결과에 evidence_layers 필드 기록 (설명 가능성 확보) |
-
-#### 신규 파일 (10개)
-
-| 파일 | 역할 |
-|------|------|
-| `detectors/fingerprinter/model_fingerprinter.py` | 메인 오케스트레이터 |
-| `detectors/fingerprinter/noise_extractor.py` | DnCNN 노이즈 잔차 추출 |
-| `detectors/fingerprinter/frequency_analyzer.py` | DCT/FFT/QFT 주파수 분석 |
-| `detectors/fingerprinter/causal_decoupler.py` | 6-SILS 인과 핑거프린트 |
-| `detectors/fingerprinter/temporal_analyzer.py` | 시간축 드리프트 분석 |
-| `detectors/fingerprinter/attribution_classifier.py` | FDR 모델 귀속 분류기 |
-| `detectors/fingerprinter/forgery_risk_assessor.py` | 위조위험 평가기 |
-| `detectors/fingerprinter/state.py` | FingerprintResult, GenerativeModel |
-| `detectors/fingerprinter/model_profiles/` | 5개 생성 모델 서명 프로파일 DB |
-| `dashboard/src/pages/ModelFingerprinterPage.tsx` | 대시보드 워크스페이스 |
-
-#### 신규 API 엔드포인트
-
-| Method | Path | 설명 |
-|--------|------|------|
-| `GET` | `/ai/fingerprinter/status` | Module #39 시스템 상태 |
-| `POST` | `/ai/fingerprinter/analyze` | 미디어 업로드 → 생성 모델 귀속 분석 |
-| `GET` | `/ai/fingerprinter/profiles` | 등록된 5개 모델 프로파일 목록 |
-| `GET` | `/ai/fingerprinter/results` | 최근 핑거프린팅 결과 |
-
-#### 대시보드 워크스페이스
-
-- **Model Fingerprinter** 페이지: 미디어 업로드 → 귀속 결과 시각화
-  - 귀속 모델 + 신뢰도 + 위조위험 + 시간 드리프트 요약 카드
-  - 5개 모델 FDR 점수 바차트
-  - Evidence Layers 목록 (근거 추적)
-  - 5종 모델 프로파일 카드 (μ, σ, cross-pattern)
-- 사이드바 "포렌식 도구" 섹션에 추가
-
-#### 검증 결과 (wdlee.mp4 영상)
-
-```json
-{
-  "attributed_model": "runway_gen4",
-  "confidence": 0.227,
-  "forgery_risk": 0.997,    // 실제 촬영 영상이므로 핑거프린트 신뢰 불가 → 정상
-  "is_reliable": false,
-  "freq_anomaly_detected": true,
-  "evidence_layers": ["freq_spectral_anomaly_detected", "causal_fp_fdr_classification", ...]
-}
-```
-=======
 ## 최근 업데이트 (2026-04-08)
 
-**Editor: Brian Lee @wdlab | Date: April 8, 2026**
+**Editor: Brian Lee - A3 Security AITF Working Group | Date: April 08, 2026**
 
 ### v4.3.0 — Module #40: T-GD (Transfer Learning for Generative Detection) + 전체 기능 완성
 
@@ -194,7 +117,25 @@ TruthLens v4.3.0은 **Module #40 T-GD**를 구현하여 40번째 탐지 모듈�
 | Helm Charts | HPA, PDB, ServiceMonitor, GPU/Qdrant 지원 |
 
 **테스트 결과**: Module #40 T-GD 전체 6/6 PASS
->>>>>>> 7dbf180 (v4.3.0: Module #40 T-GD (Transfer Learning for Generative Detection) + 157/157 100% feature completion)
+
+---
+
+### v4.2.1 — Module #39 Model Fingerprinter (2026-03-30)
+
+`TruthLens_Module39_ModelFingerprinter_Directive.docx` 기준 Agent Harness Engineering 방식으로 구현.
+
+기존 38모듈 LangGraph 파이프라인에 **Attribution Layer**를 추가하여 AI 생성 콘텐츠를 Sora·Kling·RunwayGen4·SDXL·Pika 5개 모델로 귀속한다.
+
+#### 6단계 핑거프린팅 파이프라인
+
+```
+Stage 1: NoisePrintExtractor      — DnCNN 디노이즈 잔차 추출 (scipy 폴백)
+Stage 2: FrequencyAnalyzer         — DCT/FFT/QFT 멀티도메인 주파수 분석
+Stage 3: CausalFingerprintDecoupler — 6-SILS 인과적 핑거프린트 역결합
+Stage 4: TemporalConsistencyAnalyzer — 프레임 간 드리프트 패턴 (영상 전용)
+Stage 5: ForgeryRiskAssessor       — Edinburgh SaTML 2026 위조위험 평가
+Stage 6: ModelAttributionClassifier — FDR 기반 다중 클래스 귀속
+```
 
 ---
 
