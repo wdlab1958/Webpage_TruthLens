@@ -1,0 +1,27 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "truthlens.fullname" . }}-ai-core
+  labels:
+    {{- include "truthlens.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "truthlens.name" . }}
+      app.kubernetes.io/component: ai-core
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "truthlens.fullname" . }}-gateway
+  labels:
+    {{- include "truthlens.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "truthlens.name" . }}
+      app.kubernetes.io/component: gateway
+{{- end }}

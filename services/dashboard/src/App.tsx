@@ -53,6 +53,8 @@ import FingerprintDBPage from './pages/FingerprintDBPage';
 import ModelDistillationPage from './pages/ModelDistillationPage';
 // Rev 4.0 — Multi-Agent Framework (P0/P1)
 import MultiAgentPage from './pages/MultiAgentPage';
+// Rev 4.3 — Module #40 T-GD Attribution
+import TGDAttributionPage from './pages/TGDAttributionPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -124,6 +126,8 @@ const router = createBrowserRouter(
             { path: 'model-distillation', element: <ModelDistillationPage /> },
             // Rev 4.0 — Multi-Agent Framework (P0/P1)
             { path: 'multi-agent', element: <MultiAgentPage /> },
+            // Rev 4.3 — Module #40 T-GD Attribution
+            { path: 'tgd-attribution', element: <TGDAttributionPage /> },
             // Admin
             {
               path: 'admin',

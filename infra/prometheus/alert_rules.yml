@@ -1,0 +1,60 @@
+groups:
+  - name: truthlens_alerts
+    rules:
+      - alert: HighErrorRate
+        expr: sum(rate(truthlens_errors_total[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate detected"
+          description: "TruthLens error rate is {{ $value }}/s over the last 5 minutes."
+
+      - alert: AICoreDow
+        expr: up{job="truthlens-ai-core"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AI Core service is down"
+          description: "AI Core has been unreachable for more than 1 minute."
+
+      - alert: GatewayDown
+        expr: up{job="truthlens-gateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Gateway service is down"
+
+      - alert: HighDetectionLatency
+        expr: truthlens_http_request_duration_seconds{path="/detect/upload"} > 120
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Detection latency exceeds 120s"
+
+      - alert: HighGPUMemory
+        expr: nvidia_gpu_memory_used_bytes / nvidia_gpu_memory_total_bytes > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU memory usage above 90%"
+
+      - alert: CeleryWorkerDown
+        expr: flower_worker_online == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Celery worker is offline"
+
+      - alert: HighDiskUsage
+        expr: (node_filesystem_size_bytes - node_filesystem_avail_bytes) / node_filesystem_size_bytes > 0.85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk usage above 85%"

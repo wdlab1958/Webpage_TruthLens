@@ -77,20 +77,41 @@ export class EmailVerificationService {
   }
 
   private async sendEmail(email: string, code: string): Promise<void> {
-    // Nodemailer integration placeholder
-    // const nodemailer = require('nodemailer');
-    // const transporter = nodemailer.createTransport({
-    //   host: process.env.SMTP_HOST,
-    //   port: parseInt(process.env.SMTP_PORT || '587'),
-    //   auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    // });
-    // await transporter.sendMail({
-    //   from: process.env.SMTP_FROM || 'noreply@truthlens.ai',
-    //   to: email,
-    //   subject: 'TruthLens - Email Verification Code',
-    //   html: `<h2>Your verification code: <strong>${code}</strong></h2><p>This code expires in 10 minutes.</p>`,
-    // });
-    console.log(`[MAIL] Verification code for ${email}: ${code}`);
+    try {
+      const nodemailer = await import('nodemailer');
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: parseInt(process.env.SMTP_PORT || '587'),
+        secure: process.env.SMTP_SECURE === 'true',
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
+        },
+      });
+
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || 'noreply@truthlens.ai',
+        to: email,
+        subject: 'TruthLens - Email Verification Code',
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
+            <h2 style="color: #2563EB;">TruthLens Email Verification</h2>
+            <p>Your verification code is:</p>
+            <div style="background: #F3F4F6; padding: 16px; border-radius: 8px; text-align: center; margin: 16px 0;">
+              <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #1F2937;">${code}</span>
+            </div>
+            <p style="color: #6B7280; font-size: 14px;">This code expires in 10 minutes.</p>
+            <hr style="border: none; border-top: 1px solid #E5E7EB; margin: 16px 0;" />
+            <p style="color: #9CA3AF; font-size: 12px;">If you did not request this code, please ignore this email.</p>
+          </div>
+        `,
+      });
+
+      console.log(`[MAIL] Verification code sent to ${email}`);
+    } catch (error) {
+      console.error(`[MAIL] Failed to send email to ${email}:`, error);
+      console.log(`[MAIL-FALLBACK] Verification code for ${email}: ${code}`);
+    }
   }
 
   private cleanupExpired(): void {

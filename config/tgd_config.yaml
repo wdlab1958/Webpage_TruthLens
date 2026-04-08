@@ -1,0 +1,79 @@
+# ─────────────────────────────────────────────
+# T-GD Module #40 Configuration
+# Transfer Learning for Generative Detection
+# ─────────────────────────────────────────────
+
+# Backbone 설정
+backbone_type: "vit_large_patch16_224"    # timm 모델명
+backbone_path: ""                          # 커스텀 가중치 (빈 문자열 = timm pretrained)
+feature_dim: 1024                          # Backbone output feature dimension
+
+# Detection Head
+detection_hidden_dim: 512
+detection_threshold: 0.5
+detection_head_path: ""                    # 커스텀 가중치
+
+# Attribution Head
+num_models: 500                            # 레지스트리 모델 수
+attribution_head_path: ""                  # 커스텀 가중치
+model_registry_path: ""                    # 빈 문자열 = config/model_registry.json
+
+# TensorRT 최적화
+use_tensorrt: false                        # true로 변경 시 FP16 최적화 활성화
+tensorrt_workspace_mb: 1024
+
+# Qdrant 벡터 DB
+qdrant_host: "localhost"
+qdrant_port: 6333
+
+# MoltBot Telegram 알림
+telegram_bot_token: ""                     # @BotFather에서 발급
+telegram_chat_id: ""                       # 알림 수신 채팅 ID
+
+# Fusion Engine 가중치
+fusion_weights:
+  tgd_detection: 0.45
+  legacy_modules: 0.35
+  tgd_attribution: 0.20
+
+# LES (Legal Evidence Score) 설정
+les_threshold: 75.0                        # 수사기관 제출 기준
+les_weights:
+  detection_max: 30.0
+  attribution_max: 35.0
+  margin_max: 20.0
+  consensus_max: 15.0
+
+# 성능 설정
+max_batch_frames: 16                       # 단일 분석 최대 프레임 수
+input_resolution: 224                      # Backbone 입력 해상도
+preprocessing:
+  normalize_mean: [0.485, 0.456, 0.406]
+  normalize_std: [0.229, 0.224, 0.225]
+
+# Fine-tuning 설정 (학습 시 사용)
+training:
+  backbone_lr: 1.0e-5
+  head_lr: 1.0e-4
+  batch_size: 32
+  epochs: 20
+  warmup_steps: 500
+  loss: "focal"
+  class_weights: [1.0, 3.0]
+  augmentation:
+    compression_range: [60, 95]
+    noise_sigma_range: [0.0, 0.05]
+    blur_radius_range: [0.0, 1.5]
+
+# ADAG Red Team 대응
+adversarial:
+  detection_attribution_mismatch_threshold: 0.3
+  frequency_anomaly_threshold: 0.8
+  ambiguous_detection_range: [0.4, 0.6]
+
+# 리포트 생성
+report:
+  output_dir: "./reports/tgd"
+  formats: ["json", "pdf"]
+  include_frequency_analysis: true
+  include_adversarial_flags: true

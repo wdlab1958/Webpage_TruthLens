@@ -105,6 +105,7 @@ const forensicToolItems = [
   { path: '/threat-intel', labelKey: 'nav.threatIntel', icon: AlertTriangle },
   { path: '/xai-deep-dive', labelKey: 'nav.xaiDeepDive', icon: Scale },
   { path: '/model-fingerprinter', labelKey: 'nav.modelFingerprinter', icon: Sparkles },
+  { path: '/tgd-attribution', labelKey: 'nav.tgdAttribution', icon: Fingerprint },
 ];
 
 // Rev 3.0 — 방어 & 분류
@@ -169,6 +170,7 @@ const PAGE_TITLE_MAP: Record<string, string> = {
   '/fingerprint-db': 'nav.fingerprintDB',
   '/model-distillation': 'nav.modelDistillation',
   '/multi-agent': 'nav.multiAgent',
+  '/tgd-attribution': 'nav.tgdAttribution',
 };
 
 function getPageTitleKey(pathname: string): string {

@@ -137,6 +137,12 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api\/v1\/fingerprinter/, '/ai/fingerprinter'),
         timeout: 120000,
       },
+      // Rev 4.3 — Module #40 T-GD Attribution API
+      '/api/v1/tgd': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/v1\/tgd/, '/ai/tgd'),
+      },
       '/api/v1/auth': {
         target: 'http://localhost:8000',
         changeOrigin: true,

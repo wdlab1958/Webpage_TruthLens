@@ -52,7 +52,8 @@
     "realtimeMonitor": "リアルタイムモニター",
     "threatIntel": "脅威インテリジェンス",
     "fingerprintDB": "フィンガープリントDB",
-    "modelDistillation": "モデル蒸留"
+    "modelDistillation": "モデル蒸留",
+    "tgdAttribution": "T-GD アトリビューション"
   },
   "analyze": {
     "title": "メディア分析",

@@ -7,15 +7,15 @@ replicaCount:
 image:
   aiCore:
     repository: truthlens/ai-core
-    tag: "2.0.0"
+    tag: "4.3.0"
     pullPolicy: IfNotPresent
   gateway:
     repository: truthlens/gateway
-    tag: "2.0.0"
+    tag: "4.3.0"
     pullPolicy: IfNotPresent
   dashboard:
     repository: truthlens/dashboard
-    tag: "2.0.0"
+    tag: "4.3.0"
     pullPolicy: IfNotPresent
 
 service:
@@ -35,6 +35,10 @@ ingress:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
     nginx.ingress.kubernetes.io/proxy-body-size: "500m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+    nginx.ingress.kubernetes.io/rate-limit-window: "1m"
   hosts:
     - host: api.truthlens.ai
       paths:
@@ -55,11 +59,13 @@ ingress:
 resources:
   aiCore:
     requests:
-      cpu: "500m"
-      memory: "1Gi"
+      cpu: "1000m"
+      memory: "2Gi"
+      nvidia.com/gpu: "1"
     limits:
-      cpu: "2000m"
-      memory: "4Gi"
+      cpu: "4000m"
+      memory: "8Gi"
+      nvidia.com/gpu: "1"
   gateway:
     requests:
       cpu: "250m"
@@ -77,10 +83,12 @@ resources:
   celeryWorker:
     requests:
       cpu: "500m"
-      memory: "1Gi"
+      memory: "2Gi"
+      nvidia.com/gpu: "1"
     limits:
-      cpu: "2000m"
-      memory: "4Gi"
+      cpu: "4000m"
+      memory: "8Gi"
+      nvidia.com/gpu: "1"
 
 env:
   DATABASE_URL: postgresql://truthlens:truthlens@truthlens-postgresql:5432/truthlens
@@ -90,6 +98,13 @@ env:
   MINIO_SECRET_KEY: truthlens_secret
   JWT_SECRET: change-me-in-production
   OLLAMA_HOST: http://ollama:11434
+  SMTP_HOST: ""
+  SMTP_PORT: "587"
+  SMTP_USER: ""
+  SMTP_PASS: ""
+  SMTP_FROM: "noreply@truthlens.ai"
+  TGD_QDRANT_HOST: "qdrant"
+  TGD_QDRANT_PORT: "6333"
 
 postgresql:
   enabled: true
@@ -97,28 +112,100 @@ postgresql:
     database: truthlens
     username: truthlens
     password: truthlens
+  primary:
+    persistence:
+      size: 20Gi
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "256Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
 
 redis:
   enabled: true
   architecture: standalone
   auth:
     enabled: false
+  master:
+    persistence:
+      size: 2Gi
 
 minio:
   enabled: true
   auth:
     rootUser: truthlens
     rootPassword: truthlens_secret
-  defaultBuckets: "uploads,reports,models"
+  defaultBuckets: "uploads,reports,models,tgd-reports"
+  persistence:
+    size: 50Gi
+
+qdrant:
+  enabled: true
+  image:
+    repository: qdrant/qdrant
+    tag: "v1.8.0"
+  persistence:
+    size: 10Gi
+  service:
+    port: 6333
 
 autoscaling:
-  enabled: false
+  enabled: true
   minReplicas: 2
   maxReplicas: 10
   targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
 
 monitoring:
   enabled: true
   serviceMonitor:
     enabled: true
-    interval: 30s
+    interval: 15s
+  prometheusRule:
+    enabled: true
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+livenessProbe:
+  aiCore:
+    httpGet:
+      path: /health
+      port: 7000
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 10
+  gateway:
+    httpGet:
+      path: /health
+      port: 3000
+    initialDelaySeconds: 15
+    periodSeconds: 15
+
+readinessProbe:
+  aiCore:
+    httpGet:
+      path: /health
+      port: 7000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  gateway:
+    httpGet:
+      path: /health
+      port: 3000
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+nodeSelector:
+  aiCore:
+    nvidia.com/gpu.present: "true"
+  celeryWorker:
+    nvidia.com/gpu.present: "true"
+
+tolerations:
+  - key: "nvidia.com/gpu"
+    operator: "Exists"
+    effect: "NoSchedule"

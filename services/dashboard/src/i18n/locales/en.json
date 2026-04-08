@@ -52,7 +52,8 @@
     "realtimeMonitor": "Realtime Monitor",
     "threatIntel": "Threat Intelligence",
     "fingerprintDB": "Fingerprint DB",
-    "modelDistillation": "Model Distillation"
+    "modelDistillation": "Model Distillation",
+    "tgdAttribution": "T-GD Attribution"
   },
   "analyze": {
     "title": "Analyze Media",

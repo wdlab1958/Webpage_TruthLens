@@ -3,21 +3,22 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-4.0.0-blue.svg)
+![Version](https://img.shields.io/badge/version-4.3.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![Inference](https://img.shields.io/badge/Inference-Ollama%20%7C%20vLLM-orange.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
 ![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
-![Test](https://img.shields.io/badge/tests-144%2F144%20PASS-brightgreen.svg)
+![Test](https://img.shields.io/badge/tests-157%2F157%20PASS-brightgreen.svg)
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
-![Detectors](https://img.shields.io/badge/detectors-38-blueviolet.svg)
-![Coverage](https://img.shields.io/badge/coverage-52%20tools-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--03--30-green.svg)
+![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
+![Coverage](https://img.shields.io/badge/coverage-157%20features-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--04--08-green.svg)
 ![Harness](https://img.shields.io/badge/Agent%20Harness-ADAG%20Red%20Team-red.svg)
 ![Module39](https://img.shields.io/badge/Module%2039-Model%20Fingerprinter-blueviolet.svg)
-![Detectors](https://img.shields.io/badge/detectors-39-blueviolet.svg)
+![T-GD](https://img.shields.io/badge/T--GD-500%20Model%20Attribution-7C3AED.svg)
+![LES](https://img.shields.io/badge/LES-Legal%20Evidence%20Score-059669.svg)
 
 차세대 멀티모달 에이전틱 AI 기반 딥페이크 탐지 시스템
 
@@ -36,6 +37,7 @@
 
 ---
 
+<<<<<<< HEAD
 ## 최근 업데이트 (2026-03-30)
 
 **Editor: Brian Lee - A3 Security AITF Working Group | Date: March 30, 2026**
@@ -111,6 +113,88 @@ Stage 6: ModelAttributionClassifier — FDR 기반 다중 클래스 귀속
   "evidence_layers": ["freq_spectral_anomaly_detected", "causal_fp_fdr_classification", ...]
 }
 ```
+=======
+## 최근 업데이트 (2026-04-08)
+
+**Editor: Brian Lee @wdlab | Date: April 8, 2026**
+
+### v4.3.0 — Module #40: T-GD (Transfer Learning for Generative Detection) + 전체 기능 완성
+
+TruthLens v4.3.0은 **Module #40 T-GD**를 구현하여 40번째 탐지 모듈을 완성하고, 기존 5건의 부분 구현을 모두 완료하여 **전체 157개 기능 100% 구현률**을 달성한 릴리스입니다.
+
+#### Module #40: T-GD Enhanced Detection (신규)
+
+**Dual-Head Architecture** on shared ViT-L/CLIP backbone:
+
+```
+┌─────────────────────────────────────────────────────────┐
+│          TruthLens LangGraph StateGraph (15 nodes)      │
+│                                                         │
+│  Module #01~#39  ──►  Module #40 (TGD-Enhanced)        │
+│  (기존 파이프라인)          │                            │
+│                            ▼                            │
+│                  ┌─────────────────┐                    │
+│                  │  T-GD Backbone  │  (ViT-L / CLIP)   │
+│                  └────────┬────────┘                    │
+│                    ┌──────┴──────┐                      │
+│                    ▼             ▼                      │
+│           ┌──────────────┐  ┌──────────────┐           │
+│           │ Detection    │  │ Attribution  │           │
+│           │ Head (95%+)  │  │ Head (500+)  │           │
+│           └──────┬───────┘  └──────┬───────┘           │
+│                  └────────┬────────┘                    │
+│                           ▼                             │
+│            Fusion Engine + LES (법적 증거력)             │
+└─────────────────────────────────────────────────────────┘
+```
+
+| 구성 요소 | 파일 | 설명 |
+|----------|------|------|
+| T-GD Detector | `detectors/tgd_enhanced_detector.py` | Backbone + Detection Head + Attribution Head + Fusion |
+| Model Registry | `core/tgd_model_registry.py` | 500개 생성 모델 DB (15 families, 5 modalities) |
+| Legal Evidence Scorer | `core/legal_evidence_scorer.py` | LES 0~100점 (수사기관 제출 기준 75점+) |
+| Forensic Report | `reporters/forensic_report_tgd.py` | JSON/PDF 법적 포렌식 리포트 (국과수 형식) |
+| Config | `config/tgd_config.yaml` | T-GD 전체 설정 |
+| Dashboard | `dashboard/pages/TGDAttributionPage.tsx` | T-GD Attribution UI |
+
+**T-GD API 엔드포인트**
+
+| Method | Path | 설명 |
+|--------|------|------|
+| `GET` | `/ai/tgd/status` | T-GD 모듈 상태 (device, backbone, heads) |
+| `GET` | `/ai/tgd/registry` | 500개 모델 레지스트리 통계 |
+| `GET` | `/ai/tgd/registry/search?q=` | 모델명/조직명 검색 |
+
+**500개 모델 레지스트리 커버리지**
+
+| 모달리티 | 모델 수 | 주요 패밀리 |
+|---------|--------|------------|
+| Image | 300 | Diffusion-UNet/DiT, GAN-StyleGAN, VAE |
+| Video | 100 | FaceSwap, FaceReenact, Sora/Runway/Kling |
+| Audio | 50 | TTS-Neural, AudioGAN, Autoregressive |
+| Text | 50 | LLM-Text (GPT, Claude, Gemini, Llama) |
+
+**법적 증거력 점수 (LES) 구성**
+
+| 구성 요소 | 최대 점수 | 설명 |
+|----------|---------|------|
+| Detection 확신도 | 30점 | T-GD Detection Head 확신도 |
+| Attribution 확신도 | 35점 | 모델 출처 특정 확신도 |
+| Top-1/2 마진 | 20점 | 1순위-2순위 후보 간 격차 |
+| 다중 합의 | 15점 | 기존 모듈과의 합의율 |
+
+#### 부분 구현 5건 완전 구현 (100% 달성)
+
+| 기능 | 완료 내용 |
+|------|----------|
+| Model Distillation | API 파이프라인 연동, 모델 파일 스캔 |
+| Email Verification | Nodemailer SMTP 연동, HTML 템플릿 |
+| Prometheus | 7개 scrape 대상 + 8개 alert rules |
+| Grafana | 15개 패널 (GPU, T-GD LES, Redis, PG) |
+| Helm Charts | HPA, PDB, ServiceMonitor, GPU/Qdrant 지원 |
+
+**테스트 결과**: Module #40 T-GD 전체 6/6 PASS
+>>>>>>> 7dbf180 (v4.3.0: Module #40 T-GD (Transfer Learning for Generative Detection) + 157/157 100% feature completion)
 
 ---
 

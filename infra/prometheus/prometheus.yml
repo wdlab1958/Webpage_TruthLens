@@ -2,6 +2,14 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files:
+  - "alert_rules.yml"
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
 scrape_configs:
   - job_name: 'truthlens-ai-core'
     metrics_path: '/metrics'
@@ -9,6 +17,7 @@ scrape_configs:
       - targets: ['ai-core:7000']
         labels:
           service: 'ai-core'
+    scrape_interval: 10s
 
   - job_name: 'truthlens-gateway'
     metrics_path: '/metrics'
@@ -29,3 +38,21 @@ scrape_configs:
       - targets: ['node-exporter:9100']
         labels:
           service: 'system'
+
+  - job_name: 'redis-exporter'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+        labels:
+          service: 'redis'
+
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          service: 'postgresql'
+
+  - job_name: 'nvidia-gpu'
+    static_configs:
+      - targets: ['nvidia-smi-exporter:9400']
+        labels:
+          service: 'gpu'

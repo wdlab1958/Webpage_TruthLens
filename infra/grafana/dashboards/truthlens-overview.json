@@ -106,13 +106,17 @@
       },
       {
         "id": 7,
-        "title": "Request Duration (avg)",
+        "title": "Request Duration (P95)",
         "type": "timeseries",
-        "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
         "targets": [
           {
-            "expr": "truthlens_http_request_duration_seconds",
-            "legendFormat": "{{method}} {{path}}"
+            "expr": "histogram_quantile(0.95, sum(rate(truthlens_http_request_duration_seconds_bucket[5m])) by (le, path))",
+            "legendFormat": "{{path}} p95"
+          },
+          {
+            "expr": "histogram_quantile(0.50, sum(rate(truthlens_http_request_duration_seconds_bucket[5m])) by (le, path))",
+            "legendFormat": "{{path}} p50"
           }
         ],
         "fieldConfig": {
@@ -120,6 +124,152 @@
             "unit": "s"
           }
         }
+      },
+      {
+        "id": 8,
+        "title": "Celery Task Queue",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+        "targets": [
+          {
+            "expr": "celery_active_count",
+            "legendFormat": "Active"
+          },
+          {
+            "expr": "celery_reserved_count",
+            "legendFormat": "Reserved"
+          }
+        ]
+      },
+      {
+        "id": 9,
+        "title": "GPU Memory Usage",
+        "type": "gauge",
+        "gridPos": { "h": 6, "w": 8, "x": 0, "y": 20 },
+        "targets": [
+          {
+            "expr": "nvidia_gpu_memory_used_bytes / nvidia_gpu_memory_total_bytes * 100",
+            "legendFormat": "GPU {{gpu}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "max": 100,
+            "thresholds": {
+              "steps": [
+                { "color": "green", "value": 0 },
+                { "color": "yellow", "value": 70 },
+                { "color": "red", "value": 90 }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 10,
+        "title": "GPU Temperature",
+        "type": "gauge",
+        "gridPos": { "h": 6, "w": 8, "x": 8, "y": 20 },
+        "targets": [
+          {
+            "expr": "nvidia_gpu_temperature_gpu",
+            "legendFormat": "GPU {{gpu}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "celsius",
+            "max": 100,
+            "thresholds": {
+              "steps": [
+                { "color": "green", "value": 0 },
+                { "color": "yellow", "value": 70 },
+                { "color": "red", "value": 85 }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 11,
+        "title": "System Memory Usage",
+        "type": "timeseries",
+        "gridPos": { "h": 6, "w": 8, "x": 16, "y": 20 },
+        "targets": [
+          {
+            "expr": "(node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes * 100",
+            "legendFormat": "Memory %"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "max": 100
+          }
+        }
+      },
+      {
+        "id": 12,
+        "title": "Detection Module Latency",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 26 },
+        "targets": [
+          {
+            "expr": "truthlens_module_duration_seconds{module=~\"visual|audio|biological|tgd\"}",
+            "legendFormat": "{{module}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        }
+      },
+      {
+        "id": 13,
+        "title": "T-GD Module #40 — LES Distribution",
+        "type": "histogram",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 26 },
+        "targets": [
+          {
+            "expr": "truthlens_tgd_les_score_bucket",
+            "legendFormat": "LES"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short"
+          }
+        }
+      },
+      {
+        "id": 14,
+        "title": "Redis Memory & Connections",
+        "type": "timeseries",
+        "gridPos": { "h": 6, "w": 12, "x": 0, "y": 34 },
+        "targets": [
+          {
+            "expr": "redis_memory_used_bytes / 1024 / 1024",
+            "legendFormat": "Memory (MB)"
+          },
+          {
+            "expr": "redis_connected_clients",
+            "legendFormat": "Clients"
+          }
+        ]
+      },
+      {
+        "id": 15,
+        "title": "PostgreSQL Active Connections",
+        "type": "timeseries",
+        "gridPos": { "h": 6, "w": 12, "x": 12, "y": 34 },
+        "targets": [
+          {
+            "expr": "pg_stat_activity_count",
+            "legendFormat": "{{state}}"
+          }
+        ]
       }
     ]
   }

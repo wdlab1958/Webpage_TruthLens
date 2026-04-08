@@ -52,7 +52,8 @@
     "realtimeMonitor": "실시간 모니터",
     "threatIntel": "위협 인텔리전스",
     "fingerprintDB": "핑거프린트 DB",
-    "modelDistillation": "모델 증류"
+    "modelDistillation": "모델 증류",
+    "tgdAttribution": "T-GD 출처 분석"
   },
   "analyze": {
     "title": "미디어 분석",

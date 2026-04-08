@@ -38,6 +38,14 @@ from core.error_tracker import get_error_tracker, safe_track_error
 from agents.crewai_verdict import get_crewai_verdict_system, CREWAI_AVAILABLE
 from agents.autogen_debate import get_autogen_debate_system, AUTOGEN_AVAILABLE
 
+# Module #40: T-GD Enhanced Fingerprinter
+try:
+    from detectors.tgd_enhanced_detector import get_tgd_fingerprinter
+    TGD_AVAILABLE = True
+except ImportError:
+    TGD_AVAILABLE = False
+    logger.warning("T-GD module not available")
+
 # P0/P1 Multi-Agent Frameworks (v4.0)
 try:
     from agents.dspy_optimizer import get_dspy_optimizer, DSPY_AVAILABLE
@@ -121,6 +129,9 @@ class DetectionState(TypedDict):
     evidence: List[Dict[str, Any]]
     explanation: str
     tracking_report: str  # NEW: 유포자 추적 리포트
+
+    # Module #40: T-GD Enhanced Detection
+    tgd_result: Optional[Dict[str, Any]]  # T-GD 분석 결과 (Detection + Attribution + Fusion)
 
     # 메타
     errors: Annotated[List[str], operator.add]
@@ -1192,6 +1203,24 @@ async def tracking_report_node(state: DetectionState) -> Dict:
             report_lines.append(tracker.generate_report(forensic_result))
             report_lines.append("\n---\n")
 
+        # T-GD Attribution 분석
+        if tgd_result := state.get("tgd_result"):
+            if not tgd_result.get("skipped") and not tgd_result.get("error"):
+                report_lines.append("## Module #40: T-GD Attribution 분석\n")
+                fusion = tgd_result.get("fusion", {})
+                attribution = tgd_result.get("attribution", {})
+                les = tgd_result.get("legal_evidence_score", 0)
+                report_lines.append(f"**T-GD 판정**: {fusion.get('verdict', 'N/A')}\n")
+                report_lines.append(f"**추정 생성 모델**: {attribution.get('attributed_model', 'Unknown')}\n")
+                report_lines.append(f"**모델 패밀리**: {attribution.get('model_family', 'Unknown')}\n")
+                report_lines.append(f"**Attribution 신뢰도**: {attribution.get('confidence', 0):.1%}\n")
+                report_lines.append(f"**법적 증거력 점수(LES)**: {les:.1f}/100\n")
+                if top_k := attribution.get("top_k_candidates", []):
+                    report_lines.append("\n**Top-5 후보 모델:**\n")
+                    for i, cand in enumerate(top_k[:5]):
+                        report_lines.append(f"  {i+1}. {cand.get('name', 'Unknown')} ({cand.get('score', 0):.1%})\n")
+                report_lines.append("\n---\n")
+
         # 종합 평가
         report_lines.append("## 📊 종합 평가\n")
 
@@ -1240,6 +1269,71 @@ async def tracking_report_node(state: DetectionState) -> Dict:
 
 
 # ============================================
+# Module #40: T-GD Enhanced Detection 노드
+# ============================================
+async def tgd_analysis_node(state: DetectionState) -> Dict:
+    """Module #40: T-GD Enhanced Fingerprinting 노드
+
+    Dual-Head Architecture: Detection + Attribution + Fusion + LES
+    기존 39모듈 결과와 앙상블하여 최종 판정 강화.
+    """
+    logger.info("Running Module #40: T-GD Enhanced Detection")
+    start_time = time.time()
+
+    if not TGD_AVAILABLE:
+        logger.warning("T-GD module not available, skipping")
+        return convert_to_serializable({
+            "tgd_result": {"skipped": True, "reason": "T-GD module not available"},
+            "audit_log": [{"stage": "tgd_analysis", "status": "skipped"}],
+        })
+
+    try:
+        tgd = get_tgd_fingerprinter()
+        frames = state.get("frames", [])
+
+        if not frames:
+            return convert_to_serializable({
+                "tgd_result": {"skipped": True, "reason": "No frames available"},
+                "audit_log": [{"stage": "tgd_analysis", "status": "skipped"}],
+            })
+
+        # 기존 모듈 결과를 legacy_results로 전달
+        legacy_results = {
+            "fusion_scores": state.get("fusion_scores", {}),
+            "visual_result": state.get("visual_result", {}),
+            "audio_result": state.get("audio_result", {}),
+            "biological_result": state.get("biological_result", {}),
+        }
+
+        tgd_result = await tgd.analyze(frames, legacy_results=legacy_results)
+
+        duration = time.time() - start_time
+        logger.info(
+            f"T-GD analysis complete: verdict={tgd_result.get('fusion', {}).get('verdict', 'N/A')}, "
+            f"LES={tgd_result.get('legal_evidence_score', 0):.1f}, time={duration:.2f}s"
+        )
+
+        return convert_to_serializable({
+            "tgd_result": tgd_result,
+            "audit_log": [{
+                "stage": "tgd_analysis",
+                "status": "complete",
+                "duration_s": round(duration, 2),
+                "verdict": tgd_result.get("fusion", {}).get("verdict", "N/A"),
+                "les": tgd_result.get("legal_evidence_score", 0),
+            }],
+        })
+
+    except Exception as e:
+        logger.error(f"T-GD analysis failed: {e}")
+        return convert_to_serializable({
+            "tgd_result": {"error": str(e)},
+            "errors": [f"T-GD analysis error: {str(e)}"],
+            "audit_log": [{"stage": "tgd_analysis", "status": "failed", "error": str(e)}],
+        })
+
+
+# ============================================
 # 워크플로우 빌더
 # ============================================
 def _load_langgraph_config() -> Dict[str, Any]:
@@ -1282,6 +1376,9 @@ def build_detection_workflow(
     workflow.add_node("xai", xai_node)
     workflow.add_node("make_verdict", verdict_node)
 
+    # Module #40: T-GD Enhanced Detection
+    workflow.add_node("tgd_analysis", tgd_analysis_node)
+
     # 추적 노드
     workflow.add_node("c2pa_analysis", c2pa_analysis_node)
     workflow.add_node("synthid_detection", synthid_detection_node)
@@ -1303,8 +1400,9 @@ def build_detection_workflow(
     workflow.add_edge("autogen_debate", "xai")
     workflow.add_edge("xai", "make_verdict")
 
-    # verdict 후 추적 분석
-    workflow.add_edge("make_verdict", "c2pa_analysis")
+    # verdict 후 T-GD 강화 분석 → 추적 분석
+    workflow.add_edge("make_verdict", "tgd_analysis")
+    workflow.add_edge("tgd_analysis", "c2pa_analysis")
     workflow.add_edge("c2pa_analysis", "synthid_detection")
     workflow.add_edge("synthid_detection", "forensic_tracking")
     workflow.add_edge("forensic_tracking", "generate_tracking_report")

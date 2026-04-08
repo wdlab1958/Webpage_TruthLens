@@ -1,16 +1,23 @@
 apiVersion: v2
 name: truthlens
-description: TruthLens AaaS - AI-powered Deepfake Detection Platform
+description: TruthLens AaaS - AI-powered Deepfake Detection & Forensic Attribution Platform
 type: application
-version: 2.0.0
-appVersion: "2.0.0"
+version: 4.3.0
+appVersion: "4.3.0"
 keywords:
   - deepfake
   - detection
   - ai
   - aas
+  - forensic
+  - attribution
+  - tgd
 maintainers:
   - name: TruthLens Team
+    email: brian.lee@wdlab.io
+home: https://truthlens.ai
+sources:
+  - https://github.com/wdlab/truthlens
 dependencies:
   - name: postgresql
     version: "~13.2"
