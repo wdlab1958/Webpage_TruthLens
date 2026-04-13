@@ -23,16 +23,26 @@ class VLMAnalyzer:
 
     def __init__(self, model_type: str = "primary"):
         """
-        Initialize VLM Analyzer
+        Initialize VLM Analyzer with graceful fallback.
+
+        If VLM/Ollama is not available (no GPU, service down),
+        falls back to OpenCVFallbackAnalyzer automatically.
 
         Args:
             model_type: Type of VLM to use ('primary', 'high_precision', 'fast')
         """
-        self.ollama_manager = get_ollama_manager()
         self.model_type = model_type
-        self.vlm = self.ollama_manager.get_vlm(model_type)
+        self.vlm = None
+        self._fallback_mode = False
 
-        logger.info(f"VLM Analyzer initialized with model type: {model_type}")
+        try:
+            self.ollama_manager = get_ollama_manager()
+            self.vlm = self.ollama_manager.get_vlm(model_type)
+            logger.info(f"VLM Analyzer initialized with model type: {model_type}")
+        except Exception as e:
+            logger.warning(f"VLM initialization failed ({e}), using OpenCV fallback")
+            self._fallback_mode = True
+            self._fallback_analyzer = OpenCVFallbackAnalyzer()
 
     def _encode_frame(self, frame: np.ndarray, quality: int = 85) -> str:
         """
@@ -64,6 +74,8 @@ class VLMAnalyzer:
         """
         Analyze single frame for deepfake artifacts using VLM
 
+        Falls back to OpenCV-based analysis if VLM is not available.
+
         Args:
             frame: Image frame in numpy array (BGR)
             frame_idx: Frame index for tracking
@@ -71,27 +83,50 @@ class VLMAnalyzer:
         Returns:
             Dictionary containing analysis results
         """
+        if self._fallback_mode:
+            result = self._fallback_analyzer.analyze_frame(frame)
+            result['frame_idx'] = frame_idx
+            return result
+
         try:
             # Encode frame
             img_base64 = self._encode_frame(frame)
 
-            # Create prompt for deepfake detection
-            prompt = """Analyze this image for deepfake/AI-generated signs. Respond with JSON ONLY.
+            # Create prompt for deepfake detection with Chain-of-Thought
+            prompt = """You are a deepfake forensics expert. Analyze this image step by step.
 
-Check each category carefully. Score EACH one independently based on what you observe:
-- face_anomalies: unnatural skin, asymmetry, blending edges, warping
-- lighting_inconsistencies: mismatched shadows, uneven illumination, reflection errors
-- texture_artifacts: blurring, smoothing, repetitive patterns, GAN fingerprints
-- anatomical_issues: wrong proportions, extra/missing fingers, teeth, ear shape
-- compression_artifacts: blockiness, ringing, inconsistent JPEG quality regions
+IMPORTANT RULES:
+1. Score EACH category INDEPENDENTLY — do NOT give the same score to all categories.
+2. Different categories detect different artifacts. They MUST have different scores.
+3. Think about EACH category separately before assigning its score.
+4. Use the FULL 0-10 range. Scores like 3, 4, 6, 7 are valid — not just 0, 5, or 10.
 
-Format:
+STEP-BY-STEP ANALYSIS:
+For each category below, first describe what you observe, then assign a score.
+
+Category 1 — face_anomalies: Look for unnatural skin texture, facial asymmetry, blending edges around face boundary, warping near jawline/hairline. Check if the face looks pasted onto the body.
+
+Category 2 — lighting_inconsistencies: Check shadow directions on face vs background. Look for mismatched light sources, uneven illumination across the face, incorrect specular highlights on skin/eyes.
+
+Category 3 — texture_artifacts: Look for over-smoothed skin, loss of pore detail, repetitive patterns, blurry patches next to sharp areas, GAN checkerboard patterns.
+
+Category 4 — anatomical_issues: Check eye alignment, ear shape/size symmetry, teeth regularity, nose bridge alignment, finger count, hair-forehead boundary naturalness.
+
+Category 5 — compression_artifacts: Look for blockiness differences between face and background, inconsistent JPEG quality regions, ringing artifacts around edges that differ from normal compression.
+
+EXAMPLES of good scoring (scores vary per category):
+- Real face, slight compression: {"face_anomalies":{"score":1,"description":"natural skin texture"},"lighting_inconsistencies":{"score":2,"description":"minor shadow softness"},"texture_artifacts":{"score":1,"description":"consistent detail level"},"anatomical_issues":{"score":0,"description":"proportions normal"},"compression_artifacts":{"score":3,"description":"moderate JPEG blockiness"}}
+- Subtle deepfake: {"face_anomalies":{"score":6,"description":"slight blending at jawline"},"lighting_inconsistencies":{"score":4,"description":"shadow direction mostly consistent"},"texture_artifacts":{"score":7,"description":"skin unnaturally smooth vs background"},"anatomical_issues":{"score":3,"description":"minor ear asymmetry"},"compression_artifacts":{"score":5,"description":"face region slightly different quality"}}
+- Obvious deepfake: {"face_anomalies":{"score":9,"description":"visible warping around face edges"},"lighting_inconsistencies":{"score":7,"description":"face lit from left, background from right"},"texture_artifacts":{"score":8,"description":"GAN smoothing artifacts visible"},"anatomical_issues":{"score":6,"description":"hairline boundary unnatural"},"compression_artifacts":{"score":4,"description":"some quality inconsistency"}}
+
+Respond with JSON ONLY in this format:
 {"face_anomalies":{"score":N,"description":"what you see"},"lighting_inconsistencies":{"score":N,"description":"what you see"},"texture_artifacts":{"score":N,"description":"what you see"},"anatomical_issues":{"score":N,"description":"what you see"},"compression_artifacts":{"score":N,"description":"what you see"},"overall_suspicion":N,"summary":"brief conclusion"}
 
-Scores: integer 0-10, where 0=completely normal, 5=uncertain, 10=clearly fake.
-Be specific in descriptions. Do NOT output anything after the closing }."""
+Scores: integer 0-10 where 0=completely normal, 10=clearly fake.
+Do NOT output anything after the closing }."""
 
-            # Call VLM with timeout (120s per frame)
+            # Call VLM with timeout (45s per frame — reduced from 120s to allow
+            # more frames to be analyzed within the total time budget)
             try:
                 response = await asyncio.wait_for(
                     self.vlm.ainvoke([
@@ -103,11 +138,11 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
                             }
                         ])
                     ]),
-                    timeout=120
+                    timeout=45
                 )
             except asyncio.TimeoutError:
-                logger.warning(f"VLM analysis timed out for frame {frame_idx} (120s)")
-                return self._get_fallback_result(frame_idx, error="VLM timeout (120s)")
+                logger.warning(f"VLM analysis timed out for frame {frame_idx} (45s)")
+                return self._get_fallback_result(frame_idx, error="VLM timeout (45s)")
 
             # Parse JSON response
             response_text = response.content.strip()
@@ -147,9 +182,33 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
             cat_keys = ['face_anomalies', 'lighting_inconsistencies', 'texture_artifacts',
                         'anatomical_issues', 'compression_artifacts']
             scores = [result.get(k, {}).get('score', 0) for k in cat_keys if k in result]
+
+            # Text-based score correction: VLMs often give low numeric scores
+            # while describing clear anomalies in the description text.
+            # Detect this contradiction and correct the scores upward.
+            for cat_key in cat_keys:
+                cat = result.get(cat_key, {})
+                if not isinstance(cat, dict):
+                    continue
+                raw_score = cat.get('score', 0)
+                desc = str(cat.get('description', '')).lower()
+                text_boost = self._estimate_suspicion_from_text(desc)
+                if text_boost > raw_score:
+                    corrected = round((raw_score + text_boost) / 2, 1)
+                    logger.debug(f"Score correction {cat_key}: {raw_score} -> {corrected} "
+                                f"(text_boost={text_boost})")
+                    cat['score'] = corrected
+                    cat['score_corrected'] = True
+
+            # Recompute scores after correction
+            scores = [result.get(k, {}).get('score', 0) for k in cat_keys if k in result]
             if scores:
                 max_s = max(scores)
                 avg_s = float(np.mean(scores))
+                # Also factor in overall_suspicion if VLM provided it
+                overall_s = result.get('overall_suspicion', 0)
+                if overall_s and overall_s > max_s:
+                    max_s = (max_s + overall_s) / 2
                 result['fake_probability'] = float(np.clip((0.6 * max_s + 0.4 * avg_s) / 10.0, 0.0, 1.0))
 
             logger.debug(f"Frame {frame_idx} VLM analysis: suspicion={result.get('overall_suspicion')}, "
@@ -164,6 +223,79 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
         except Exception as e:
             logger.error(f"VLM analysis failed for frame {frame_idx}: {e}")
             return self._get_fallback_result(frame_idx, error=str(e))
+
+    @staticmethod
+    def _estimate_suspicion_from_text(description: str) -> float:
+        """
+        Estimate suspicion score from VLM description text.
+
+        VLMs (especially llama3.2-vision) frequently assign low numeric scores
+        while describing clear anomalies in text. This method detects suspicion
+        keywords in the description and returns a corrected score (0-10).
+
+        Args:
+            description: VLM category description text (lowercase)
+
+        Returns:
+            Estimated score 0-10 based on text content
+        """
+        if not description:
+            return 0.0
+
+        # High-suspicion keywords (score 7-9)
+        high_keywords = [
+            'distorted', 'unnatural', 'fake', 'manipulated', 'synthetic',
+            'generated', 'deepfake', 'irregular shape', 'misplaced',
+            'clearly artificial', 'obvious artifact', 'significant anomal',
+            'heavily modified', 'warped', 'morphed',
+        ]
+        # Medium-suspicion keywords (score 5-7)
+        medium_keywords = [
+            'blurry', 'pixelated', 'artifact', 'inconsisten', 'uneven',
+            'harsh shadow', 'unnatural glow', 'smoothing', 'lack of detail',
+            'visible texture', 'mismatch', 'irregularit', 'suspicious',
+            'anomal', 'unusual', 'imperfect', 'not natural',
+        ]
+        # Low-suspicion keywords (score 3-5)
+        low_keywords = [
+            'slight', 'minor', 'subtle', 'small', 'faint',
+            'barely noticeable', 'minimal',
+        ]
+        # Negation: reduce score when preceded by "no" patterns
+        negation_patterns = [
+            'no face anomal', 'no lighting inconsisten', 'no texture artifact',
+            'no anatomical issue', 'no compression artifact', 'no wrong',
+            'no blurring', 'no smoothing', 'no mismatched', 'no warping',
+            'completely normal', 'no issues', 'natural appearance',
+        ]
+
+        # Check negations first
+        negation_count = sum(1 for p in negation_patterns if p in description)
+
+        # Count suspicion hits
+        high_hits = sum(1 for k in high_keywords if k in description)
+        medium_hits = sum(1 for k in medium_keywords if k in description)
+        low_hits = sum(1 for k in low_keywords if k in description)
+
+        # VLM often outputs contradictory text like:
+        # "No anomalies; The face appears distorted and unnatural"
+        # In this case both negation and high keywords fire.
+        # The positive evidence should dominate because it's more specific.
+
+        if high_hits > 0:
+            base = 7.0 + min(high_hits - 1, 2)  # 7-9
+        elif medium_hits > 0:
+            base = 5.0 + min(medium_hits - 1, 2)  # 5-7
+        elif low_hits > 0:
+            base = 3.0 + min(low_hits - 1, 2)  # 3-5
+        else:
+            base = 0.0
+
+        # Reduce for negations, but don't fully cancel positive evidence
+        if negation_count > 0 and base > 0:
+            base = max(base - negation_count * 1.5, base * 0.5)
+
+        return min(base, 10.0)
 
     def _get_fallback_result(self, frame_idx: int, error: str = "") -> Dict[str, Any]:
         """
@@ -186,7 +318,8 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
             'overall_suspicion': 5,
             'fake_probability': 0.5,
             'summary': f'VLM analysis failed: {error}',
-            'error': error
+            'error': error,
+            '_fallback': True,  # Marker: this is NOT a real analysis result
         }
 
     async def analyze_frame_sequence(
@@ -224,14 +357,18 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        # Filter out exceptions
+        # Filter out exceptions and fallback results — only keep real analyses
         valid_results = [
             r for r in results
-            if isinstance(r, dict) and 'error' not in r
+            if isinstance(r, dict) and 'error' not in r and not r.get('_fallback')
         ]
+        failed_count = len(results) - len(valid_results)
+        if failed_count > 0:
+            logger.warning(f"VLM frame analysis: {len(valid_results)} succeeded, "
+                          f"{failed_count} failed (excluded from aggregation)")
 
         if not valid_results:
-            logger.error("All VLM analyses failed")
+            logger.error("All VLM analyses failed — returning unanalyzed marker")
             return self._get_empty_sequence_result()
 
         # Aggregate results
@@ -342,13 +479,35 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
         max_cat_score = max(category_scores) if category_scores else 0
         avg_cat_score = float(np.mean(category_scores)) if category_scores else 0
 
-        # Weighted: 60% max score (catch single strong anomaly) + 40% average
-        computed_fake_prob = (0.6 * max_cat_score + 0.4 * avg_cat_score) / 10.0
-        aggregated['fake_probability'] = float(np.clip(computed_fake_prob, 0.0, 1.0))
-
-        # Confidence from score consistency
+        # P2: Detect uniform scoring (all categories same value) — indicates
+        # VLM is not judging independently. Apply sigmoid smoothing to pull
+        # extreme uniform scores toward the center, reducing false certainty.
         score_std = float(np.std(category_scores)) if len(category_scores) > 1 else 0
-        aggregated['confidence'] = float(np.clip(1.0 - score_std / 5.0, 0.0, 1.0))
+        is_uniform = score_std < 0.5  # All scores nearly identical
+
+        if is_uniform and category_scores:
+            # Sigmoid smoothing: maps 0→~2.5, 5→5, 10→~7.5
+            # This prevents uniform extreme scores from producing extreme fake_prob
+            smoothed_avg = 10.0 / (1.0 + np.exp(-0.4 * (avg_cat_score - 5.0)))
+            logger.warning(f"Uniform VLM scores detected (std={score_std:.2f}): "
+                          f"avg={avg_cat_score:.1f} -> smoothed={smoothed_avg:.1f}")
+            effective_max = smoothed_avg  # No max/avg distinction when all same
+            effective_avg = smoothed_avg
+        else:
+            effective_max = max_cat_score
+            effective_avg = avg_cat_score
+
+        # Weighted: 60% max score (catch single strong anomaly) + 40% average
+        computed_fake_prob = (0.6 * effective_max + 0.4 * effective_avg) / 10.0
+        aggregated['fake_probability'] = float(np.clip(computed_fake_prob, 0.0, 1.0))
+        aggregated['_score_uniformity'] = float(score_std)
+
+        # Confidence: penalize when scores are uniform (VLM not discriminating)
+        if is_uniform:
+            aggregated['confidence'] = float(np.clip(0.3 - score_std, 0.1, 0.3))
+            logger.info(f"Low confidence due to uniform scores: {aggregated['confidence']:.2f}")
+        else:
+            aggregated['confidence'] = float(np.clip(1.0 - score_std / 5.0, 0.0, 1.0))
 
         # Generate summary
         high_risk_categories = [
@@ -366,7 +525,12 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
         return aggregated
 
     def _get_empty_sequence_result(self) -> Dict[str, Any]:
-        """Get empty result for sequence analysis"""
+        """Get empty result when all frame analyses fail.
+
+        Returns a result marked as 'unanalyzed' with fake_probability=0.5
+        and confidence=0.0 so the fusion layer knows this modality produced
+        no usable signal and can handle it accordingly (e.g., skip or lower weight).
+        """
         return {
             'face_anomalies': {'score': 5, 'description': 'No analysis performed'},
             'lighting_inconsistencies': {'score': 5, 'description': 'No analysis performed'},
@@ -376,8 +540,9 @@ Be specific in descriptions. Do NOT output anything after the closing }."""
             'overall_suspicion': 5,
             'fake_probability': 0.5,
             'confidence': 0.0,
-            'summary': 'No frames analyzed',
-            'num_frames_analyzed': 0
+            'summary': 'No frames analyzed — all VLM analyses failed or timed out',
+            'num_frames_analyzed': 0,
+            '_unanalyzed': True,  # Marker: fusion should treat this as skipped
         }
 
 

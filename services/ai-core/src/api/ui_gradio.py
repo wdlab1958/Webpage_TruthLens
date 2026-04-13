@@ -1121,7 +1121,7 @@ def load_current_settings():
             llm.get('fast', {}).get('temperature', 0.1),
             llm.get('fast', {}).get('context_length', 4096),
             # VLM (10-12)
-            vlm.get('primary', {}).get('model', 'llama3.2-vision:latest'),
+            vlm.get('primary', {}).get('model', 'minicpm-v:8b'),
             vlm.get('primary', {}).get('temperature', 0.1),
             vlm.get('primary', {}).get('context_length', 4096),
             # Ollama server (13-15)
@@ -1160,7 +1160,7 @@ def load_current_settings():
             'llama3.2:3b', 0.1, 8192,
             'qwen2.5:7b', 0.1, 8192,
             'llama3.2:3b', 0.1, 4096,
-            'llama3.2-vision:latest', 0.1, 4096,
+            'minicpm-v:8b', 0.1, 4096,
             'http://localhost:11434', 300, 3,
             True, False, False, False, 3,
             # LangGraph extended
@@ -1215,7 +1215,7 @@ def save_model_settings(
             },
             'vlm': {
                 'primary': {
-                    'model': vlm_model or 'llama3.2-vision:latest',
+                    'model': vlm_model or 'minicpm-v:8b',
                     'context_length': int(vlm_ctx),
                     'temperature': float(vlm_temp),
                 },
@@ -1337,7 +1337,7 @@ def apply_profile_preset(profile_name: str):
 
         primary = profile.get('llm_primary', 'llama3.2:3b')
         korean = profile.get('llm_korean', 'qwen2.5:7b')
-        vlm_model = profile.get('vlm', 'llama3.2-vision:latest')
+        vlm_model = profile.get('vlm', 'minicpm-v:8b')
         fast = primary  # fast uses same as primary for profiles
 
         desc = profile.get('description', '')
@@ -1856,7 +1856,7 @@ def create_ui() -> gr.Blocks:
 
 | # | 에이전트 | 분석 영역 | 핵심 기술 |
 |---|----------|-----------|-----------|
-| 1 | **시각적 포렌식** | 얼굴 조작, GAN 지문, 압축 이상 | VLM (llama3.2-vision), OpenCV |
+| 1 | **시각적 포렌식** | 얼굴 조작, GAN 지문, 압축 이상 | VLM (minicpm-v:8b), OpenCV |
 | 2 | **오디오/AV 동기화** | 립싱크, 화자 일관성, 음성 복제 | Librosa, Resemblyzer, MediaPipe |
 | 3 | **생체신호 분석** | rPPG 심박, 눈 깜빡임, HRV | FFT, MediaPipe 468 랜드마크 |
 | 4 | **SynthID 탐지** | AI 워터마크, 스테가노그래피 | DCT 주파수 분석, 엔트로피 |
@@ -1917,7 +1917,7 @@ ADAG Red Team이 탐지 시스템의 취약점을 자동으로 탐색하고, 결
 #### 2. 시각적 포렌식 — `VLMAnalyzer`
 | 기능 | 기술 | 비고 |
 |------|------|------|
-| VLM 아티팩트 탐지 | llama3.2-vision (llava-next) | primary / high_precision / fast 모드 |
+| VLM 아티팩트 탐지 | minicpm-v:8b (llava-next) | primary / high_precision / fast 모드 |
 | 얼굴 조작 탐지 | GAN fingerprint, 압축 아티팩트 | Face Swap, Face2Face 식별 |
 | 라플라시안 분산 | OpenCV 통계 | 의심스러운 블러/선명도 이상 |
 | 폴백 | OpenCVFallbackAnalyzer | VLM 불가 시 자동 전환 |
@@ -2040,9 +2040,9 @@ ADAG Red Team이 탐지 시스템의 취약점을 자동으로 탐색하고, 결
 
 | 프로파일 | LLM Primary | LLM Korean | VLM | 특성 |
 |----------|-------------|------------|-----|------|
-| **lightweight** | llama3.2:3b | qwen2.5:7b | llama3.2-vision | 최소 리소스, 빠른 추론 |
-| **balanced** | llama3.2:8b | qwen2.5:14b | llama3.2-vision | 속도-정확도 균형 |
-| **high_accuracy** | llama3.3:70b | qwen2.5:32b | llama3.2-vision | 최고 정확도, 대규모 모델 |
+| **lightweight** | llama3.2:3b | qwen2.5:7b | minicpm-v:8b | 최소 리소스, 빠른 추론 |
+| **balanced** | llama3.2:8b | qwen2.5:14b | minicpm-v:8b | 속도-정확도 균형 |
+| **high_accuracy** | llama3.3:70b | qwen2.5:32b | minicpm-v:8b | 최고 정확도, 대규모 모델 |
 
 ### 분산 Ollama 서버
 
@@ -2160,7 +2160,7 @@ Anti-Detection Adversarial Generator — 탐지 시스템의 취약점을 자동
 | **LangGraph** | 0.2.x | 핵심 파이프라인 오케스트레이션 (StateGraph + Send() 병렬 + MemorySaver + HITL) |
 | **CrewAI** | 0.80+ | 다중 전문가 합의 판정 (6 Agent Sequential/Hierarchical Crew) |
 | **PyAutoGen** | 0.4+ | 적대적 토론 시스템 (1v1 + GroupChat 모드) |
-| **Ollama** | latest | 로컬 LLM/VLM 서빙 (llama3.2, qwen2.5, llama3.2-vision) |
+| **Ollama** | latest | 로컬 LLM/VLM 서빙 (llama3.2, qwen2.5, minicpm-v:8b) |
 
 ---
 
@@ -2522,7 +2522,7 @@ Anti-Detection Adversarial Generator — 탐지 시스템의 취약점을 자동
                             with gr.Tab("VLM"):
                                 settings_vlm_model = gr.Dropdown(
                                     label="VLM 모델",
-                                    value="llama3.2-vision:latest",
+                                    value="minicpm-v:8b:latest",
                                     allow_custom_value=True,
                                 )
                                 settings_vlm_temp = gr.Slider(

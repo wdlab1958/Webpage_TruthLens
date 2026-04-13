@@ -46,6 +46,7 @@ import {
   BookOpen,
   LayoutGrid,
   Layers,
+  GitBranch,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { useI18nStore, useT, LOCALE_LABELS, Locale } from '../i18n';
@@ -71,6 +72,7 @@ const agentItems = [
   { path: '/llm-settings', labelKey: 'nav.llmSettings', icon: Server },
   { path: '/adag-redteam', labelKey: 'nav.adagRedTeam', icon: Crosshair },
   { path: '/mc-simulation', labelKey: 'nav.mcFusionSim', icon: FlaskConical },
+  { path: '/ontology-pipeline', labelKey: 'nav.ontologyPipeline', icon: GitBranch },
 ];
 
 // Rev 3.0 — 공간·주파수 도메인 탐지
@@ -171,6 +173,7 @@ const PAGE_TITLE_MAP: Record<string, string> = {
   '/model-distillation': 'nav.modelDistillation',
   '/multi-agent': 'nav.multiAgent',
   '/tgd-attribution': 'nav.tgdAttribution',
+  '/ontology-pipeline': 'nav.ontologyPipeline',
 };
 
 function getPageTitleKey(pathname: string): string {
@@ -185,7 +188,7 @@ function getPageTitleKey(pathname: string): string {
 
 function getBreadcrumbSection(pathname: string, t: (k: string) => string): string | null {
   if (pathname.startsWith('/admin')) return t('nav.section.management');
-  if (['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => pathname.startsWith(p))) {
+  if (['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation', '/ontology-pipeline'].some(p => pathname.startsWith(p))) {
     return t('nav.section.agenticAI');
   }
   if (['/', '/history', '/bi'].some(p => pathname === p) || pathname.startsWith('/results/')) {
@@ -211,7 +214,7 @@ export default function Layout() {
     location.pathname.startsWith('/admin'),
   );
   const [agentOpen, setAgentOpen] = useState(
-    ['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => location.pathname.startsWith(p)),
+    ['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation', '/ontology-pipeline'].some(p => location.pathname.startsWith(p)),
   );
   const [spatialOpen, setSpatialOpen] = useState(
     rev3SpatialPaths.some(p => location.pathname.startsWith(p)),
@@ -455,7 +458,7 @@ export default function Layout() {
             agentOpen,
             setAgentOpen,
             agentItems.map(renderNavLink),
-            ['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation'].some(p => location.pathname.startsWith(p)),
+            ['/multi-agent', '/agent-settings', '/autogen-debate', '/llm-settings', '/adag-redteam', '/mc-simulation', '/ontology-pipeline'].some(p => location.pathname.startsWith(p)),
           )}
         </div>
 

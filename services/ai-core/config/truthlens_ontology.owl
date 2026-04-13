@@ -1,0 +1,333 @@
+@prefix tl:   <http://truthlens.io/ontology#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# ============================================================
+# TruthLens Deepfake Detection Ontology v1.0
+# 40 Detection Modules + 14 Pipeline Nodes + 6 SWRL Rules
+# ============================================================
+tl: a owl:Ontology ;
+    rdfs:label "TruthLens Deepfake Detection Ontology"@en ;
+    rdfs:comment "OWL ontology mirroring the LangGraph StateGraph structure for hallucination minimization and dependency error detection."@en ;
+    owl:versionInfo "1.0.0" .
+
+# ============================================================
+# Class Hierarchy
+# ============================================================
+tl:DetectionModule     a owl:Class ; rdfs:label "Detection Module" .
+tl:VisualModule        a owl:Class ; rdfs:subClassOf tl:DetectionModule ; rdfs:label "Visual Module" .
+tl:AudioModule         a owl:Class ; rdfs:subClassOf tl:DetectionModule ; rdfs:label "Audio Module" .
+tl:BiologicalModule    a owl:Class ; rdfs:subClassOf tl:DetectionModule ; rdfs:label "Biological Module" .
+tl:TemporalModule      a owl:Class ; rdfs:subClassOf tl:DetectionModule ; rdfs:label "Temporal Module" .
+tl:TextMetadataModule  a owl:Class ; rdfs:subClassOf tl:DetectionModule ; rdfs:label "Text/Metadata Module" .
+tl:TGDModule           a owl:Class ; rdfs:subClassOf tl:DetectionModule ; rdfs:label "T-GD Module" .
+
+tl:PipelineNode   a owl:Class ; rdfs:label "Pipeline Node" .
+tl:StateKey        a owl:Class ; rdfs:label "State Key" .
+tl:Modality        a owl:Class ; rdfs:label "Modality" .
+
+tl:AnalysisStatus  a owl:Class ; rdfs:label "Analysis Status" .
+tl:Active          a owl:NamedIndividual, tl:AnalysisStatus .
+tl:Skipped         a owl:NamedIndividual, tl:AnalysisStatus .
+tl:Unanalyzed      a owl:NamedIndividual, tl:AnalysisStatus .
+tl:TimedOut        a owl:NamedIndividual, tl:AnalysisStatus .
+tl:ErrorStatus     a owl:NamedIndividual, tl:AnalysisStatus .
+
+tl:Verdict         a owl:Class ; rdfs:label "Verdict" .
+tl:REAL            a owl:NamedIndividual, tl:Verdict .
+tl:FAKE            a owl:NamedIndividual, tl:Verdict .
+tl:UNCERTAIN       a owl:NamedIndividual, tl:Verdict .
+
+# ============================================================
+# Object Properties
+# ============================================================
+tl:executedBy a owl:ObjectProperty ;
+    rdfs:domain tl:DetectionModule ;
+    rdfs:range  tl:PipelineNode ;
+    rdfs:label  "executed by pipeline node" .
+
+tl:dependsOn a owl:ObjectProperty, owl:TransitiveProperty ;
+    rdfs:domain tl:DetectionModule ;
+    rdfs:range  tl:DetectionModule ;
+    rdfs:label  "depends on module" .
+
+tl:requiresModality a owl:ObjectProperty ;
+    rdfs:domain tl:DetectionModule ;
+    rdfs:range  tl:Modality ;
+    rdfs:label  "requires modality" .
+
+tl:readsKey a owl:ObjectProperty ;
+    rdfs:domain tl:PipelineNode ;
+    rdfs:range  tl:StateKey ;
+    rdfs:label  "reads state key" .
+
+tl:writesKey a owl:ObjectProperty ;
+    rdfs:domain tl:PipelineNode ;
+    rdfs:range  tl:StateKey ;
+    rdfs:label  "writes state key" .
+
+tl:precedes a owl:ObjectProperty, owl:TransitiveProperty ;
+    rdfs:domain tl:PipelineNode ;
+    rdfs:range  tl:PipelineNode ;
+    rdfs:label  "precedes in pipeline" .
+
+tl:parallelWith a owl:ObjectProperty, owl:SymmetricProperty ;
+    rdfs:domain tl:PipelineNode ;
+    rdfs:range  tl:PipelineNode ;
+    rdfs:label  "runs in parallel with" .
+
+tl:hasStatus a owl:ObjectProperty ;
+    rdfs:domain tl:DetectionModule ;
+    rdfs:range  tl:AnalysisStatus ;
+    rdfs:label  "has analysis status" .
+
+tl:belongsToModality a owl:ObjectProperty ;
+    rdfs:domain tl:DetectionModule ;
+    rdfs:range  tl:Modality ;
+    rdfs:label  "belongs to modality domain" .
+
+# ============================================================
+# Data Properties
+# ============================================================
+tl:moduleId             a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:integer .
+tl:fakeProbability      a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:float .
+tl:confidence           a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:float .
+tl:executionTimeMs      a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:integer .
+tl:timeoutMs            a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:integer .
+tl:isAvailable          a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:boolean .
+tl:hasFusionWeight      a owl:DatatypeProperty ; rdfs:domain tl:Modality ;        rdfs:range xsd:float .
+tl:sourceFile           a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:string .
+tl:stateKeyName         a owl:DatatypeProperty ; rdfs:domain tl:StateKey ;        rdfs:range xsd:string .
+tl:scoreStdDev          a owl:DatatypeProperty ; rdfs:domain tl:DetectionModule ; rdfs:range xsd:float .
+tl:nodeOrder            a owl:DatatypeProperty ; rdfs:domain tl:PipelineNode ;    rdfs:range xsd:integer .
+tl:activeModalityCount  a owl:DatatypeProperty ; rdfs:range xsd:integer .
+
+# ============================================================
+# Modality Individuals (6 modalities with fusion weights)
+# ============================================================
+tl:VisualModality     a tl:Modality ; rdfs:label "Visual"     ; tl:hasFusionWeight "0.25"^^xsd:float .
+tl:AudioModality      a tl:Modality ; rdfs:label "Audio"      ; tl:hasFusionWeight "0.15"^^xsd:float .
+tl:BiologicalModality a tl:Modality ; rdfs:label "Biological" ; tl:hasFusionWeight "0.30"^^xsd:float .
+tl:AVSyncModality     a tl:Modality ; rdfs:label "A/V Sync"   ; tl:hasFusionWeight "0.15"^^xsd:float .
+tl:FewShotModality    a tl:Modality ; rdfs:label "Few-Shot"   ; tl:hasFusionWeight "0.10"^^xsd:float .
+tl:OCRTextModality    a tl:Modality ; rdfs:label "OCR/Text"   ; tl:hasFusionWeight "0.05"^^xsd:float .
+
+# ============================================================
+# StateKey Individuals
+# ============================================================
+tl:MediaPathKey       a tl:StateKey ; tl:stateKeyName "media_path" .
+tl:MediaTypeKey       a tl:StateKey ; tl:stateKeyName "media_type" .
+tl:OptionsKey         a tl:StateKey ; tl:stateKeyName "options" .
+tl:FramesKey          a tl:StateKey ; tl:stateKeyName "frames" .
+tl:AudioDataKey       a tl:StateKey ; tl:stateKeyName "audio_data" .
+tl:FPSKey             a tl:StateKey ; tl:stateKeyName "fps" .
+tl:MetadataKey        a tl:StateKey ; tl:stateKeyName "metadata" .
+tl:FaceRegionsKey     a tl:StateKey ; tl:stateKeyName "face_regions" .
+tl:VisualResultKey    a tl:StateKey ; tl:stateKeyName "visual_result" .
+tl:AudioResultKey     a tl:StateKey ; tl:stateKeyName "audio_result" .
+tl:BiologicalResultKey a tl:StateKey ; tl:stateKeyName "biological_result" .
+tl:AVSyncResultKey    a tl:StateKey ; tl:stateKeyName "av_sync_result" .
+tl:FewShotResultKey   a tl:StateKey ; tl:stateKeyName "few_shot_result" .
+tl:OCRResultKey       a tl:StateKey ; tl:stateKeyName "ocr_result" .
+tl:TextForensicsResultKey a tl:StateKey ; tl:stateKeyName "text_forensics_result" .
+tl:CrossModalResultKey a tl:StateKey ; tl:stateKeyName "cross_modal_result" .
+tl:FusionScoresKey    a tl:StateKey ; tl:stateKeyName "fusion_scores" .
+tl:DebateResultKey    a tl:StateKey ; tl:stateKeyName "debate_result" .
+tl:ExplanationKey     a tl:StateKey ; tl:stateKeyName "explanation" .
+tl:VerdictKey         a tl:StateKey ; tl:stateKeyName "verdict" .
+tl:ConfidenceKey      a tl:StateKey ; tl:stateKeyName "confidence" .
+tl:EvidenceKey        a tl:StateKey ; tl:stateKeyName "evidence" .
+tl:TGDResultKey       a tl:StateKey ; tl:stateKeyName "tgd_result" .
+tl:C2PAResultKey      a tl:StateKey ; tl:stateKeyName "c2pa_result" .
+tl:SynthIDResultKey   a tl:StateKey ; tl:stateKeyName "synthid_result" .
+tl:ForensicResultKey  a tl:StateKey ; tl:stateKeyName "forensic_result" .
+tl:TrackingReportKey  a tl:StateKey ; tl:stateKeyName "tracking_report" .
+
+# ============================================================
+# Pipeline Node Individuals (14 nodes, corrected order)
+# Corrected: OCR/CrossModal now precede Fusion (V-1/V-2 fix)
+# ============================================================
+tl:Preprocess_N          a tl:PipelineNode ; rdfs:label "preprocess"          ; tl:nodeOrder 1 .
+tl:ParallelAnalysis_N    a tl:PipelineNode ; rdfs:label "parallel_analysis"   ; tl:nodeOrder 2 .
+tl:FewShot_N             a tl:PipelineNode ; rdfs:label "few_shot"            ; tl:nodeOrder 3 .
+tl:OCRTextForensics_N    a tl:PipelineNode ; rdfs:label "ocr_text_forensics"  ; tl:nodeOrder 4 .
+tl:CrossModal_N          a tl:PipelineNode ; rdfs:label "cross_modal"         ; tl:nodeOrder 5 .
+tl:Fusion_N              a tl:PipelineNode ; rdfs:label "fusion"              ; tl:nodeOrder 6 .
+tl:AutogenDebate_N       a tl:PipelineNode ; rdfs:label "autogen_debate"      ; tl:nodeOrder 7 .
+tl:XAI_N                 a tl:PipelineNode ; rdfs:label "xai"                 ; tl:nodeOrder 8 .
+tl:Verdict_N             a tl:PipelineNode ; rdfs:label "make_verdict"        ; tl:nodeOrder 9 .
+tl:TGDAnalysis_N         a tl:PipelineNode ; rdfs:label "tgd_analysis"        ; tl:nodeOrder 10 .
+tl:C2PAAnalysis_N        a tl:PipelineNode ; rdfs:label "c2pa_analysis"       ; tl:nodeOrder 11 .
+tl:SynthIDDetection_N    a tl:PipelineNode ; rdfs:label "synthid_detection"   ; tl:nodeOrder 12 .
+tl:ForensicTracking_N    a tl:PipelineNode ; rdfs:label "forensic_tracking"   ; tl:nodeOrder 13 .
+tl:TrackingReport_N      a tl:PipelineNode ; rdfs:label "tracking_report"     ; tl:nodeOrder 14 .
+
+# Pipeline ordering (corrected)
+tl:Preprocess_N          tl:precedes tl:ParallelAnalysis_N .
+tl:ParallelAnalysis_N    tl:precedes tl:FewShot_N .
+tl:FewShot_N             tl:precedes tl:OCRTextForensics_N .
+tl:OCRTextForensics_N    tl:precedes tl:CrossModal_N .
+tl:CrossModal_N          tl:precedes tl:Fusion_N .
+tl:Fusion_N              tl:precedes tl:AutogenDebate_N .
+tl:AutogenDebate_N       tl:precedes tl:XAI_N .
+tl:XAI_N                 tl:precedes tl:Verdict_N .
+tl:Verdict_N             tl:precedes tl:TGDAnalysis_N .
+tl:TGDAnalysis_N         tl:precedes tl:C2PAAnalysis_N .
+tl:C2PAAnalysis_N        tl:precedes tl:SynthIDDetection_N .
+tl:SynthIDDetection_N    tl:precedes tl:ForensicTracking_N .
+tl:ForensicTracking_N    tl:precedes tl:TrackingReport_N .
+
+# Node reads/writes (StateKey dependencies)
+tl:Preprocess_N       tl:readsKey  tl:MediaPathKey, tl:MediaTypeKey, tl:OptionsKey ;
+                      tl:writesKey tl:FramesKey, tl:AudioDataKey, tl:FPSKey, tl:MetadataKey, tl:FaceRegionsKey .
+
+tl:ParallelAnalysis_N tl:readsKey  tl:FramesKey, tl:AudioDataKey, tl:FPSKey ;
+                      tl:writesKey tl:VisualResultKey, tl:AudioResultKey, tl:BiologicalResultKey, tl:AVSyncResultKey .
+
+tl:FewShot_N          tl:readsKey  tl:FramesKey ;
+                      tl:writesKey tl:FewShotResultKey .
+
+tl:OCRTextForensics_N tl:readsKey  tl:FramesKey, tl:MediaTypeKey ;
+                      tl:writesKey tl:OCRResultKey, tl:TextForensicsResultKey .
+
+tl:CrossModal_N       tl:readsKey  tl:OCRResultKey, tl:VisualResultKey, tl:AudioDataKey, tl:FPSKey ;
+                      tl:writesKey tl:CrossModalResultKey .
+
+tl:Fusion_N           tl:readsKey  tl:VisualResultKey, tl:AudioResultKey, tl:BiologicalResultKey,
+                                   tl:AVSyncResultKey, tl:FewShotResultKey, tl:OCRResultKey, tl:CrossModalResultKey ;
+                      tl:writesKey tl:FusionScoresKey .
+
+tl:AutogenDebate_N    tl:readsKey  tl:FusionScoresKey ;
+                      tl:writesKey tl:DebateResultKey .
+
+tl:XAI_N              tl:readsKey  tl:FusionScoresKey, tl:BiologicalResultKey, tl:VisualResultKey ;
+                      tl:writesKey tl:ExplanationKey .
+
+tl:Verdict_N          tl:readsKey  tl:FusionScoresKey, tl:DebateResultKey ;
+                      tl:writesKey tl:VerdictKey, tl:ConfidenceKey, tl:EvidenceKey .
+
+tl:TGDAnalysis_N      tl:readsKey  tl:FramesKey, tl:FusionScoresKey, tl:VisualResultKey, tl:AudioResultKey ;
+                      tl:writesKey tl:TGDResultKey .
+
+tl:C2PAAnalysis_N     tl:readsKey  tl:MediaPathKey ;
+                      tl:writesKey tl:C2PAResultKey .
+
+tl:SynthIDDetection_N tl:readsKey  tl:MediaPathKey ;
+                      tl:writesKey tl:SynthIDResultKey .
+
+tl:ForensicTracking_N tl:readsKey  tl:MediaPathKey ;
+                      tl:writesKey tl:ForensicResultKey .
+
+tl:TrackingReport_N   tl:readsKey  tl:C2PAResultKey, tl:SynthIDResultKey, tl:ForensicResultKey, tl:TGDResultKey ;
+                      tl:writesKey tl:TrackingReportKey .
+
+# ============================================================
+# Detection Module Individuals (40 modules)
+# ============================================================
+
+# --- Visual Modules (#1-#14) ---
+tl:ViTDetector_M          a tl:VisualModule ; tl:moduleId 1  ; tl:sourceFile "detectors/vit_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:DIREDetector_M         a tl:VisualModule ; tl:moduleId 2  ; tl:sourceFile "detectors/dire_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:DiffusionDetector_M    a tl:VisualModule ; tl:moduleId 3  ; tl:sourceFile "detectors/diffusion_fake_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:DMOrchestrator_M       a tl:VisualModule ; tl:moduleId 4  ; tl:sourceFile "detectors/dm_detection_orchestrator.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:SeDIDDetector_M        a tl:VisualModule ; tl:moduleId 5  ; tl:sourceFile "detectors/sedid_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:BlendingDetector_M     a tl:VisualModule ; tl:moduleId 6  ; tl:sourceFile "detectors/blending_boundary_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:FrequencyAnalyzer_M    a tl:VisualModule ; tl:moduleId 7  ; tl:sourceFile "detectors/frequency_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:GazeAnalyzer_M         a tl:VisualModule ; tl:moduleId 8  ; tl:sourceFile "detectors/gaze_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:VLMAnalyzer_M          a tl:VisualModule ; tl:moduleId 9  ; tl:sourceFile "detectors/visual/vlm_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality ;
+    tl:timeoutMs "45000"^^xsd:integer .
+tl:EnsembleModel_M        a tl:VisualModule ; tl:moduleId 10 ; tl:sourceFile "detectors/visual/ensemble_models.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:EnsembleOptimizer_M    a tl:VisualModule ; tl:moduleId 11 ; tl:sourceFile "detectors/visual/ensemble_optimizer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:FewShotLearner_M       a tl:VisualModule ; tl:moduleId 12 ; tl:sourceFile "detectors/visual/few_shot_learner.py" ;
+    tl:executedBy tl:FewShot_N ; tl:belongsToModality tl:FewShotModality ; tl:requiresModality tl:FewShotModality .
+tl:BeautyFilterDetector_M a tl:VisualModule ; tl:moduleId 13 ; tl:sourceFile "detectors/beauty_filters.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:ThreeClassClassifier_M a tl:VisualModule ; tl:moduleId 14 ; tl:sourceFile "detectors/three_class_classifier.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+
+# --- Audio Modules (#15-#19) ---
+tl:AudioSSLDetector_M     a tl:AudioModule ; tl:moduleId 15 ; tl:sourceFile "detectors/audio_ssl_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:AudioModality ; tl:requiresModality tl:AudioModality .
+tl:AudioE2EDetector_M     a tl:AudioModule ; tl:moduleId 16 ; tl:sourceFile "detectors/audio_e2e_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:AudioModality ; tl:requiresModality tl:AudioModality .
+tl:VocoderFingerprint_M   a tl:AudioModule ; tl:moduleId 17 ; tl:sourceFile "detectors/vocoder_fingerprint_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:AudioModality ; tl:requiresModality tl:AudioModality .
+tl:AVSyncAnalyzer_M       a tl:AudioModule ; tl:moduleId 18 ; tl:sourceFile "detectors/audio/av_sync_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:AVSyncModality ; tl:requiresModality tl:AVSyncModality, tl:AudioModality, tl:VisualModality .
+tl:EnvConsistencyAnalyzer_M a tl:AudioModule ; tl:moduleId 19 ; tl:sourceFile "detectors/environment_consistency_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:AudioModality ; tl:requiresModality tl:AudioModality .
+
+# --- Biological Modules (#20-#22) ---
+tl:RPPGAnalyzer_M         a tl:BiologicalModule ; tl:moduleId 20 ; tl:sourceFile "detectors/biological/rppg_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:BiologicalModality ; tl:requiresModality tl:BiologicalModality, tl:VisualModality .
+tl:BlinkAnalyzer_M        a tl:BiologicalModule ; tl:moduleId 21 ; tl:sourceFile "detectors/biological/blink_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:BiologicalModality ; tl:requiresModality tl:BiologicalModality, tl:VisualModality .
+tl:BioSignalDetector_M    a tl:BiologicalModule ; tl:moduleId 22 ; tl:sourceFile "detectors/biological/biological_signal_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:BiologicalModality ; tl:requiresModality tl:BiologicalModality .
+
+# --- Temporal Modules (#23-#31) ---
+tl:TemporalAdvanced_M     a tl:TemporalModule ; tl:moduleId 23 ; tl:sourceFile "detectors/temporal_advanced_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:OpticalFlowAnalyzer_M  a tl:TemporalModule ; tl:moduleId 24 ; tl:sourceFile "detectors/optical_flow_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:HeadPoseDynamics_M     a tl:TemporalModule ; tl:moduleId 25 ; tl:sourceFile "detectors/head_pose_dynamics.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:LipForensics_M         a tl:TemporalModule ; tl:moduleId 26 ; tl:sourceFile "detectors/lip_forensics_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality, tl:AudioModality .
+tl:MicroExpression_M      a tl:TemporalModule ; tl:moduleId 27 ; tl:sourceFile "detectors/micro_expression_analyzer.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:CrossModalVerifier_M   a tl:TemporalModule ; tl:moduleId 28 ; tl:sourceFile "detectors/temporal/cross_modal_verifier.py" ;
+    tl:executedBy tl:CrossModal_N ; tl:belongsToModality tl:VisualModality ;
+    tl:requiresModality tl:VisualModality, tl:AudioModality ;
+    tl:dependsOn tl:OCRAnalyzer_M .
+tl:ForensicTracker_M      a tl:TemporalModule ; tl:moduleId 29 ; tl:sourceFile "detectors/temporal/forensic_tracker.py" ;
+    tl:executedBy tl:ForensicTracking_N .
+tl:StreamDetector_M       a tl:TemporalModule ; tl:moduleId 30 ; tl:sourceFile "detectors/temporal/stream_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+tl:StreamEnhanced_M       a tl:TemporalModule ; tl:moduleId 31 ; tl:sourceFile "detectors/temporal/stream_enhanced.py" ;
+    tl:executedBy tl:ParallelAnalysis_N ; tl:belongsToModality tl:VisualModality ; tl:requiresModality tl:VisualModality .
+
+# --- Text/Metadata Modules (#32-#39) ---
+tl:OCRAnalyzer_M          a tl:TextMetadataModule ; tl:moduleId 32 ; tl:sourceFile "detectors/text/ocr_analyzer.py" ;
+    tl:executedBy tl:OCRTextForensics_N ; tl:belongsToModality tl:OCRTextModality ; tl:requiresModality tl:OCRTextModality .
+tl:TextForensics_M        a tl:TextMetadataModule ; tl:moduleId 33 ; tl:sourceFile "detectors/text/text_forensics.py" ;
+    tl:executedBy tl:OCRTextForensics_N ; tl:belongsToModality tl:OCRTextModality ; tl:requiresModality tl:OCRTextModality .
+tl:C2PAAnalyzer_M         a tl:TextMetadataModule ; tl:moduleId 34 ; tl:sourceFile "detectors/c2pa_analyzer.py" ;
+    tl:executedBy tl:C2PAAnalysis_N .
+tl:SynthIDDetector_M      a tl:TextMetadataModule ; tl:moduleId 35 ; tl:sourceFile "detectors/synthid_detector.py" ;
+    tl:executedBy tl:SynthIDDetection_N .
+tl:ContentFingerprint_M   a tl:TextMetadataModule ; tl:moduleId 36 ; tl:sourceFile "detectors/content_fingerprint.py" ;
+    tl:executedBy tl:ParallelAnalysis_N .
+tl:RealtimePipeline_M     a tl:TextMetadataModule ; tl:moduleId 37 ; tl:sourceFile "detectors/realtime_pipeline.py" ;
+    tl:executedBy tl:ParallelAnalysis_N .
+tl:LightweightChain_M     a tl:TextMetadataModule ; tl:moduleId 38 ; tl:sourceFile "detectors/realtime_pipeline.py" ;
+    tl:executedBy tl:ParallelAnalysis_N .
+tl:StreamingDetector_M    a tl:TextMetadataModule ; tl:moduleId 39 ; tl:sourceFile "detectors/temporal/streaming_detector.py" ;
+    tl:executedBy tl:ParallelAnalysis_N .
+
+# --- T-GD Module (#40) ---
+tl:TGDEnhancedDetector_M  a tl:TGDModule ; tl:moduleId 40 ; tl:sourceFile "detectors/tgd_enhanced_detector.py" ;
+    tl:executedBy tl:TGDAnalysis_N ;
+    tl:dependsOn tl:VLMAnalyzer_M, tl:EnsembleModel_M .
+
+# ============================================================
+# Cross-Module Dependencies (implicit, now explicit)
+# ============================================================
+tl:RPPGAnalyzer_M     tl:dependsOn tl:GazeAnalyzer_M .    # needs face detection from visual
+tl:BlinkAnalyzer_M    tl:dependsOn tl:GazeAnalyzer_M .    # needs eye landmark detection
+tl:AVSyncAnalyzer_M   tl:dependsOn tl:LipForensics_M .    # needs lip region extraction
+tl:CrossModalVerifier_M tl:dependsOn tl:OCRAnalyzer_M .   # needs OCR text for cross-modal check
+tl:LipForensics_M     tl:dependsOn tl:AudioE2EDetector_M . # needs audio features

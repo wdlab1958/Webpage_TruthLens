@@ -35,6 +35,7 @@ from detectors.synthid_detector import get_synthid_detector
 from detectors.temporal.forensic_tracker import get_forensic_tracker
 from core.serialization_utils import convert_to_serializable, deep_convert_numpy_types
 from core.error_tracker import get_error_tracker, safe_track_error
+from core.ontology_validator import get_ontology_validator
 from agents.crewai_verdict import get_crewai_verdict_system, CREWAI_AVAILABLE
 from agents.autogen_debate import get_autogen_debate_system, AUTOGEN_AVAILABLE
 
@@ -364,7 +365,7 @@ async def visual_analysis_node(state: DetectionState) -> Dict:
 
             vlm_result = await vlm_analyzer.analyze_frame_sequence(
                 frames=state["frames"],
-                num_samples=5,
+                num_samples=8,
                 sample_strategy="uniform"
             )
 
@@ -395,6 +396,12 @@ async def visual_analysis_node(state: DetectionState) -> Dict:
                 average_laplacian < 50 or
                 face_detection_rate < 0.3
             )
+
+            # If all VLM frames failed, mark visual as degraded so fusion can adjust
+            if vlm_result.get('_unanalyzed'):
+                visual_result['_unanalyzed'] = True
+                visual_result['confidence'] = 0.0
+                logger.warning("VLM returned unanalyzed result — all frames failed/timed out")
 
             logger.info(f"VLM analysis complete: fake_prob={vlm_result['fake_probability']:.3f}, "
                        f"laplacian={average_laplacian:.2f}, face_rate={face_detection_rate:.2%}")
@@ -813,8 +820,16 @@ def _get_dynamic_fusion_weights(state: DetectionState) -> Dict[str, float]:
 
 
 async def fusion_node(state: DetectionState) -> Dict:
-    """멀티모달 융합 노드"""
+    """멀티모달 융합 노드 (ontology gate integrated)"""
     logger.info("Fusing multimodal results")
+
+    # Ontology pre-node gate check
+    onto_validator = get_ontology_validator()
+    gate_result = onto_validator.pre_node_check("fusion", state)
+    if gate_result["violations"]:
+        logger.warning(f"Ontology gate: {len(gate_result['violations'])} warning(s) for fusion node")
+        for v in gate_result["violations"]:
+            logger.warning(f"  [{v['severity']}] {v['rule_id']}: {v['message']}")
 
     # 동적 가중치 (ADAG DER 기반 조정)
     weights = _get_dynamic_fusion_weights(state)
@@ -833,16 +848,20 @@ async def fusion_node(state: DetectionState) -> Dict:
     ]
 
     # First pass: identify active modules and redistribute skipped weights
+    # Modules marked as _unanalyzed (all frames failed) are treated as skipped
     active_modules = []
     skipped_weight = 0.0
     for state_key, weight_key, label in analysis_map:
         result = state.get(state_key, {})
-        if result and not result.get("skipped"):
-            active_modules.append((state_key, weight_key, label, result))
-        else:
-            reason = result.get("reason", "unknown") if result else "missing"
+        is_skipped = not result or result.get("skipped")
+        is_unanalyzed = result.get("_unanalyzed", False) if result else False
+        if is_skipped or is_unanalyzed:
+            reason = "all frames failed/timed out" if is_unanalyzed else (
+                result.get("reason", "unknown") if result else "missing")
             logger.warning(f"{label} analysis skipped: {reason}")
             skipped_weight += weights.get(weight_key, 0.0)
+        else:
+            active_modules.append((state_key, weight_key, label, result))
 
     # Redistribute skipped weight proportionally among active modules
     if active_modules and skipped_weight > 0:
@@ -858,13 +877,27 @@ async def fusion_node(state: DetectionState) -> Dict:
         total_weight += weights.get(weight_key, 0.0)
         logger.info(f"{label} analysis: fake_prob={prob:.3f} (weight={weights.get(weight_key, 0.0):.3f})")
 
-    # OCR/text forensics contribution (optional, lower weight)
+    # OCR/text forensics contribution (now available via ontology-corrected pipeline order)
     ocr_result = state.get("ocr_result", {})
     if ocr_result and not ocr_result.get("skipped"):
         ocr_prob = ocr_result.get("fake_probability", 0.5)
         fusion_scores["ocr_text"] = ocr_prob
         weighted_sum += ocr_prob * weights.get("ocr_text", 0.05)
         total_weight += weights.get("ocr_text", 0.05)
+        logger.info(f"OCR/Text analysis: fake_prob={ocr_prob:.3f} (weight={weights.get('ocr_text', 0.05):.3f})")
+
+    # Cross-modal verification contribution (newly available after pipeline reorder)
+    cross_modal_result = state.get("cross_modal_result", {})
+    if cross_modal_result and not cross_modal_result.get("skipped"):
+        cm_score = cross_modal_result.get("overall_score", 0.5)
+        # Cross-modal anomalies boost suspicion toward FAKE
+        cm_anomaly_count = cross_modal_result.get("anomaly_summary", {}).get("total", 0)
+        cm_critical = cross_modal_result.get("anomaly_summary", {}).get("critical", 0)
+        if cm_critical > 0:
+            cm_boost = min(0.1 * cm_critical, 0.3)
+            weighted_sum += cm_boost
+            logger.info(f"Cross-modal: {cm_critical} critical anomalies, boost={cm_boost:.3f}")
+        fusion_scores["cross_modal"] = float(cm_score)
 
     # 최종 fake probability
     if total_weight > 0:
@@ -875,15 +908,34 @@ async def fusion_node(state: DetectionState) -> Dict:
 
     fusion_scores["final"] = float(final_prob)
 
+    # Track active modality count for confidence capping in verdict
+    active_count = len(active_modules)
+    if ocr_result and not ocr_result.get("skipped"):
+        active_count += 1
+    fusion_scores["_active_modality_count"] = active_count
+
+    if active_count <= 1:
+        logger.warning(f"Only {active_count} modality active — verdict confidence will be capped at 60%")
+
     # Ensure all fusion_scores are native Python floats (prevent numpy.float64 leak)
     fusion_scores = {k: float(v) if isinstance(v, (int, float)) or hasattr(v, 'item') else v
                      for k, v in fusion_scores.items()}
 
-    logger.info(f"Fusion complete: final_prob={final_prob:.3f}, weights_used={weights}")
+    logger.info(f"Fusion complete: final_prob={final_prob:.3f}, active_modalities={active_count}, "
+                f"weights_used={weights}")
+
+    # Ontology post-node update + weight normalization check
+    onto_validator.post_node_update("fusion", {"fusion_scores": fusion_scores})
+    onto_validator.check_weight_normalization(weights)
+
+    # Include ontology violations in audit log
+    onto_summary = onto_validator.get_violations_summary()
 
     return convert_to_serializable({
         "fusion_scores": fusion_scores,
-        "audit_log": [{"stage": "fusion", "status": "complete", "final_prob": float(final_prob)}]
+        "audit_log": [{"stage": "fusion", "status": "complete", "final_prob": float(final_prob),
+                       "active_modalities": active_count,
+                       "ontology_violations": onto_summary["total"]}]
     })
 
 
@@ -964,6 +1016,12 @@ async def autogen_debate_node(state: DetectionState) -> Dict:
 async def verdict_node(state: DetectionState) -> Dict:
     """최종 판정 노드 - CrewAI 다중 전문가 합의 또는 임계값 기반 폴백"""
     logger.info("Making final verdict")
+
+    # Ontology pre-verdict check
+    onto_validator = get_ontology_validator()
+    gate = onto_validator.pre_node_check("make_verdict", state)
+    if gate["violations"]:
+        logger.warning(f"Ontology pre-verdict: {len(gate['violations'])} warning(s)")
 
     try:
         # P1: Guardrail — validate detection state consistency before verdict
@@ -1093,16 +1151,23 @@ async def verdict_node(state: DetectionState) -> Dict:
 
     except Exception as e:
         logger.error(f"Verdict node failed: {e}")
-        # Ultimate fallback
+        # Ultimate fallback with widened thresholds (P2)
         fusion_scores = state.get("fusion_scores", {})
         final_prob = float(fusion_scores.get("final", 0.5))
-        if final_prob >= 0.65:
+        if final_prob >= 0.75:
             verdict = "FAKE"
-        elif final_prob <= 0.35:
+        elif final_prob <= 0.25:
             verdict = "REAL"
         else:
             verdict = "UNCERTAIN"
         confidence = float(abs(final_prob - 0.5) * 2)
+
+        # Cap confidence for single-modality scenarios
+        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
+        if active_modality_count <= 1:
+            confidence = min(confidence, 0.60)
+        elif active_modality_count <= 2:
+            confidence = min(confidence, 0.75)
 
         return convert_to_serializable({
             "verdict": verdict,
@@ -1385,18 +1450,23 @@ def build_detection_workflow(
     workflow.add_node("forensic_tracking", forensic_tracking_node)
     workflow.add_node("generate_tracking_report", tracking_report_node)
 
-    # ============ 엣지 정의 ============
+    # ============ 엣지 정의 (Ontology V-1/V-2 교정 적용) ============
+    # 교정: OCR/CrossModal을 Fusion 앞으로 이동하여 StateKey 순서 위반 해소
+    # 기존: parallel → few_shot → fusion → ocr → cross_modal → ...
+    # 교정: parallel → few_shot → ocr → cross_modal → fusion → ...
     workflow.add_edge(START, "preprocess")
 
     # 병렬 분석 (asyncio.gather 기반 — LangGraph 팬아웃 대신 단일 노드)
     workflow.add_edge("preprocess", "parallel_analysis")
     workflow.add_edge("parallel_analysis", "few_shot")
-    workflow.add_edge("few_shot", "fusion")
 
-    # fusion → OCR → cross_modal → autogen_debate → xai → verdict
-    workflow.add_edge("fusion", "ocr_text_forensics")
+    # OCR/CrossModal → Fusion (ontology-corrected order)
+    workflow.add_edge("few_shot", "ocr_text_forensics")
     workflow.add_edge("ocr_text_forensics", "cross_modal")
-    workflow.add_edge("cross_modal", "autogen_debate")
+    workflow.add_edge("cross_modal", "fusion")
+
+    # fusion → autogen_debate → xai → verdict
+    workflow.add_edge("fusion", "autogen_debate")
     workflow.add_edge("autogen_debate", "xai")
     workflow.add_edge("xai", "make_verdict")
 

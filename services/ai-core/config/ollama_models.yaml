@@ -13,18 +13,18 @@ llm:
     temperature: 0.1
 vlm:
   primary:
-    model: deepseek-r1:8b
+    model: minicpm-v:8b
     context_length: 4096
     temperature: 0.1
   high_precision:
-    model: deepseek-r1:8b
+    model: minicpm-v:8b
     context_length: 8192
     temperature: 0.05
     use_cases:
     - 미세 아티팩트 탐지
     - 고해상도 분석
   fast:
-    model: deepseek-r1:8b
+    model: minicpm-v:8b
     context_length: 2048
     temperature: 0.1
     use_cases:
@@ -37,17 +37,17 @@ model_profiles:
   lightweight:
     llm_primary: llama3.2:3b
     llm_korean: qwen2.5:7b
-    vlm: llama3.2-vision:latest
+    vlm: minicpm-v:8b
     description: Fastest inference, lowest resource usage
   balanced:
     llm_primary: llama3.2:8b
     llm_korean: qwen2.5:14b
-    vlm: llama3.2-vision:latest
+    vlm: minicpm-v:8b
     description: Good balance of speed and accuracy
   high_accuracy:
     llm_primary: llama3.3:70b
     llm_korean: qwen2.5:32b
-    vlm: llama3.2-vision:latest
+    vlm: minicpm-v:8b
     description: Highest accuracy, requires more resources
 inference:
   engine: ollama

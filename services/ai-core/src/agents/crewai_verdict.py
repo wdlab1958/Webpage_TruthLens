@@ -266,25 +266,41 @@ class CrewAIVerdictSystem:
         # Apply evidence-based boost to final_prob
         adjusted_prob = min(final_prob + evidence_boost, 1.0)
 
-        # Evidence-aware decision boundaries
-        # FAKE >= 0.55, REAL <= 0.35 — UNCERTAIN zone between
-        if adjusted_prob >= 0.55:
+        # Evidence-aware decision boundaries (P2: widened UNCERTAIN zone)
+        # FAKE >= 0.65, REAL <= 0.25 — wider UNCERTAIN zone prevents borderline misclassification
+        # Previous: FAKE >= 0.55, REAL <= 0.35
+        if adjusted_prob >= 0.65:
             verdict = "FAKE"
-        elif adjusted_prob <= 0.35:
+        elif adjusted_prob <= 0.25:
             verdict = "REAL"
         else:
             verdict = "UNCERTAIN"
 
         # Confidence: higher when further from decision boundary
         if verdict == "FAKE":
-            confidence = min(0.5 + (adjusted_prob - 0.55) * 2, 1.0)
+            confidence = min(0.5 + (adjusted_prob - 0.65) * 2, 1.0)
         elif verdict == "REAL":
-            confidence = min(0.5 + (0.35 - adjusted_prob) * 2, 1.0)
+            confidence = min(0.5 + (0.25 - adjusted_prob) * 2, 1.0)
         else:
-            confidence = abs(adjusted_prob - 0.45) * 2
+            # UNCERTAIN: confidence reflects how deep in the uncertain zone
+            confidence = max(0.1, 1.0 - abs(adjusted_prob - 0.45) * 3)
+
+        # P1: Cap confidence when only 1 modality is active (Single Point of Failure)
+        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
+        if active_modality_count <= 1:
+            max_confidence = 0.60
+            if confidence > max_confidence:
+                logger.warning(f"Single-modality confidence capped: {confidence:.3f} -> {max_confidence}")
+                confidence = max_confidence
+        elif active_modality_count <= 2:
+            max_confidence = 0.75
+            if confidence > max_confidence:
+                logger.warning(f"Low-modality confidence capped: {confidence:.3f} -> {max_confidence}")
+                confidence = max_confidence
 
         logger.info(f"Fallback verdict: final_prob={final_prob:.3f} + boost={evidence_boost:.3f} "
-                    f"= adjusted={adjusted_prob:.3f} -> {verdict} (confidence={confidence:.3f})")
+                    f"= adjusted={adjusted_prob:.3f} -> {verdict} "
+                    f"(confidence={confidence:.3f}, active_modalities={active_modality_count})")
 
         return {
             "verdict": verdict,
@@ -292,7 +308,8 @@ class CrewAIVerdictSystem:
             "evidence": evidence,
             "method": "threshold_fallback",
             "reasoning": (f"Evidence-weighted verdict: final_prob={final_prob:.3f}, "
-                         f"evidence_boost={evidence_boost:.3f}, adjusted={adjusted_prob:.3f}")
+                         f"evidence_boost={evidence_boost:.3f}, adjusted={adjusted_prob:.3f}, "
+                         f"active_modalities={active_modality_count}")
         }
 
     async def deliberate(self, state: Dict[str, Any],

@@ -19,7 +19,7 @@ PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 AI_CORE_DIR="$PROJECT_ROOT/services/ai-core"
 DASHBOARD_DIR="$PROJECT_ROOT/services/dashboard"
 
-BACKEND_PORT=8000
+BACKEND_PORT=8001
 FRONTEND_PORT=7001
 FRONTEND_URL="http://localhost:$FRONTEND_PORT"
 BACKEND_URL="http://localhost:$BACKEND_PORT"
@@ -251,10 +251,13 @@ for ep in \
     TOTAL=$((TOTAL+1))
 done
 
-# ADAG & MC-Fusion
+# ADAG & MC-Fusion & Ontology
 for ep in \
     "adag/status:/api/v1/adag/status:GET" \
     "mc-fusion/simulate:/api/v1/mc-fusion/simulate:POST" \
+    "ontology/status:/api/v1/ontology/status:GET" \
+    "ontology/modules:/api/v1/ontology/modules:GET" \
+    "ontology/violations:/api/v1/ontology/violations:GET" \
     ; do
     IFS=: read -r label path method <<< "$ep"
     check_endpoint "$label" "$path" "$method" && PASS=$((PASS+1))

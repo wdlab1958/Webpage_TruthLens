@@ -53,7 +53,8 @@
     "threatIntel": "脅威インテリジェンス",
     "fingerprintDB": "フィンガープリントDB",
     "modelDistillation": "モデル蒸留",
-    "tgdAttribution": "T-GD アトリビューション"
+    "tgdAttribution": "T-GD アトリビューション",
+    "ontologyPipeline": "オントロジーパイプライン"
   },
   "analyze": {
     "title": "メディア分析",

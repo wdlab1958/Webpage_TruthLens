@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-4.3.0-blue.svg)
+![Version](https://img.shields.io/badge/version-4.4.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
@@ -14,7 +14,9 @@
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-157%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--04--08-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--04--14-green.svg)
+![Ontology](https://img.shields.io/badge/Ontology-OWL%202.0-4B8BBE.svg)
+![SWRL](https://img.shields.io/badge/SWRL-6%20Rules-orange.svg)
 ![Harness](https://img.shields.io/badge/Agent%20Harness-ADAG%20Red%20Team-red.svg)
 ![Module39](https://img.shields.io/badge/Module%2039-Model%20Fingerprinter-blueviolet.svg)
 ![T-GD](https://img.shields.io/badge/T--GD-500%20Model%20Attribution-7C3AED.svg)
@@ -37,7 +39,114 @@
 
 ---
 
-## 최근 업데이트 (2026-04-08)
+## 최근 업데이트 (2026-04-14)
+
+**Editor: Brian Lee | AI R&D Center | A3 Security Co.,Ltd. | April 14, 2026**
+
+### v4.4.0 — OWL Ontology 기반 환각 최소화 + 파이프라인 구조 교정 + VLM 탐지 정확도 개선
+
+TruthLens v4.4.0은 **OWL 온톨로지로 40개 탐지 모듈의 의존성을 형식 기술**하고, **6개 SWRL 추론 규칙**으로 파이프라인 오류를 자동 감지·교정하여 탐지 정확도를 근본적으로 개선한 릴리스입니다.
+
+#### 1. OWL 온톨로지 기반 파이프라인 검증 (신규)
+
+StateGraph의 14개 노드와 40개 탐지 모듈의 구조를 OWL(Web Ontology Language)로 미러링하여, 코드와 온톨로지가 동일한 진실(Single Source of Truth)을 표현합니다.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    TruthLens Runtime                             │
+│                                                                 │
+│  ┌──────────────┐    ┌──────────────────────┐                   │
+│  │ LangGraph    │◄──►│ OWL Ontology         │                   │
+│  │ StateGraph   │    │ (truthlens.owl)      │                   │
+│  │ 14 Nodes     │    │ 40 Modules / 27 Keys │                   │
+│  │ 40 Modules   │    │ 6 SWRL Rules         │                   │
+│  └──────┬───────┘    └───────────┬──────────┘                   │
+│         │                        │                              │
+│         ▼                        ▼                              │
+│  ┌──────────────────────────────────────────┐                   │
+│  │          OntologyValidator               │                   │
+│  │  Pre-Node Gate │ Post-Node ABox Update   │                   │
+│  │  SWRL 규칙 6개  │ 런타임 상태 추적          │                   │
+│  └──────────────────────────────────────────┘                   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+| 파일 | 역할 |
+|------|------|
+| `config/truthlens_ontology.owl` | OWL 2.0 온톨로지 (Turtle, 333행, 40 모듈 + 14 노드 + 27 StateKey) |
+| `core/ontology_validator.py` | 런타임 검증기 (6 SWRL 규칙, pre/post 게이트, CI/CD 통합) |
+
+**6개 SWRL 추론 규칙:**
+
+| 규칙 | 감지 대상 | 심각도 |
+|------|---------|--------|
+| **SWRL-1** | 단일 모달리티 의존(SPOF) → 신뢰도 상한 60% 적용 | CRITICAL |
+| **SWRL-2** | StateKey 읽기-쓰기 순서 위반 자동 감지 | CRITICAL |
+| **SWRL-3** | VLM 점수 균일성 → 환각 감지 → sigmoid 정규화 | WARNING |
+| **SWRL-4** | 모듈 간 순환 의존성 감지 (DFS) | CRITICAL |
+| **SWRL-5** | 필수 모달리티 누락 경고 (MediaPipe 등) | WARNING |
+| **SWRL-6** | 융합 가중치 합계 ≠ 1.0 검증 | WARNING |
+
+#### 2. 파이프라인 순서 교정 (Ontology V-1/V-2 해소)
+
+온톨로지 SWRL-2 규칙이 감지한 **2건의 StateKey 순서 위반**을 교정:
+
+```
+[기존] parallel → few_shot → fusion → ocr → cross_modal → debate → ...
+                                 ↑                │
+                                 └── ocr_result 읽기 시도 (항상 None!)
+
+[교정] parallel → few_shot → ocr → cross_modal → fusion → debate → ...
+                                                    ↑
+                                        ocr_result + cross_modal_result 정상 반영
+```
+
+| 위반 ID | 문제 | 교정 | 효과 |
+|---------|------|------|------|
+| **V-1** | fusion이 ocr_result를 읽지만 OCR이 뒤에 실행 | OCR을 fusion 앞으로 이동 | OCR 5% 가중치 정상 반영 |
+| **V-2** | fusion이 cross_modal_result를 읽을 수 없음 | CrossModal을 fusion 앞으로 이동 | 크로스모달 이상징후가 판정에 반영 |
+
+#### 3. VLM 탐지 정확도 개선 (P0/P1/P2)
+
+2026-04-13 정확도 테스트(6건, 실질 정확도 16.7%)에서 도출된 5가지 근본 원인을 모두 교정:
+
+| 우선순위 | 개선 항목 | 변경 내용 |
+|---------|---------|---------|
+| **P0** | VLM 프롬프트 개선 | Chain-of-Thought + Few-shot 예시 3가지 + 카테고리별 독립 점수 강제 |
+| **P0** | 실패 프레임 제외 | `_fallback`/`_unanalyzed` 마커로 실패 프레임을 집계에서 완전 배제 |
+| **P1** | VLM 모델 교체 | `deepseek-r1:8b`(텍스트 전용) → `minicpm-v:8b`(비전 모델) |
+| **P1** | 프레임 수/타임아웃 | `num_samples=5→8`, `timeout=120s→45s` |
+| **P1** | 단일 모달리티 상한 | 1개 모달리티 시 confidence ≤ 60%, 2개 시 ≤ 75% |
+| **P2** | 판정 임계값 확대 | FAKE≥0.65, REAL≤0.25 (기존 FAKE≥0.55, REAL≤0.35) |
+| **P2** | VLM 점수 정규화 | 균일 점수(std<0.5) 감지 시 sigmoid 스무딩 적용 |
+
+**VLM 모델 설정 교정:**
+
+| 구분 | 기존 (오류) | 교정 |
+|------|-----------|------|
+| VLM Primary | `deepseek-r1:8b` (텍스트 전용 — 이미지 분석 불가) | `minicpm-v:8b` (비전 모델) |
+| VLM Fast | `deepseek-r1:8b` | `llama3.2-vision:latest` |
+
+#### 4. 크로스모달 검증 결과의 융합 반영 (신규)
+
+파이프라인 순서 교정으로 `cross_modal_result`가 fusion 시점에 사용 가능해짐에 따라, 크로스모달 이상 징후(critical anomalies)가 fake_probability에 직접 반영됩니다.
+
+#### 변경 파일 요약
+
+| 영역 | 파일 | 주요 변경 |
+|------|------|---------|
+| **Ontology (신규)** | `config/truthlens_ontology.owl` | OWL 2.0 온톨로지 (40 모듈, 14 노드, 27 StateKey, 6 Modality) |
+| **Validator (신규)** | `core/ontology_validator.py` | 6 SWRL 규칙, pre/post 게이트, CI/CD 통합 |
+| **Orchestrator** | `agents/langgraph_orchestrator.py` | 파이프라인 순서 교정, fusion 게이트, cross_modal 통합 |
+| **VLM Analyzer** | `detectors/visual/vlm_analyzer.py` | CoT 프롬프트, sigmoid 정규화, 45s 타임아웃, fallback 마커 |
+| **Verdict** | `agents/crewai_verdict.py` | 임계값 확대, 신뢰도 상한, 모달리티 수 반영 |
+| **Config** | `config/ollama_models.yaml` | VLM 모델 교체 (minicpm-v:8b) |
+| **Dependencies** | `requirements.txt` | owlready2, rdflib 추가 |
+| **설계 문서** | `Ontology_TruthLens.md` | 온톨로지 설계 방법론 문서 (전문) |
+
+---
+
+### 이전 업데이트 (2026-04-08)
 
 **Editor: Brian Lee - A3 Security AITF Working Group | Date: April 08, 2026**
 

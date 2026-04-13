@@ -53,7 +53,8 @@
     "threatIntel": "위협 인텔리전스",
     "fingerprintDB": "핑거프린트 DB",
     "modelDistillation": "모델 증류",
-    "tgdAttribution": "T-GD 출처 분석"
+    "tgdAttribution": "T-GD 출처 분석",
+    "ontologyPipeline": "온톨로지 파이프라인"
   },
   "analyze": {
     "title": "미디어 분석",

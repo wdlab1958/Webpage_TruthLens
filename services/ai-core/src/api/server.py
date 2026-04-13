@@ -3785,6 +3785,137 @@ async def search_tgd_registry(q: str = ""):
 
 
 # ============================================================================
+# v4.4.0 — Ontology Pipeline Validator API
+# ============================================================================
+
+
+@app.get("/ai/ontology/status")
+async def get_ontology_status():
+    """온톨로지 파이프라인 검증 상태 — 전체 무결성 + SWRL 위반 요약"""
+    try:
+        from core.ontology_validator import get_ontology_validator, PIPELINE_ORDER, BASE_FUSION_WEIGHTS
+        validator = get_ontology_validator()
+
+        # Run full integrity check
+        integrity_violations = validator.validate_pipeline_integrity()
+        summary = validator.get_violations_summary()
+
+        return {
+            "ontology_version": "1.0.0",
+            "pipeline_order": PIPELINE_ORDER,
+            "node_count": len(PIPELINE_ORDER),
+            "module_count": 40,
+            "statekey_count": 27,
+            "swrl_rules": 6,
+            "integrity_check": {
+                "passed": len(integrity_violations) == 0,
+                "violations": integrity_violations,
+            },
+            "runtime_summary": summary,
+            "fusion_weights": BASE_FUSION_WEIGHTS,
+        }
+    except Exception as e:
+        return {"error": str(e), "ontology_version": "1.0.0"}
+
+
+@app.get("/ai/ontology/modules")
+async def get_ontology_modules():
+    """온톨로지에 등록된 40개 탐지 모듈 목록 + 의존성 그래프"""
+    try:
+        from core.ontology_validator import (
+            get_ontology_validator, MODULE_MODALITY_REQUIREMENTS,
+            NODE_READS, NODE_WRITES, PIPELINE_ORDER
+        )
+
+        modules = [
+            # Visual (#1-#14)
+            {"id": 1, "name": "ViT Detector", "domain": "visual", "file": "detectors/vit_detector.py", "node": "parallel_analysis"},
+            {"id": 2, "name": "DIRE Detector", "domain": "visual", "file": "detectors/dire_detector.py", "node": "parallel_analysis"},
+            {"id": 3, "name": "Diffusion Detector", "domain": "visual", "file": "detectors/diffusion_fake_detector.py", "node": "parallel_analysis"},
+            {"id": 4, "name": "DM Orchestrator", "domain": "visual", "file": "detectors/dm_detection_orchestrator.py", "node": "parallel_analysis"},
+            {"id": 5, "name": "SeDID Detector", "domain": "visual", "file": "detectors/sedid_detector.py", "node": "parallel_analysis"},
+            {"id": 6, "name": "Blending Detector", "domain": "visual", "file": "detectors/blending_boundary_detector.py", "node": "parallel_analysis"},
+            {"id": 7, "name": "Frequency Analyzer", "domain": "visual", "file": "detectors/frequency_analyzer.py", "node": "parallel_analysis"},
+            {"id": 8, "name": "Gaze Analyzer", "domain": "visual", "file": "detectors/gaze_analyzer.py", "node": "parallel_analysis"},
+            {"id": 9, "name": "VLM Analyzer", "domain": "visual", "file": "detectors/visual/vlm_analyzer.py", "node": "parallel_analysis"},
+            {"id": 10, "name": "Ensemble Model", "domain": "visual", "file": "detectors/visual/ensemble_models.py", "node": "parallel_analysis"},
+            {"id": 11, "name": "Ensemble Optimizer", "domain": "visual", "file": "detectors/visual/ensemble_optimizer.py", "node": "parallel_analysis"},
+            {"id": 12, "name": "Few-Shot Learner", "domain": "visual", "file": "detectors/visual/few_shot_learner.py", "node": "few_shot"},
+            {"id": 13, "name": "Beauty Filter Detector", "domain": "visual", "file": "detectors/beauty_filters.py", "node": "parallel_analysis"},
+            {"id": 14, "name": "3-Class Classifier", "domain": "visual", "file": "detectors/three_class_classifier.py", "node": "parallel_analysis"},
+            # Audio (#15-#19)
+            {"id": 15, "name": "Audio SSL Detector", "domain": "audio", "file": "detectors/audio_ssl_detector.py", "node": "parallel_analysis"},
+            {"id": 16, "name": "Audio E2E Detector", "domain": "audio", "file": "detectors/audio_e2e_detector.py", "node": "parallel_analysis"},
+            {"id": 17, "name": "Vocoder Fingerprint", "domain": "audio", "file": "detectors/vocoder_fingerprint_detector.py", "node": "parallel_analysis"},
+            {"id": 18, "name": "A/V Sync Analyzer", "domain": "av_sync", "file": "detectors/audio/av_sync_analyzer.py", "node": "parallel_analysis"},
+            {"id": 19, "name": "Environment Consistency", "domain": "audio", "file": "detectors/environment_consistency_analyzer.py", "node": "parallel_analysis"},
+            # Biological (#20-#22)
+            {"id": 20, "name": "rPPG Analyzer", "domain": "biological", "file": "detectors/biological/rppg_analyzer.py", "node": "parallel_analysis"},
+            {"id": 21, "name": "Blink Analyzer", "domain": "biological", "file": "detectors/biological/blink_analyzer.py", "node": "parallel_analysis"},
+            {"id": 22, "name": "Bio Signal Detector", "domain": "biological", "file": "detectors/biological/biological_signal_detector.py", "node": "parallel_analysis"},
+            # Temporal (#23-#31)
+            {"id": 23, "name": "Temporal Advanced", "domain": "temporal", "file": "detectors/temporal_advanced_detector.py", "node": "parallel_analysis"},
+            {"id": 24, "name": "Optical Flow Analyzer", "domain": "temporal", "file": "detectors/optical_flow_analyzer.py", "node": "parallel_analysis"},
+            {"id": 25, "name": "Head Pose Dynamics", "domain": "temporal", "file": "detectors/head_pose_dynamics.py", "node": "parallel_analysis"},
+            {"id": 26, "name": "Lip Forensics", "domain": "temporal", "file": "detectors/lip_forensics_detector.py", "node": "parallel_analysis"},
+            {"id": 27, "name": "Micro Expression", "domain": "temporal", "file": "detectors/micro_expression_analyzer.py", "node": "parallel_analysis"},
+            {"id": 28, "name": "Cross-Modal Verifier", "domain": "temporal", "file": "detectors/temporal/cross_modal_verifier.py", "node": "cross_modal"},
+            {"id": 29, "name": "Forensic Tracker", "domain": "temporal", "file": "detectors/temporal/forensic_tracker.py", "node": "forensic_tracking"},
+            {"id": 30, "name": "Stream Detector", "domain": "temporal", "file": "detectors/temporal/stream_detector.py", "node": "parallel_analysis"},
+            {"id": 31, "name": "Stream Enhanced", "domain": "temporal", "file": "detectors/temporal/stream_enhanced.py", "node": "parallel_analysis"},
+            # Text/Metadata (#32-#39)
+            {"id": 32, "name": "OCR Analyzer", "domain": "text", "file": "detectors/text/ocr_analyzer.py", "node": "ocr_text_forensics"},
+            {"id": 33, "name": "Text Forensics", "domain": "text", "file": "detectors/text/text_forensics.py", "node": "ocr_text_forensics"},
+            {"id": 34, "name": "C2PA Analyzer", "domain": "metadata", "file": "detectors/c2pa_analyzer.py", "node": "c2pa_analysis"},
+            {"id": 35, "name": "SynthID Detector", "domain": "metadata", "file": "detectors/synthid_detector.py", "node": "synthid_detection"},
+            {"id": 36, "name": "Content Fingerprint", "domain": "metadata", "file": "detectors/content_fingerprint.py", "node": "parallel_analysis"},
+            {"id": 37, "name": "Realtime Pipeline", "domain": "infra", "file": "detectors/realtime_pipeline.py", "node": "parallel_analysis"},
+            {"id": 38, "name": "Lightweight Chain", "domain": "infra", "file": "detectors/realtime_pipeline.py", "node": "parallel_analysis"},
+            {"id": 39, "name": "Streaming Detector", "domain": "infra", "file": "detectors/temporal/streaming_detector.py", "node": "parallel_analysis"},
+            # T-GD (#40)
+            {"id": 40, "name": "T-GD Enhanced Detector", "domain": "tgd", "file": "detectors/tgd_enhanced_detector.py", "node": "tgd_analysis"},
+        ]
+
+        dependencies = [
+            {"from": "rPPG Analyzer (#20)", "to": "Gaze Analyzer (#8)", "type": "requires face detection"},
+            {"from": "Blink Analyzer (#21)", "to": "Gaze Analyzer (#8)", "type": "requires eye landmarks"},
+            {"from": "A/V Sync Analyzer (#18)", "to": "Lip Forensics (#26)", "type": "requires lip region"},
+            {"from": "Cross-Modal Verifier (#28)", "to": "OCR Analyzer (#32)", "type": "requires OCR text"},
+            {"from": "Lip Forensics (#26)", "to": "Audio E2E Detector (#16)", "type": "requires audio features"},
+            {"from": "T-GD Enhanced (#40)", "to": "VLM Analyzer (#9)", "type": "depends on visual result"},
+        ]
+
+        # Pipeline node data flow
+        data_flow = []
+        for node in PIPELINE_ORDER:
+            data_flow.append({
+                "node": node,
+                "reads": NODE_READS.get(node, []),
+                "writes": NODE_WRITES.get(node, []),
+            })
+
+        return {
+            "modules": modules,
+            "dependencies": dependencies,
+            "data_flow": data_flow,
+            "modality_requirements": MODULE_MODALITY_REQUIREMENTS,
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/ai/ontology/violations")
+async def get_ontology_violations():
+    """현재 세션의 온톨로지 SWRL 위반 로그"""
+    try:
+        from core.ontology_validator import get_ontology_validator
+        validator = get_ontology_validator()
+        return validator.get_violations_summary()
+    except Exception as e:
+        return {"error": str(e), "total": 0, "violations": []}
+
+
+# ============================================================================
 # Rev 3.0 — 개별 탐지기 전용 API 엔드포인트
 # ============================================================================
 
@@ -4120,7 +4251,7 @@ if __name__ == "__main__":
     uvicorn.run(
         "api.server:app",
         host="0.0.0.0",
-        port=8000,
+        port=8001,
         reload=True,
         log_level="info"
     )

@@ -53,7 +53,8 @@
     "threatIntel": "威胁情报",
     "fingerprintDB": "指纹数据库",
     "modelDistillation": "模型蒸馏",
-    "tgdAttribution": "T-GD 归因分析"
+    "tgdAttribution": "T-GD 归因分析",
+    "ontologyPipeline": "本体管道验证"
   },
   "analyze": {
     "title": "媒体分析",

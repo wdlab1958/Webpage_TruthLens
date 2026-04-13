@@ -75,15 +75,15 @@ class OllamaModelManager:
             },
             'vlm': {
                 'primary': {
-                    'model': 'llama3.2-vision:latest',
+                    'model': 'minicpm-v:8b',
                     'context_length': 4096
                 },
                 'high_precision': {
-                    'model': 'llama3.2-vision:latest',
+                    'model': 'minicpm-v:8b',
                     'context_length': 8192
                 },
                 'fast': {
-                    'model': 'llama3.2-vision:latest',
+                    'model': 'minicpm-v:8b',
                     'context_length': 2048
                 }
             },
@@ -166,7 +166,7 @@ class OllamaModelManager:
 
         vlm_config = self.config.get('vlm', {}).get(model_type, {})
         model = self._create_chat_model(
-            model_name=vlm_config.get('model', 'llama3.2-vision:latest'),
+            model_name=vlm_config.get('model', 'minicpm-v:8b'),
             temperature=vlm_config.get('temperature', 0.1),
             num_ctx=vlm_config.get('context_length', 4096),
             timeout=self.config.get('ollama', {}).get('timeout', 300),

@@ -53,7 +53,8 @@
     "threatIntel": "Threat Intelligence",
     "fingerprintDB": "Fingerprint DB",
     "modelDistillation": "Model Distillation",
-    "tgdAttribution": "T-GD Attribution"
+    "tgdAttribution": "T-GD Attribution",
+    "ontologyPipeline": "Ontology Pipeline"
   },
   "analyze": {
     "title": "Analyze Media",

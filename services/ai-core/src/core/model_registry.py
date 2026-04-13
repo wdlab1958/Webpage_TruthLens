@@ -24,6 +24,7 @@ MODEL_MAP: Dict[str, str] = {
     "mistral:7b": "mistralai/Mistral-7B-Instruct-v0.3",
 
     # VLM models
+    "minicpm-v:8b": "openbmb/MiniCPM-V-2_6",           # Default VLM
     "llama3.2-vision:latest": "meta-llama/Llama-3.2-11B-Vision-Instruct",
     "llama3.2-vision:11b": "meta-llama/Llama-3.2-11B-Vision-Instruct",
     "llava:7b": "llava-hf/llava-1.5-7b-hf",

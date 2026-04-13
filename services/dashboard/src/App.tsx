@@ -55,6 +55,8 @@ import ModelDistillationPage from './pages/ModelDistillationPage';
 import MultiAgentPage from './pages/MultiAgentPage';
 // Rev 4.3 — Module #40 T-GD Attribution
 import TGDAttributionPage from './pages/TGDAttributionPage';
+// Rev 4.4 — Ontology Pipeline Validator
+import OntologyPipelinePage from './pages/OntologyPipelinePage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -128,6 +130,8 @@ const router = createBrowserRouter(
             { path: 'multi-agent', element: <MultiAgentPage /> },
             // Rev 4.3 — Module #40 T-GD Attribution
             { path: 'tgd-attribution', element: <TGDAttributionPage /> },
+            // Rev 4.4 — Ontology Pipeline Validator
+            { path: 'ontology-pipeline', element: <OntologyPipelinePage /> },
             // Admin
             {
               path: 'admin',

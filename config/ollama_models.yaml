@@ -28,18 +28,18 @@ llm:
 
 vlm:
   primary:
-    model: llama3.2-vision:latest  # 10.7B Q4_K_M ~7.8GB VRAM — 시각 분석
+    model: minicpm-v:8b              # MiniCPM-V 8B — 시각 분석 (default)
     context_length: 4096
     temperature: 0.1
   high_precision:
-    model: llama3.2-vision:latest
+    model: minicpm-v:8b
     context_length: 8192
     temperature: 0.05
     use_cases:
       - 미세 아티팩트 탐지
       - 고해상도 분석
   fast:
-    model: llama3.2-vision:latest
+    model: minicpm-v:8b
     context_length: 2048
     temperature: 0.1
     use_cases:
@@ -59,17 +59,17 @@ model_profiles:
   lightweight:
     llm_primary: llama3.2:latest    # ~2GB
     llm_korean: qwen2.5:7b          # ~4.7GB
-    vlm: llama3.2-vision:latest     # ~7.8GB (exclusive)
+    vlm: minicpm-v:8b               # MiniCPM-V 8B (default)
     description: "빠른 추론, 최저 리소스 (~2-5GB VRAM)"
   balanced:
     llm_primary: qwen2.5:7b         # ~4.7GB (기본)
     llm_korean: qwen2.5:7b          # ~4.7GB
-    vlm: llama3.2-vision:latest     # ~7.8GB (exclusive)
+    vlm: minicpm-v:8b               # MiniCPM-V 8B (default)
     description: "속도와 정확도 균형 — 기본 프로파일 (~5GB VRAM)"
   high_accuracy:
     llm_primary: llama3.3:70b
     llm_korean: qwen2.5:32b
-    vlm: llama3.2-vision:latest
+    vlm: minicpm-v:8b               # MiniCPM-V 8B (default)
     description: Highest accuracy, requires more resources
 inference:
   engine: ollama
@@ -91,6 +91,6 @@ ollama:
         - qwen2.5:7b
         - llama3.2:latest
         - llama3.1:8b
-        - llama3.2-vision:latest
+        - minicpm-v:8b
         - nomic-embed-text:latest
   load_balancing: round_robin

@@ -59,7 +59,7 @@ export default function LLMSettingsPage() {
 
   // Model assignments
   const [llmModel, setLlmModel] = useState('qwen2.5:7b');
-  const [vlmModel, setVlmModel] = useState('llama3.2-vision:latest');
+  const [vlmModel, setVlmModel] = useState('minicpm-v:8b');
   const [embeddingModel, setEmbeddingModel] = useState('nomic-embed-text:latest');
 
   // Performance
