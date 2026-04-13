@@ -1,6 +1,6 @@
 llm:
   primary:
-    model: deepseek-r1:8b
+    model: gemma3:latest
     context_length: 4096
     temperature: 0.1
   korean:
@@ -8,23 +8,23 @@ llm:
     context_length: 4096
     temperature: 0.1
   fast:
-    model: deepseek-r1:8b
+    model: gemma3:latest
     context_length: 4096
     temperature: 0.1
 vlm:
   primary:
-    model: minicpm-v:8b
+    model: llama3.2-vision:latest
     context_length: 4096
     temperature: 0.1
   high_precision:
-    model: minicpm-v:8b
+    model: llama3.2-vision:latest
     context_length: 8192
     temperature: 0.05
     use_cases:
     - 미세 아티팩트 탐지
     - 고해상도 분석
   fast:
-    model: minicpm-v:8b
+    model: llama3.2-vision:latest
     context_length: 2048
     temperature: 0.1
     use_cases:
@@ -37,17 +37,17 @@ model_profiles:
   lightweight:
     llm_primary: llama3.2:3b
     llm_korean: qwen2.5:7b
-    vlm: minicpm-v:8b
+    vlm: llama3.2-vision:latest
     description: Fastest inference, lowest resource usage
   balanced:
     llm_primary: llama3.2:8b
     llm_korean: qwen2.5:14b
-    vlm: minicpm-v:8b
+    vlm: llama3.2-vision:latest
     description: Good balance of speed and accuracy
   high_accuracy:
     llm_primary: llama3.3:70b
     llm_korean: qwen2.5:32b
-    vlm: minicpm-v:8b
+    vlm: llama3.2-vision:latest
     description: Highest accuracy, requires more resources
 inference:
   engine: ollama
@@ -59,7 +59,7 @@ inference:
     tensor_parallel_size: 1
     dtype: auto
 ollama:
-  host: http://localhost:8000
+  host: http://localhost:11434
   timeout: 300
   retry_count: 3
   servers:

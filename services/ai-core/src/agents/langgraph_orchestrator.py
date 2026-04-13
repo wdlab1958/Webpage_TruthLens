@@ -365,7 +365,7 @@ async def visual_analysis_node(state: DetectionState) -> Dict:
 
             vlm_result = await vlm_analyzer.analyze_frame_sequence(
                 frames=state["frames"],
-                num_samples=8,
+                num_samples=3,
                 sample_strategy="uniform"
             )
 

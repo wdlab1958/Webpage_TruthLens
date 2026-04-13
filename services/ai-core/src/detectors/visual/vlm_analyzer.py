@@ -44,17 +44,28 @@ class VLMAnalyzer:
             self._fallback_mode = True
             self._fallback_analyzer = OpenCVFallbackAnalyzer()
 
-    def _encode_frame(self, frame: np.ndarray, quality: int = 85) -> str:
+    def _encode_frame(self, frame: np.ndarray, quality: int = 70,
+                      max_dim: int = 512) -> str:
         """
-        Encode frame to base64 for VLM input
+        Encode frame to base64 for VLM input.
+        Resizes large frames to max_dim to reduce VLM inference time.
 
         Args:
             frame: Image frame in numpy array (BGR)
             quality: JPEG compression quality (0-100)
+            max_dim: Maximum dimension (width or height) for resize
 
         Returns:
             Base64 encoded image string
         """
+        h, w = frame.shape[:2]
+
+        # Resize if larger than max_dim to speed up VLM inference
+        if max(h, w) > max_dim:
+            scale = max_dim / max(h, w)
+            new_w, new_h = int(w * scale), int(h * scale)
+            frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
         # Convert BGR to RGB
         frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
@@ -92,41 +103,21 @@ class VLMAnalyzer:
             # Encode frame
             img_base64 = self._encode_frame(frame)
 
-            # Create prompt for deepfake detection with Chain-of-Thought
-            prompt = """You are a deepfake forensics expert. Analyze this image step by step.
+            # Create prompt for deepfake detection (concise for local VLM speed)
+            prompt = """Look at this image carefully. Is the face real or AI-generated/deepfake?
 
-IMPORTANT RULES:
-1. Score EACH category INDEPENDENTLY — do NOT give the same score to all categories.
-2. Different categories detect different artifacts. They MUST have different scores.
-3. Think about EACH category separately before assigning its score.
-4. Use the FULL 0-10 range. Scores like 3, 4, 6, 7 are valid — not just 0, 5, or 10.
+Rate each category from 0 (normal) to 10 (clearly fake):
+- face_anomalies (skin, edges, warping)
+- lighting_inconsistencies (shadows, illumination)
+- texture_artifacts (smoothing, blur, patterns)
+- anatomical_issues (proportions, symmetry)
+- compression_artifacts (quality differences)
+- overall_suspicion (0-10)
 
-STEP-BY-STEP ANALYSIS:
-For each category below, first describe what you observe, then assign a score.
+Give different scores per category. Respond as JSON:
+{"face_anomalies":{"score":N,"description":"..."},"lighting_inconsistencies":{"score":N,"description":"..."},"texture_artifacts":{"score":N,"description":"..."},"anatomical_issues":{"score":N,"description":"..."},"compression_artifacts":{"score":N,"description":"..."},"overall_suspicion":N,"summary":"..."}"""
 
-Category 1 — face_anomalies: Look for unnatural skin texture, facial asymmetry, blending edges around face boundary, warping near jawline/hairline. Check if the face looks pasted onto the body.
-
-Category 2 — lighting_inconsistencies: Check shadow directions on face vs background. Look for mismatched light sources, uneven illumination across the face, incorrect specular highlights on skin/eyes.
-
-Category 3 — texture_artifacts: Look for over-smoothed skin, loss of pore detail, repetitive patterns, blurry patches next to sharp areas, GAN checkerboard patterns.
-
-Category 4 — anatomical_issues: Check eye alignment, ear shape/size symmetry, teeth regularity, nose bridge alignment, finger count, hair-forehead boundary naturalness.
-
-Category 5 — compression_artifacts: Look for blockiness differences between face and background, inconsistent JPEG quality regions, ringing artifacts around edges that differ from normal compression.
-
-EXAMPLES of good scoring (scores vary per category):
-- Real face, slight compression: {"face_anomalies":{"score":1,"description":"natural skin texture"},"lighting_inconsistencies":{"score":2,"description":"minor shadow softness"},"texture_artifacts":{"score":1,"description":"consistent detail level"},"anatomical_issues":{"score":0,"description":"proportions normal"},"compression_artifacts":{"score":3,"description":"moderate JPEG blockiness"}}
-- Subtle deepfake: {"face_anomalies":{"score":6,"description":"slight blending at jawline"},"lighting_inconsistencies":{"score":4,"description":"shadow direction mostly consistent"},"texture_artifacts":{"score":7,"description":"skin unnaturally smooth vs background"},"anatomical_issues":{"score":3,"description":"minor ear asymmetry"},"compression_artifacts":{"score":5,"description":"face region slightly different quality"}}
-- Obvious deepfake: {"face_anomalies":{"score":9,"description":"visible warping around face edges"},"lighting_inconsistencies":{"score":7,"description":"face lit from left, background from right"},"texture_artifacts":{"score":8,"description":"GAN smoothing artifacts visible"},"anatomical_issues":{"score":6,"description":"hairline boundary unnatural"},"compression_artifacts":{"score":4,"description":"some quality inconsistency"}}
-
-Respond with JSON ONLY in this format:
-{"face_anomalies":{"score":N,"description":"what you see"},"lighting_inconsistencies":{"score":N,"description":"what you see"},"texture_artifacts":{"score":N,"description":"what you see"},"anatomical_issues":{"score":N,"description":"what you see"},"compression_artifacts":{"score":N,"description":"what you see"},"overall_suspicion":N,"summary":"brief conclusion"}
-
-Scores: integer 0-10 where 0=completely normal, 10=clearly fake.
-Do NOT output anything after the closing }."""
-
-            # Call VLM with timeout (45s per frame — reduced from 120s to allow
-            # more frames to be analyzed within the total time budget)
+            # Call VLM with timeout (180s per frame for local GPU inference)
             try:
                 response = await asyncio.wait_for(
                     self.vlm.ainvoke([
@@ -138,14 +129,16 @@ Do NOT output anything after the closing }."""
                             }
                         ])
                     ]),
-                    timeout=45
+                    timeout=180
                 )
             except asyncio.TimeoutError:
-                logger.warning(f"VLM analysis timed out for frame {frame_idx} (45s)")
-                return self._get_fallback_result(frame_idx, error="VLM timeout (45s)")
+                logger.warning(f"VLM analysis timed out for frame {frame_idx} (180s)")
+                return self._get_fallback_result(frame_idx, error="VLM timeout (180s)")
 
             # Parse JSON response
-            response_text = response.content.strip()
+            response_text = response.content.strip() if response.content else ""
+            logger.info(f"Frame {frame_idx} VLM raw response ({len(response_text)} chars): "
+                       f"{response_text[:300]}")
 
             # Extract JSON from markdown code blocks if present
             if "```json" in response_text:
@@ -216,8 +209,12 @@ Do NOT output anything after the closing }."""
             return result
 
         except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse VLM response as JSON: {e}")
+            logger.warning(f"VLM response is not JSON, attempting text extraction: {e}")
             logger.debug(f"Raw response: {response_text[:500]}")
+            # Fallback: parse scores from free-text response (e.g., markdown)
+            result = self._parse_text_response(response_text, frame_idx)
+            if result:
+                return result
             return self._get_fallback_result(frame_idx, error=str(e))
 
         except Exception as e:
@@ -297,6 +294,69 @@ Do NOT output anything after the closing }."""
 
         return min(base, 10.0)
 
+    def _parse_text_response(self, text: str, frame_idx: int) -> Optional[Dict[str, Any]]:
+        """
+        Parse VLM free-text/markdown response into structured scores.
+        Called when JSON parsing fails (common with llama3.2-vision).
+
+        Looks for patterns like:
+          **Face Anomalies:** 7 or face_anomalies: 3 or Score: 8
+        """
+        import re
+        categories = {
+            'face_anomalies': ['face.anomal', 'face_anomal'],
+            'lighting_inconsistencies': ['light', 'illuminat', 'shadow'],
+            'texture_artifacts': ['texture', 'artifact', 'smooth'],
+            'anatomical_issues': ['anatom', 'proportion', 'symmetr'],
+            'compression_artifacts': ['compress', 'quality', 'jpeg', 'block'],
+        }
+
+        result = {'frame_idx': frame_idx}
+        text_lower = text.lower()
+        found_any = False
+
+        for cat_key, keywords in categories.items():
+            score = 5  # default uncertain
+            desc = ""
+            for kw in keywords:
+                # Find "keyword... N" or "keyword: N" pattern
+                pattern = rf'{kw}[^0-9]*?(\d+(?:\.\d+)?)'
+                match = re.search(pattern, text_lower)
+                if match:
+                    val = float(match.group(1))
+                    if 0 <= val <= 10:
+                        score = int(val)
+                        # Extract surrounding text as description
+                        start = max(0, match.start() - 10)
+                        end = min(len(text), match.end() + 50)
+                        desc = text[start:end].strip()
+                        found_any = True
+                        break
+            result[cat_key] = {'score': score, 'description': desc or 'Parsed from text'}
+
+        if not found_any:
+            logger.warning(f"Frame {frame_idx}: could not extract any scores from text response")
+            return None
+
+        # overall_suspicion from text
+        overall_match = re.search(r'overall[^0-9]*?(\d+(?:\.\d+)?)', text_lower)
+        result['overall_suspicion'] = int(float(overall_match.group(1))) if overall_match else 5
+        result['summary'] = text[:200]
+
+        # Compute fake_probability
+        scores = [result[k]['score'] for k in categories]
+        max_s = max(scores)
+        avg_s = float(np.mean(scores))
+        overall_s = result.get('overall_suspicion', 0)
+        if overall_s > max_s:
+            max_s = (max_s + overall_s) / 2
+        result['fake_probability'] = float(np.clip((0.6 * max_s + 0.4 * avg_s) / 10.0, 0.0, 1.0))
+        result['_parsed_from_text'] = True
+
+        logger.info(f"Frame {frame_idx} parsed from text: scores={scores}, "
+                   f"fake_prob={result['fake_probability']:.3f}")
+        return result
+
     def _get_fallback_result(self, frame_idx: int, error: str = "") -> Dict[str, Any]:
         """
         Get fallback result when VLM analysis fails
@@ -349,13 +409,20 @@ Do NOT output anything after the closing }."""
 
         logger.info(f"Analyzing {len(sampled_frames)} frames with VLM (strategy: {sample_strategy})")
 
-        # Parallel analysis
-        tasks = [
-            self.analyze_frame(frame, idx)
-            for frame, idx in sampled_frames
-        ]
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        # Sequential analysis (local VLM serves one request at a time;
+        # parallel requests cause resource contention and timeouts)
+        results = []
+        for frame, idx in sampled_frames:
+            try:
+                r = await self.analyze_frame(frame, idx)
+                results.append(r)
+                # If we got a valid result, log it
+                if not r.get('_fallback') and not r.get('error'):
+                    logger.info(f"Frame {idx} analyzed successfully: "
+                               f"fake_prob={r.get('fake_probability', '?')}")
+            except Exception as e:
+                logger.error(f"Frame {idx} analysis exception: {e}")
+                results.append(self._get_fallback_result(idx, error=str(e)))
 
         # Filter out exceptions and fallback results — only keep real analyses
         valid_results = [
