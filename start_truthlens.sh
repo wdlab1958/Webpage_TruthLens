@@ -19,7 +19,7 @@ PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 AI_CORE_DIR="$PROJECT_ROOT/services/ai-core"
 DASHBOARD_DIR="$PROJECT_ROOT/services/dashboard"
 
-BACKEND_PORT=8001
+BACKEND_PORT=8002
 FRONTEND_PORT=7001
 FRONTEND_URL="http://localhost:$FRONTEND_PORT"
 BACKEND_URL="http://localhost:$BACKEND_PORT"

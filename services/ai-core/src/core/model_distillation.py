@@ -33,6 +33,16 @@ try:
 except ImportError:
     TORCH_AVAILABLE = False
     logger.warning("PyTorch not available — distillation disabled")
+    # Provide stubs so class definitions using nn/torch don't fail at import time
+    import types
+    nn = types.SimpleNamespace(Module=object, Conv2d=object, BatchNorm2d=object,
+                               ReLU6=object, Dropout2d=object, AdaptiveAvgPool2d=object,
+                               Linear=object, Sequential=lambda *a, **kw: None)
+    torch = types.SimpleNamespace(nn=nn, no_grad=lambda: (lambda f: f),
+                                  Tensor=object, float32=None)
+    F = types.SimpleNamespace()
+    DataLoader = object
+    TensorDataset = object
 
 try:
     import onnx
