@@ -499,7 +499,8 @@ def _save_history(history: list):
 
 _analysis_history: list = _load_history()
 
-def _record_history(job_id: str, result: dict, media_type: str = "auto", processing_time_ms: int = 0):
+def _record_history(job_id: str, result: dict, media_type: str = "auto",
+                    processing_time_ms: int = 0, file_name: str = ""):
     """Record a completed analysis into history."""
     # Avoid duplicates
     if any(h.get("job_id") == job_id for h in _analysis_history):
@@ -516,11 +517,19 @@ def _record_history(job_id: str, result: dict, media_type: str = "auto", process
         if isinstance(final_prob, (int, float)):
             confidence = abs(final_prob - 0.5) * 2
 
+    # Resolve file_name: explicit param > result dict > media_path stem > "unknown"
+    resolved_name = (
+        file_name
+        or result.get("file_name", "")
+        or Path(result.get("media_path", "")).stem
+        or "unknown"
+    )
+
     entry = {
         "id": job_id,
         "job_id": job_id,
         "media_type": media_type,
-        "file_name": result.get("file_name", "unknown"),
+        "file_name": resolved_name,
         "verdict": str(verdict).upper() if verdict else "UNCERTAIN",
         "confidence": round(float(confidence), 4) if confidence else 0,
         "created_at": datetime.now().isoformat(),
@@ -2106,6 +2115,7 @@ async def detect_upload_file(
             task_id, result,
             media_type=media_type,
             processing_time_ms=int(processing_time * 1000),
+            file_name=file.filename or "",
         )
 
         # Cleanup file

@@ -1719,6 +1719,7 @@ class TruthLensDeepfakeDetector:
                 "evidence": final_state["evidence"],
                 "explanation": final_state["explanation"],
                 "fusion_scores": final_state["fusion_scores"],
+                "media_path": final_state.get("media_path", media_path),
                 "details": {
                     "visual": final_state.get("visual_result"),
                     "audio": final_state.get("audio_result"),
