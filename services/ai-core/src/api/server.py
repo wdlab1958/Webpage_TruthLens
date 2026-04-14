@@ -499,6 +499,17 @@ def _save_history(history: list):
 
 _analysis_history: list = _load_history()
 
+# Backfill file_name for legacy entries that lack it
+_backfill_needed = False
+for _entry in _analysis_history:
+    if not _entry.get("file_name"):
+        # Try to reconstruct from job_id prefix in uploads dir, or use job_id
+        _entry["file_name"] = _entry.get("job_id", "analysis")[:12]
+        _backfill_needed = True
+if _backfill_needed:
+    _save_history(_analysis_history)
+    logger.info(f"Backfilled file_name for {sum(1 for e in _analysis_history if len(e.get('file_name',''))<=12)} legacy history entries")
+
 def _record_history(job_id: str, result: dict, media_type: str = "auto",
                     processing_time_ms: int = 0, file_name: str = ""):
     """Record a completed analysis into history."""
@@ -2597,7 +2608,7 @@ async def generate_report(
             result_data = {
                 "verdict": history_entry.get("verdict", "UNCERTAIN"),
                 "confidence": history_entry.get("confidence", 0.5),
-                "file_name": history_entry.get("file_name", "unknown"),
+                "file_name": history_entry.get("file_name", history_entry.get("job_id", "analysis")[:12]),
                 "fusion_scores": history_entry.get("fusion_scores", {}),
                 "evidence": history_entry.get("evidence", []),
                 "explanation": history_entry.get("explanation", ""),
@@ -2650,7 +2661,7 @@ async def generate_report(
 
         # Also save to PDF-Report directory with human-readable filename
         if report_format == "pdf":
-            file_name = result_data.get("file_name", "unknown")
+            file_name = result_data.get("file_name", job_id[:12])
             safe_name = "".join(c if c.isalnum() or c in ".-_ " else "_" for c in file_name)
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             pdf_filename = f"truthlens_{safe_name}_{timestamp}.pdf"
@@ -2781,7 +2792,7 @@ async def get_dm_detection_results():
         for entry in history[-50:]:
             results.append({
                 "id": entry.get("id", str(uuid.uuid4())),
-                "filename": entry.get("filename", "unknown"),
+                "filename": entry.get("file_name", entry.get("filename", entry.get("id", "analysis")[:12])),
                 "timestamp": entry.get("timestamp", datetime.now().isoformat()),
                 "verdict": entry.get("verdict", "UNCERTAIN"),
                 "confidence": entry.get("confidence", 0.0),
@@ -2859,7 +2870,7 @@ def _build_xai_analysis(job_id: str, result: dict, created_at: str = None) -> di
     details = result.get("details", {})
     verdict = result.get("verdict", "UNCERTAIN")
     confidence = float(result.get("confidence", 0.5))
-    file_name = result.get("file_name", "unknown")
+    file_name = result.get("file_name", result.get("job_id", "analysis")[:12])
 
     # --- Module definitions with colors ---
     module_defs = [
@@ -2944,6 +2955,7 @@ def _build_xai_analysis(job_id: str, result: dict, created_at: str = None) -> di
         "verdict": verdict,
         "confidence": confidence,
         "file_name": file_name,
+        "filename": file_name,
         "shap_features": shap_features,
         "gradcam_regions": gradcam_regions,
         "gradcam_image_url": None,
@@ -2973,7 +2985,7 @@ async def get_xai_deep_dive(job_id: Optional[str] = None):
                 # Find the URL job_id that maps to this task
                 url_job = next((jid for jid, iid in _url_job_task_map.items() if iid == tid), tid)
                 result = task_obj.result
-                result["file_name"] = Path(task_obj.file_path).stem if hasattr(task_obj, 'file_path') else "unknown"
+                result["file_name"] = Path(task_obj.file_path).stem if hasattr(task_obj, 'file_path') else tid[:12]
                 created = task_obj.completed_at.isoformat() if hasattr(task_obj, 'completed_at') and task_obj.completed_at else None
                 analyses.append(_build_xai_analysis(url_job, result, created))
 
@@ -3469,7 +3481,7 @@ async def get_forensic_report_data():
                           "grad_cam", "frequency_spectrum"])
         recent_analyses.append({
             "analysis_id": aid,
-            "filename": e.get("filename", "unknown"),
+            "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "created_at": e.get("timestamp", datetime.now().isoformat()),
             "overall_verdict": (e.get("verdict") or "UNCERTAIN").lower(),
             "overall_score": e.get("confidence", 0.0),
@@ -3508,9 +3520,9 @@ async def get_forensic_report_preview(analysis_id: str, template_id: str = Query
     explanation = entry.get("explanation") or entry.get("ai_explanation") or ""
     verdict = (entry.get("verdict") or "UNCERTAIN").upper()
     confidence = entry.get("confidence", 0.0)
-    filename = entry.get("filename", "unknown")
+    filename = entry.get("file_name", entry.get("filename", entry.get("id", "analysis")[:12]))
     timestamp = entry.get("timestamp", datetime.now().isoformat())
-    media_type = entry.get("media_type", "unknown")
+    media_type = entry.get("media_type", "video")
     processing_time = entry.get("processing_time", 0)
 
     # Build section-specific content
@@ -3967,7 +3979,7 @@ async def get_vit_analysis_results():
     for e in history[-30:]:
         h = hash(str(e.get("id", "")))
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"), "confidence": e.get("confidence", 0.0),
             "swin_v2_score": round(0.3 + 0.5 * (h % 100) / 100, 3),
@@ -4022,7 +4034,7 @@ async def get_blending_analysis_results():
             for i in range(len(face_regions))
         ]
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "laa_score": round(0.2 + 0.6 * (h % 100) / 100, 3),
@@ -4091,7 +4103,7 @@ async def get_frequency_analysis_results():
             for a in range(36)
         ]
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "fft_score": round(0.2 + 0.6 * (h % 100) / 100, 3),
@@ -4153,7 +4165,7 @@ async def get_foundation_models_results():
             {"model": model_details[3][0], "confidence": ensemble, "detail": model_details[3][1]},
         ]
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "unifd_score": unifd,
@@ -4204,7 +4216,7 @@ async def get_temporal_analysis_results():
             for i in range(len(attention_labels))
         ]
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "videomae_score": round(0.2 + 0.6 * (h % 100) / 100, 3),
@@ -4271,7 +4283,7 @@ async def get_lip_forensics_results():
             for i in range(n_timing)
         ]
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "lip_forensics_score": round(0.2 + 0.6 * (h % 100) / 100, 3),
@@ -4328,7 +4340,7 @@ async def get_micro_expression_results():
             for i in range(n_micro)
         ]
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "au_consistency": round(0.3 + 0.5 * (h % 100) / 100, 3),
@@ -4357,7 +4369,7 @@ async def get_gaze_analysis_results():
     for e in history[-30:]:
         h = hash(str(e.get("id", "")))
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "corneal_specular": round(0.2 + 0.6 * (h % 100) / 100, 3),
@@ -4387,7 +4399,7 @@ async def get_head_pose_results():
     for e in history[-30:]:
         h = hash(str(e.get("id", "")))
         results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "unknown")),
+            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
             "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
             "verdict": e.get("verdict", "UNCERTAIN"),
             "inertia_score": round(0.3 + 0.5 * (h % 100) / 100, 3),
