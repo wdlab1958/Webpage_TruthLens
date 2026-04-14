@@ -1208,7 +1208,7 @@ async def verdict_node(state: DetectionState) -> Dict:
         # Ultimate fallback with widened thresholds (P2)
         fusion_scores = state.get("fusion_scores", {})
         final_prob = float(fusion_scores.get("final", 0.5))
-        if final_prob >= 0.75:
+        if final_prob >= 0.60:
             verdict = "FAKE"
         elif final_prob <= 0.25:
             verdict = "REAL"

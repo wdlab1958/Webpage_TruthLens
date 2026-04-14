@@ -204,20 +204,28 @@ class CrewAIVerdictSystem:
                     vis_text_hits += 1
                     cat_hit = True
 
-            # Reduced boost: VLM score is already in fusion, only add small boost
-            # for strong textual evidence (>=3 categories flagged with manipulation keywords)
+            # Also check VLM summary text for suspicion keywords
+            summary_text = str(visual.get("summary", "")).lower()
+            for kw in suspicion_keywords:
+                if kw in summary_text:
+                    idx = summary_text.find(kw)
+                    prefix = summary_text[max(0, idx - 15):idx]
+                    if not any(neg in prefix for neg in negation_prefixes):
+                        vis_text_hits += 1
+
+            # Boost based on textual evidence
             if vis_text_hits >= 3:
-                evidence_boost += 0.08
+                evidence_boost += 0.15
                 evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicators", "severity": "HIGH"})
             elif vis_text_hits >= 2:
-                evidence_boost += 0.04
+                evidence_boost += 0.10
                 evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicators", "severity": "MEDIUM"})
-            # Single keyword hit: record as evidence but no boost (already in fusion score)
             elif vis_text_hits >= 1:
+                evidence_boost += 0.05
                 evidence.append({"type": "visual", "finding": f"VLM descriptions contain {vis_text_hits} suspicion indicator", "severity": "LOW"})
 
             if visual.get("is_suspicious") and vis_prob >= 0.7:
-                evidence_boost += 0.03
+                evidence_boost += 0.05
                 evidence.append({"type": "visual", "finding": "Visual metrics flagged suspicious", "severity": "MEDIUM"})
 
         # Audio evidence
@@ -230,6 +238,13 @@ class CrewAIVerdictSystem:
         # Biological evidence
         if bio := state.get("biological_result"):
             if not bio.get("skipped"):
+                bio_prob = bio.get("fake_probability", 0.5)
+                if bio_prob >= 0.7:
+                    evidence_boost += 0.12
+                    evidence.append({"type": "biological", "finding": f"Biological signals indicate manipulation (score: {bio_prob:.2f})", "severity": "HIGH"})
+                elif bio_prob >= 0.5:
+                    evidence_boost += 0.06
+                    evidence.append({"type": "biological", "finding": f"Biological signals moderately suspicious (score: {bio_prob:.2f})", "severity": "MEDIUM"})
                 if anomalies := bio.get("eye_blink", {}).get("anomalies"):
                     evidence.extend([
                         {"type": "biological", "finding": a["description"], "severity": a["severity"]}
@@ -266,10 +281,9 @@ class CrewAIVerdictSystem:
         # Apply evidence-based boost to final_prob
         adjusted_prob = min(final_prob + evidence_boost, 1.0)
 
-        # Evidence-aware decision boundaries (P2: widened UNCERTAIN zone)
-        # FAKE >= 0.65, REAL <= 0.25 — wider UNCERTAIN zone prevents borderline misclassification
-        # Previous: FAKE >= 0.55, REAL <= 0.35
-        if adjusted_prob >= 0.65:
+        # Evidence-aware decision boundaries (tuned for real-world deepfake detection)
+        # FAKE >= 0.60, REAL <= 0.25 — calibrated to catch deepfakes with biological evidence
+        if adjusted_prob >= 0.60:
             verdict = "FAKE"
         elif adjusted_prob <= 0.25:
             verdict = "REAL"
@@ -278,12 +292,12 @@ class CrewAIVerdictSystem:
 
         # Confidence: higher when further from decision boundary
         if verdict == "FAKE":
-            confidence = min(0.5 + (adjusted_prob - 0.65) * 2, 1.0)
+            confidence = min(0.5 + (adjusted_prob - 0.60) * 2.5, 1.0)
         elif verdict == "REAL":
             confidence = min(0.5 + (0.25 - adjusted_prob) * 2, 1.0)
         else:
             # UNCERTAIN: confidence reflects how deep in the uncertain zone
-            confidence = max(0.1, 1.0 - abs(adjusted_prob - 0.45) * 3)
+            confidence = max(0.1, 1.0 - abs(adjusted_prob - 0.425) * 3)
 
         # P1: Cap confidence when only 1 modality is active (Single Point of Failure)
         active_modality_count = int(fusion_scores.get("_active_modality_count", 6))

@@ -347,14 +347,45 @@ IMPORTANT: Respond ONLY with JSON, no other text:
             if text_suspicion > 0:
                 for cat_key in categories:
                     result[cat_key] = {'score': int(text_suspicion), 'description': 'Estimated from text'}
+                found_any = True
                 logger.info(f"Frame {frame_idx}: estimated suspicion from text: {text_suspicion:.1f}")
             else:
                 logger.warning(f"Frame {frame_idx}: could not extract any scores from text response")
                 return None
 
+        # Text-based score correction: VLM frequently gives low numeric scores
+        # (e.g., "Face Anomalies: 2") while describing clear anomalies in text
+        # (e.g., "distorted skin, unnatural texture"). Correct upward.
+        for cat_key, keywords in categories.items():
+            cat = result.get(cat_key, {})
+            raw_score = cat.get('score', 0)
+            # Find description text near this category
+            cat_desc = cat.get('description', '')
+            # Also search the full text around category keywords
+            for kw in keywords:
+                kw_idx = text_lower.find(kw)
+                if kw_idx >= 0:
+                    window = text_lower[kw_idx:min(len(text_lower), kw_idx + 200)]
+                    cat_desc = cat_desc + ' ' + window
+                    break
+            text_boost = self._estimate_suspicion_from_text(cat_desc.lower())
+            if text_boost > raw_score:
+                corrected = round((raw_score + text_boost) / 2, 1)
+                logger.debug(f"Text correction {cat_key}: {raw_score} -> {corrected} "
+                            f"(text_boost={text_boost:.1f})")
+                result[cat_key] = {'score': corrected,
+                                   'description': cat.get('description', ''),
+                                   'score_corrected': True}
+
         # overall_suspicion from text
         overall_match = re.search(r'overall[^0-9]*?(\d+(?:\.\d+)?)', text_lower)
         result['overall_suspicion'] = int(float(overall_match.group(1))) if overall_match else 5
+
+        # Also boost overall_suspicion from text evidence
+        overall_text_boost = self._estimate_suspicion_from_text(text_lower)
+        if overall_text_boost > result['overall_suspicion']:
+            result['overall_suspicion'] = int((result['overall_suspicion'] + overall_text_boost) / 2)
+
         result['summary'] = text[:200]
 
         # Compute fake_probability
