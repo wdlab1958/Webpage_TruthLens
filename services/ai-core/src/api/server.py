@@ -499,16 +499,31 @@ def _save_history(history: list):
 
 _analysis_history: list = _load_history()
 
-# Backfill file_name for legacy entries that lack it
+# Backfill file_name for legacy entries by scanning uploads directory
 _backfill_needed = False
+_upload_dir = Path(__file__).resolve().parents[3] / "uploads"
+_upload_map: dict = {}
+if _upload_dir.exists():
+    for _f in _upload_dir.iterdir():
+        _parts = _f.name.split("_", 1)
+        if len(_parts) == 2:
+            _upload_map[_parts[0]] = _parts[1]  # job_id -> original_filename
+
 for _entry in _analysis_history:
-    if not _entry.get("file_name"):
-        # Try to reconstruct from job_id prefix in uploads dir, or use job_id
-        _entry["file_name"] = _entry.get("job_id", "analysis")[:12]
-        _backfill_needed = True
+    _fn = _entry.get("file_name", "")
+    _jid = _entry.get("job_id", _entry.get("id", ""))
+    # Detect placeholder (short hash or empty)
+    if not _fn or (len(_fn) <= 12 and "-" in _fn):
+        recovered = _upload_map.get(_jid, "")
+        if recovered:
+            _entry["file_name"] = recovered
+            _backfill_needed = True
+        elif not _fn:
+            _entry["file_name"] = _jid[:12] if _jid else "analysis"
+            _backfill_needed = True
 if _backfill_needed:
     _save_history(_analysis_history)
-    logger.info(f"Backfilled file_name for {sum(1 for e in _analysis_history if len(e.get('file_name',''))<=12)} legacy history entries")
+    logger.info(f"Backfilled file_name from uploads directory for history entries")
 
 def _record_history(job_id: str, result: dict, media_type: str = "auto",
                     processing_time_ms: int = 0, file_name: str = ""):
