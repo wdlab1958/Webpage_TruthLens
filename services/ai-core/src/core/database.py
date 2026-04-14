@@ -124,7 +124,7 @@ class AuditLog(Base):
     processing_node: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     previous_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     record_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    metadata: Mapped[Optional[dict]] = mapped_column(JSON, default=dict)
+    extra_metadata: Mapped[Optional[dict]] = mapped_column("metadata", JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
 
 
@@ -144,7 +144,7 @@ class ModelPerformance(Base):
     false_negative_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     avg_processing_time_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     sample_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    metadata: Mapped[Optional[dict]] = mapped_column(JSON, default=dict)
+    extra_metadata: Mapped[Optional[dict]] = mapped_column("metadata", JSON, default=dict)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
 
