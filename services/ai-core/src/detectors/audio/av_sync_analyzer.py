@@ -15,7 +15,7 @@ from scipy.spatial.distance import cosine
 from loguru import logger
 
 try:
-    import mediapipe as mp
+    from core.mediapipe_compat import create_face_mesh
     MEDIAPIPE_AVAILABLE = True
 except ImportError:
     MEDIAPIPE_AVAILABLE = False
@@ -39,12 +39,12 @@ class AVSyncAnalyzer:
         self.mp_face_mesh = None
         if MEDIAPIPE_AVAILABLE:
             try:
-                self.mp_face_mesh = mp.solutions.face_mesh.FaceMesh(
+                self.mp_face_mesh = create_face_mesh(
                     static_image_mode=False,
                     max_num_faces=1,
                     refine_landmarks=True,
                     min_detection_confidence=0.5,
-                    min_tracking_confidence=0.5
+                    min_tracking_confidence=0.5,
                 )
             except Exception as e:
                 logger.warning(f"MediaPipe FaceMesh initialization failed: {e}. Lip sync analysis will be disabled.")

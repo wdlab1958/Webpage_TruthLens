@@ -48,12 +48,15 @@ def convert_to_serializable(obj: Any, max_depth: int = 20, _current_depth: int =
 
     # numpy array
     if isinstance(obj, np.ndarray):
-        # checkpointer가 비활성화되었으므로 배열을 그대로 유지
-        # 큰 배열은 변환하지 않고 원본 유지
-        if obj.size > 10000:  # 10K 요소 이상
-            # 직렬화하지 않고 원본 numpy 배열을 그대로 반환
-            return obj
-        # 중간 크기 배열만 리스트로 변환
+        if obj.size > 10000:  # 10K 요소 이상 — 요약으로 대체 (checkpoint 직렬화 보호)
+            return {
+                "_type": "ndarray_summary",
+                "shape": list(obj.shape),
+                "dtype": str(obj.dtype),
+                "min": float(np.nanmin(obj)) if np.issubdtype(obj.dtype, np.number) else None,
+                "max": float(np.nanmax(obj)) if np.issubdtype(obj.dtype, np.number) else None,
+                "mean": float(np.nanmean(obj)) if np.issubdtype(obj.dtype, np.number) else None,
+            }
         return convert_to_serializable(obj.tolist(), max_depth, _current_depth + 1)
 
     # 딕셔너리

@@ -91,7 +91,7 @@ export default function AudioSSLPage() {
   const barWidth = (v: number) => `${Math.min(v * 100, 100)}%`;
 
   const filteredResults = data?.results?.filter(
-    (r) => filterVerdict === 'all' || r.verdict === filterVerdict,
+    (r) => filterVerdict === 'all' || r.verdict.toLowerCase() === filterVerdict,
   ) ?? [];
 
   const ttsStats = TTS_SYSTEMS.map((sys) => ({

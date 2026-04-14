@@ -103,18 +103,25 @@ class VLMAnalyzer:
             # Encode frame
             img_base64 = self._encode_frame(frame)
 
-            # Create prompt for deepfake detection (concise for local VLM speed)
-            prompt = """Look at this image carefully. Is the face real or AI-generated/deepfake?
+            # Create prompt for deepfake/AI-generated detection
+            prompt = """You are a forensic image analyst. Determine if this image is REAL or AI-GENERATED (by Stable Diffusion, Midjourney, DALL-E, Sora, Runway, etc.) or a DEEPFAKE.
 
-Rate each category from 0 (normal) to 10 (clearly fake):
-- face_anomalies (skin, edges, warping)
-- lighting_inconsistencies (shadows, illumination)
-- texture_artifacts (smoothing, blur, patterns)
-- anatomical_issues (proportions, symmetry)
-- compression_artifacts (quality differences)
-- overall_suspicion (0-10)
+Look for these AI-generation artifacts:
+- Unnatural skin smoothness, plastic-like texture, or overly perfect complexion
+- Inconsistent or physically impossible lighting/shadows
+- Distorted hands, fingers, teeth, ears, or jewelry
+- Too-perfect symmetry or uncanny valley appearance
+- Background inconsistencies, warped objects, or floating elements
 
-Give different scores per category. Respond as JSON:
+Rate each from 0 (natural) to 10 (clearly AI-generated):
+- face_anomalies: score and description
+- lighting_inconsistencies: score and description
+- texture_artifacts: score and description
+- anatomical_issues: score and description
+- compression_artifacts: score and description
+- overall_suspicion: 0-10
+
+IMPORTANT: Respond ONLY with JSON, no other text:
 {"face_anomalies":{"score":N,"description":"..."},"lighting_inconsistencies":{"score":N,"description":"..."},"texture_artifacts":{"score":N,"description":"..."},"anatomical_issues":{"score":N,"description":"..."},"compression_artifacts":{"score":N,"description":"..."},"overall_suspicion":N,"summary":"..."}"""
 
             # Call VLM with timeout (180s per frame for local GPU inference)
@@ -335,8 +342,15 @@ Give different scores per category. Respond as JSON:
             result[cat_key] = {'score': score, 'description': desc or 'Parsed from text'}
 
         if not found_any:
-            logger.warning(f"Frame {frame_idx}: could not extract any scores from text response")
-            return None
+            # No numeric scores found; use text-based suspicion estimation
+            text_suspicion = self._estimate_suspicion_from_text(text_lower)
+            if text_suspicion > 0:
+                for cat_key in categories:
+                    result[cat_key] = {'score': int(text_suspicion), 'description': 'Estimated from text'}
+                logger.info(f"Frame {frame_idx}: estimated suspicion from text: {text_suspicion:.1f}")
+            else:
+                logger.warning(f"Frame {frame_idx}: could not extract any scores from text response")
+                return None
 
         # overall_suspicion from text
         overall_match = re.search(r'overall[^0-9]*?(\d+(?:\.\d+)?)', text_lower)

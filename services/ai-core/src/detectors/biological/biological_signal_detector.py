@@ -6,13 +6,13 @@ biological_signal_detector.py - 생체 신호 기반 딥페이크 탐지
 """
 import cv2
 import numpy as np
-import mediapipe as mp
 from scipy import signal
 from scipy.fft import fft, fftfreq
 from dataclasses import dataclass
 from typing import List, Tuple, Optional
 from loguru import logger
 from core.serialization_utils import deep_convert_numpy_types
+from core.mediapipe_compat import create_face_mesh
 
 
 @dataclass
@@ -47,13 +47,12 @@ class BiologicalSignalDetector:
     
     def __init__(self):
         try:
-            # Use the stable solutions API (same as av_sync_analyzer.py)
-            self.mp_face_mesh = mp.solutions.face_mesh.FaceMesh(
+            self.mp_face_mesh = create_face_mesh(
                 static_image_mode=False,
                 max_num_faces=1,
                 refine_landmarks=True,
                 min_detection_confidence=0.5,
-                min_tracking_confidence=0.5
+                min_tracking_confidence=0.5,
             )
             logger.info("MediaPipe Face Mesh initialized successfully")
         except Exception as e:
@@ -332,7 +331,7 @@ class BiologicalSignalDetector:
 
         logger.info(f"Extracting rPPG signal from {len(frames)} frames")
         
-        if len(frames) < fps * 10:  # 최소 10초 필요
+        if len(frames) < int(fps * 10):  # 최소 10초 필요 (경계값 포함)
             logger.warning("Insufficient frames for rPPG analysis (need at least 10 seconds)")
             return HeartbeatSignal(
                 signal=np.array([]),
@@ -418,11 +417,29 @@ class BiologicalSignalDetector:
         else:
             hrv = 0
         
+        # 신호 지속성 검증: 전체 구간에서 맥박이 유지되는지 확인
+        # AI 생성 영상은 초기 프레임에서만 진동하고 이후 평탄해지는 패턴을 보임
+        n_quarters = 4
+        quarter_len = len(pulse_filtered) // n_quarters
+        quarter_energies = []
+        for q in range(n_quarters):
+            seg = pulse_filtered[q * quarter_len:(q + 1) * quarter_len]
+            quarter_energies.append(float(np.std(seg)))
+        max_energy = max(quarter_energies) if quarter_energies else 0
+        min_energy = min(quarter_energies) if quarter_energies else 0
+        # 최대 구간 에너지 대비 최소 구간이 10% 미만이면 신호가 지속되지 않는 것
+        signal_sustained = min_energy > max_energy * 0.10 if max_energy > 0 else False
+
         # 유효성 검증
         is_valid = (
             snr > self.MIN_SNR_THRESHOLD and
-            self.NORMAL_HEART_RATE[0] <= heart_rate_bpm <= self.NORMAL_HEART_RATE[1]
+            self.NORMAL_HEART_RATE[0] <= heart_rate_bpm <= self.NORMAL_HEART_RATE[1] and
+            signal_sustained
         )
+
+        if not signal_sustained:
+            logger.warning(f"rPPG signal not sustained across video "
+                          f"(quarter energies: {[f'{e:.5f}' for e in quarter_energies]})")
         
         result = HeartbeatSignal(
             signal=pulse_filtered,

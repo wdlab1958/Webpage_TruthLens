@@ -24,11 +24,10 @@ from dataclasses import dataclass
 from typing import List, Tuple, Optional
 from enum import Enum
 try:
-    import mediapipe as mp
+    from core.mediapipe_compat import create_face_mesh
     MEDIAPIPE_AVAILABLE = True
 except ImportError:
     MEDIAPIPE_AVAILABLE = False
-    mp = None
 
 
 class ROIType(Enum):
@@ -229,11 +228,11 @@ class BiologicalSignalInjector:
         self.face_mesh = None
         if MEDIAPIPE_AVAILABLE:
             try:
-                self.face_mesh = mp.solutions.face_mesh.FaceMesh(
+                self.face_mesh = create_face_mesh(
                     static_image_mode=False,
                     max_num_faces=1,
                     refine_landmarks=True,
-                    min_detection_confidence=0.5
+                    min_detection_confidence=0.5,
                 )
             except Exception:
                 self.face_mesh = None

@@ -126,6 +126,7 @@ export default function AnalyzePage() {
       setJobId(id);
       toast.success(t('analyze.started'));
     } catch (err: any) {
+      console.error('[Upload Error]', err.response?.status, err.response?.data);
       toast.error(getErrorMessage(err, t('analyze.uploadFailed')));
       setUploading(false);
     }

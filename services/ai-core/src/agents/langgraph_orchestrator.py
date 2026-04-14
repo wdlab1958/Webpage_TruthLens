@@ -19,7 +19,28 @@ import yaml
 
 from langgraph.graph import StateGraph, END, START
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langchain_core.messages import HumanMessage
+
+
+class _NumpyJsonPlusSerializer(JsonPlusSerializer):
+    """numpy 타입을 처리하는 확장 직렬화기 (LangGraph checkpoint용)
+
+    LangGraph MemorySaver.put() → dumps_typed() → msgpack 경로에서
+    numpy ndarray/scalar 가 모듈-레벨 _msgpack_default 에 도달하면
+    TypeError 가 발생한다. 직렬화 전에 numpy 타입을 Python 기본 타입으로 변환.
+    """
+
+    def _default(self, obj):
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        if isinstance(obj, np.generic):
+            return obj.item()
+        return super()._default(obj)
+
+    def dumps_typed(self, obj):
+        from core.serialization_utils import convert_to_serializable
+        return super().dumps_typed(convert_to_serializable(obj))
 
 from detectors.biological.biological_signal_detector import BiologicalSignalDetector
 from core.ollama_client import get_ollama_manager
@@ -272,6 +293,13 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
         }
         validity = detector.verify_physiological_norms(all_results)
 
+        # Cap biological fake_probability at 0.75 max
+        # Rationale: biological signals alone are never conclusive —
+        # real humans can intentionally not blink, and rPPG may fail
+        # due to lighting/camera conditions, not manipulation.
+        raw_bio_prob = float(1.0 - validity["confidence"])
+        bio_fake_prob = min(raw_bio_prob, 0.75)
+
         biological_result = {
             "eye_blink": blink_result,
             "rppg": {
@@ -283,7 +311,7 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
                 "signal": rppg_result.signal if rppg_result.signal is not None else [],
             },
             "physiological_validity": validity,
-            "fake_probability": float(1.0 - validity["confidence"])
+            "fake_probability": bio_fake_prob,
         }
 
         duration = time.time() - start_time
@@ -921,12 +949,17 @@ async def fusion_node(state: DetectionState) -> Dict:
     fusion_scores = {k: float(v) if isinstance(v, (int, float)) or hasattr(v, 'item') else v
                      for k, v in fusion_scores.items()}
 
+    # Build normalized weights dict (active modalities only) for ontology check
+    active_weights = {wk: weights[wk] for _, wk, _, _ in active_modules if wk in weights}
+    if ocr_result and not ocr_result.get("skipped"):
+        active_weights["ocr_text"] = weights.get("ocr_text", 0.05)
+
     logger.info(f"Fusion complete: final_prob={final_prob:.3f}, active_modalities={active_count}, "
-                f"weights_used={weights}")
+                f"weights_used={active_weights}")
 
     # Ontology post-node update + weight normalization check
     onto_validator.post_node_update("fusion", {"fusion_scores": fusion_scores})
-    onto_validator.check_weight_normalization(weights)
+    onto_validator.check_weight_normalization(active_weights)
 
     # Include ontology violations in audit log
     onto_summary = onto_validator.get_violations_summary()
@@ -949,29 +982,50 @@ async def xai_node(state: DetectionState) -> Dict:
     visual_result = state.get("visual_result", {})
     
     explanations = []
-    
+
     # 생체 신호 설명
     if bio_result and not bio_result.get("skipped"):
         if blink := bio_result.get("eye_blink"):
+            blink_rate = blink.get("blink_rate_per_minute", 0)
+            if not blink.get("is_rate_normal", True):
+                explanations.append(
+                    f"[HIGH] 눈 깜빡임 빈도 비정상 ({blink_rate:.1f}회/분, 정상: 15-20회/분)"
+                )
+            if not blink.get("is_duration_normal", True) and blink.get("blink_count", 0) > 0:
+                explanations.append(
+                    f"[MEDIUM] 눈 깜빡임 지속시간 비정상 ({blink.get('average_duration_ms', 0):.0f}ms)"
+                )
             if anomalies := blink.get("anomalies"):
                 for anomaly in anomalies:
                     explanations.append(
                         f"[{anomaly['severity']}] {anomaly['description']}"
                     )
-        
+
         if rppg := bio_result.get("rppg"):
             if not rppg.get("is_valid"):
                 explanations.append(
-                    f"[HIGH] 심박 신호 품질이 낮음 (SNR: {rppg.get('snr', 0):.2f}dB)"
+                    f"[HIGH] 심박 신호 품질이 낮거나 지속되지 않음 (SNR: {rppg.get('snr', 0):.2f}dB)"
                 )
-    
+
+        validity = bio_result.get("physiological_validity", {})
+        if validity and not validity.get("is_valid", True):
+            explanations.append(
+                f"[HIGH] 생체신호 종합 검증 실패 (신뢰도: {validity.get('confidence', 0):.0%})"
+            )
+
     # 시각적 분석 설명
     if visual_result and not visual_result.get("skipped"):
         if visual_result.get("is_suspicious"):
             explanations.append(
                 "[MEDIUM] 영상 품질 또는 얼굴 검출에서 이상 징후 발견"
             )
-    
+        # VLM uniform score 경고
+        vlm_detail = visual_result.get("vlm_detail", {})
+        if vlm_detail.get("_score_uniformity", 1.0) < 0.5:
+            explanations.append(
+                "[MEDIUM] VLM 분석에서 균일한 점수 패턴 감지 — 분석 신뢰도 제한"
+            )
+
     explanation_text = "\n".join(explanations) if explanations else "주요 이상 징후 없음"
     
     return convert_to_serializable({
@@ -1479,7 +1533,7 @@ def build_detection_workflow(
     workflow.add_edge("generate_tracking_report", END)
 
     # ============ 컴파일 옵션 ============
-    checkpointer = MemorySaver() if enable_checkpoint else None
+    checkpointer = MemorySaver(serde=_NumpyJsonPlusSerializer()) if enable_checkpoint else None
 
     # Phase 2.7: Human-in-the-Loop
     interrupt_nodes = []

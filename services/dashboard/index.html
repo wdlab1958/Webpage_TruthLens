@@ -6,6 +6,11 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TruthLens - Deepfake Detection Dashboard</title>
+    <style>
+      /* FOUC 방지: JS 로딩 전 빈 화면 깜빡임 제거 */
+      html, body { margin: 0; padding: 0; background: #f9fafb; }
+      #root { min-height: 100vh; }
+    </style>
   </head>
   <body class="bg-gray-50">
     <div id="root"></div>

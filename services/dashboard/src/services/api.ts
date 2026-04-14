@@ -82,7 +82,9 @@ export const detectApi = {
   upload: (file: File, mode = 'standard') => {
     const form = new FormData();
     form.append('file', file);
-    return api.post(`/detect/async/v2?analysis_mode=${mode}`, form);
+    return api.post(`/detect/async/v2?analysis_mode=${mode}`, form, {
+      timeout: 600000,
+    });
   },
   asyncAnalyze: (url: string, mode = 'standard') =>
     api.post('/detect/url', { url, analysis_mode: mode }),

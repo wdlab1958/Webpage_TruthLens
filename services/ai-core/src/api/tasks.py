@@ -286,7 +286,9 @@ class TaskQueue:
             await estimator
             task.progress = 90.0
 
-            # Store result
+            # Store result with original file name
+            if "file_name" not in result:
+                result["file_name"] = Path(task.file_path).name.split("_", 1)[-1] if "_" in Path(task.file_path).name else Path(task.file_path).name
             task.result = result
             task.status = TaskStatus.COMPLETED
             task.completed_at = datetime.now()

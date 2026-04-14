@@ -811,7 +811,7 @@ class XAIImageGenerator:
         }
 
         items = [(label_map.get(k, k), v) for k, v in fusion_scores.items()
-                 if k != "final" and isinstance(v, (int, float))]
+                 if k != "final" and not k.startswith("_") and isinstance(v, (int, float))]
         if len(items) < 3:
             return b""
 
@@ -1357,12 +1357,19 @@ class ReportGenerator:
                 modality_data.append([label, "-", "-", f"건너뜀: {reason}" if ko else f"Skipped: {reason}"])
             else:
                 score = mod_detail.get("fake_probability", 0.0)
-                suspicious = mod_detail.get("is_suspicious", score > 0.6)
+                suspicious = mod_detail.get("is_suspicious", score > 0.5)
+                # Check biological anomaly flags
+                if key == "biological" and not suspicious:
+                    bio_validity = mod_detail.get("physiological_validity", {})
+                    if bio_validity and not bio_validity.get("is_valid", True):
+                        suspicious = True
                 status = "정상" if ko else "Normal"
                 if score > 0.7:
                     status = "높은 의심" if ko else "High Suspicion"
                 elif score > 0.5:
                     status = "주의" if ko else "Caution"
+                elif suspicious:
+                    status = "이상 감지" if ko else "Anomaly Detected"
 
                 sus_text = ("예" if suspicious else "아니오") if ko else ("Yes" if suspicious else "No")
                 modality_data.append([label, f"{score:.4f}", sus_text, status])

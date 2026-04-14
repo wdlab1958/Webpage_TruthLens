@@ -92,34 +92,34 @@ const NODE_COLORS: Record<string, { bg: string; border: string; text: string }> 
 
 const DEFAULT_EXPERTS: Record<string, { role: string; goal: string; backstory: string }> = {
   visual_forensics_expert: {
-    role: 'Visual Forensics Expert',
-    goal: 'Analyze visual artifacts, face manipulation traces, GAN fingerprints, and compression anomalies',
-    backstory: 'Senior digital forensics analyst specializing in visual media authentication with 15 years of experience.',
+    role: '시각 포렌식 전문가',
+    goal: '시각적 아티팩트, 얼굴 조작 흔적, GAN 핑거프린트, 압축 이상을 분석하여 미디어 조작 여부 판별',
+    backstory: '시각 미디어 인증에 특화된 수석 디지털 포렌식 분석가로 15년간 얼굴 교체, 딥페이크, AI 생성 이미지 탐지 경험을 보유하고 있습니다.',
   },
   audio_forensics_expert: {
-    role: 'Audio Forensics Expert',
-    goal: 'Analyze audio signals for voice cloning, TTS artifacts, and audio-visual synchronization anomalies',
-    backstory: 'Audio forensics specialist with expertise in speech synthesis detection.',
+    role: '오디오 포렌식 전문가',
+    goal: '음성 복제, TTS 아티팩트 및 오디오-비주얼 동기화 이상 분석',
+    backstory: '음성 합성 탐지에 전문성을 갖춘 오디오 포렌식 전문가입니다.',
   },
   biometric_analyst: {
-    role: 'Biometric Analyst',
-    goal: 'Evaluate biological signals including rPPG heart rate, eye blink patterns, and physiological consistency',
-    backstory: 'Biometric signal analyst specializing in remote physiological measurement.',
+    role: '생체신호 분석가',
+    goal: 'rPPG 심박수, 눈 깜빡임 패턴 및 생리학적 일관성을 포함한 생체신호 평가',
+    backstory: '원격 생리학적 측정에 특화된 생체신호 분석가입니다.',
   },
   ocr_document_expert: {
-    role: 'OCR/Document Forensics Expert',
-    goal: 'Analyze text overlays, subtitles, document authenticity, and font consistency',
-    backstory: 'Document forensics and text analysis specialist.',
+    role: 'OCR/문서 포렌식 전문가',
+    goal: '텍스트 오버레이, 자막, 문서 진위성 및 폰트 일관성 분석',
+    backstory: '문서 포렌식 및 텍스트 분석 전문가입니다.',
   },
   av_sync_expert: {
-    role: 'Audio-Visual Sync Expert',
-    goal: 'Analyze lip-sync accuracy, speaker consistency, and cross-modal coherence',
-    backstory: 'Expert in audio-visual synchronization analysis.',
+    role: '오디오-비주얼 동기화 전문가',
+    goal: '립싱크 정확도, 화자 일관성 및 크로스모달 코히어런스 분석',
+    backstory: '오디오-비주얼 동기화 분석 전문가입니다.',
   },
   chief_analyst: {
-    role: 'Chief Analyst',
-    goal: 'Synthesize all expert analyses into a final verdict with confidence score and evidence chain',
-    backstory: 'Lead analyst responsible for final determination, weighing all evidence sources.',
+    role: '수석 분석관',
+    goal: '모든 전문가 분석을 종합하여 신뢰도 점수와 증거 체인이 포함된 최종 판정 도출',
+    backstory: '최종 판정을 내리는 수석 분석관으로 모든 증거를 종합하여 판단합니다.',
   },
 };
 

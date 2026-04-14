@@ -21,7 +21,7 @@ except ImportError:
     CV2_AVAILABLE = False
 
 try:
-    import mediapipe as mp
+    from core.mediapipe_compat import create_face_mesh
     MP_AVAILABLE = True
 except ImportError:
     MP_AVAILABLE = False
@@ -59,7 +59,7 @@ class RPPGAnalyzer:
         # Face mesh for ROI extraction
         self._face_mesh = None
         if MP_AVAILABLE:
-            self._face_mesh = mp.solutions.face_mesh.FaceMesh(
+            self._face_mesh = create_face_mesh(
                 static_image_mode=False,
                 max_num_faces=1,
                 refine_landmarks=True,

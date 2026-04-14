@@ -102,7 +102,7 @@ export default function BlendingAnalysisPage() {
   };
 
   const filteredResults =
-    data?.results.filter((r) => verdictFilter === 'all' || r.verdict === verdictFilter) ?? [];
+    data?.results.filter((r) => verdictFilter === 'all' || r.verdict.toLowerCase() === verdictFilter) ?? [];
 
   if (loading) {
     return (
