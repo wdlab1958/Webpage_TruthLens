@@ -1,9 +1,9 @@
 # TruthLens 전체 기능 목록 및 구현 상태 분석 (Rev.2)
 
-> **Version**: v4.4.0 기준 (OWL Ontology + VLM 정확도 개선 + 파이프라인 교정)
-> **분석일**: 2026-04-14
-> **총 기능 수**: 168개 (10개 섹션, 12개 하위 분류)
-> **Editor**: Brian Lee | AI R&D Center | A3 Security Co.,Ltd.
+> **Version**: v4.4.1 기준 (전체 워크스페이스 실데이터 연동 + 위협 인텔리전스 자동 크롤링)
+> **분석일**: 2026-04-18
+> **총 기능 수**: 187개 (11개 섹션, 13개 하위 분류)
+> **Creator**: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd.
 
 ---
 
@@ -16,6 +16,8 @@
 | **미구현** | 설계만 존재하거나 코드 미작성 |
 | **v4.4 NEW** | v4.4.0에서 신규 추가된 기능 |
 | **v4.4 FIX** | v4.4.0에서 개선/교정된 기능 |
+| **v4.4.1 NEW** | v4.4.1에서 신규 추가된 기능 |
+| **v4.4.1 FIX** | v4.4.1에서 실데이터 연동/교정된 기능 |
 
 ---
 
@@ -331,40 +333,82 @@
 
 ---
 
+## Section 11: v4.4.1 전체 워크스페이스 실데이터 연동 + 신규 기능 (15개) — v4.4.1
+
+### 11-A. 실데이터 연동 완료 (8개)
+
+| # | 기능명 | 파일 경로 | 설명 | 상태 |
+|---|--------|----------|------|------|
+| 169 | 포렌식 보고서 실데이터 | `api/server.py` | _record_history에 modality_scores/evidence/explanation 저장 → 3종 보고서 전체 데이터 표시 | **v4.4.1 FIX** |
+| 170 | 핑거프린트 DB 연동 | `api/server.py`, `detectors/content_fingerprint.py` | ContentFingerprintDB 실제 연동 — 수동 등록/유사 검색/FAKE 자동 등록/중복 방지(pHash+dHash) | **v4.4.1 FIX** |
+| 171 | 3-Class 분류 집계 | `api/server.py` | 분석 이력 기반 REAL/FAKE/ANTI_FORENSIC 실제 통계 + ADAG 공격 탐지 통계 | **v4.4.1 FIX** |
+| 172 | Proactive Defense 연동 | `api/server.py`, `agents/proactive_defense.py` | ProactiveDefenseSystem 실제 실행 + 보호 이력 자동 기록 + 통계 카드 | **v4.4.1 FIX** |
+| 173 | Model Distillation 통계 | `api/server.py` | Teacher 5종 상세 + 파이프라인 4단계 + 증류 실행 + Student 이력 | **v4.4.1 FIX** |
+| 174 | 테이블 정렬 교정 (6페이지) | `dashboard/pages/*.tsx` | 시간 도메인/립싱크/미세표정/양안/머리 포즈 — table-fixed + 개별 td 정렬 | **v4.4.1 FIX** |
+| 175 | 대용량 이미지 자동 리사이즈 | `langgraph_orchestrator.py`, `api/server.py` | 8K 스마트폰 사진 → 1920px 자동 축소 (이미지+비디오+방어) | **v4.4.1 FIX** |
+| 176 | crewai_verdict 변수 스코프 | `agents/crewai_verdict.py` | active_modality_count 미정의 버그 수정 (verdict_node 예외 원인) | **v4.4.1 FIX** |
+
+### 11-B. 신규 기능 (7개)
+
+| # | 기능명 | 파일 경로 | 설명 | 상태 |
+|---|--------|----------|------|------|
+| 177 | 위협 인텔리전스 자동 크롤러 | `core/threat_intel_crawler.py` | arXiv+HuggingFace+RSS 3-소스 자동 수집 (107건 실측) | **v4.4.1 NEW** |
+| 178 | 크롤링 REST API (4개) | `api/server.py` | `/crawl`, `/crawl/stats`, `/crawl/items`, `/crawl/ingest-to-rag` | **v4.4.1 NEW** |
+| 179 | 위협 인텔 대시보드 3탭 | `dashboard/pages/ThreatIntelPage.tsx` | 탐지 커버리지 / 크롤링 인텔리전스 / 자동 크롤링 설정(요일·시간·소스) | **v4.4.1 NEW** |
+| 180 | 프로파일 자동 확장 (EMA) | `detectors/fingerprinter/model_profiles/__init__.py` | 분석 시 노이즈 잔차 통계를 EMA로 프로파일 DB에 누적 학습 | **v4.4.1 NEW** |
+| 181 | T-GD 3단계 모델 검색 | `dashboard/pages/TGDAttributionPage.tsx`, `api/server.py` | 모달리티→알파벳→키워드 계층 검색 + 분석 이력 출처 추적 탭 | **v4.4.1 NEW** |
+| 182 | T-GD 이력 출처 분석 API | `api/server.py` | `POST /ai/tgd/analyze-from-history/{job_id}` — 이력 파일로 Module #39 실행 | **v4.4.1 NEW** |
+| 183 | 실시간 모니터 모델 선택 | `dashboard/pages/RealtimeMonitorPage.tsx`, `api/server.py` | 증류 모델 선택 패널 + `/realtime/models`, `/realtime/select-model` API | **v4.4.1 NEW** |
+
+### 11-C. 문서 (2개)
+
+| # | 기능명 | 파일 경로 | 설명 | 상태 |
+|---|--------|----------|------|------|
+| 184 | AI Expo 데모 시나리오 | `AI-Expo_Senario.md` | AI EXPO KOREA 2026 전시 운영 가이드 (634행, Q&A 100문항, 용어 사전) | **v4.4.1 NEW** |
+| 185 | 경쟁 분석 (Fakecheck) | `Fakecheck_vs_TruthLens_비교자료.md` | 샌즈랩 페이크체크 vs TruthLens 기술 비교 + 정확도 벤치마크 분석 | **v4.4.1 NEW** |
+
+**소계**: v4.4.1 FIX 8 + v4.4.1 NEW 9 = **17개**
+
+---
+
 ## 종합 통계
 
 ### 섹션별 구현 현황
 
-| Section | 분류 | 총 기능 | 구현완료 | v4.4 FIX | v4.4 NEW | 미구현 |
-|---------|------|--------|---------|----------|----------|--------|
-| 1 | Visual Detection | 14 | 13 | 1 | 0 | 0 |
-| 2 | Audio Detection | 5 | 5 | 0 | 0 | 0 |
-| 3 | Biological Detection | 3 | 3 | 0 | 0 | 0 |
-| 4 | Temporal/Video Detection | 9 | 9 | 0 | 0 | 0 |
-| 5 | Text/Metadata/Realtime | 8 | 8 | 0 | 0 | 0 |
-| 6 | Multi-Agent Framework | 15 | 13 | 2 | 0 | 0 |
-| 7 | ADAG Red Team | 5 | 5 | 0 | 0 | 0 |
-| 8 | Platform Infrastructure | 93 | 89 | 4 | 0 | 0 |
-| 9 | Module #40: T-GD | 8 | 8 | 0 | 0 | 0 |
-| 10 | **Ontology System** | **10** | **0** | **0** | **10** | **0** |
-| **합계** | | **170** | **153** | **7** | **10** | **0** |
+| Section | 분류 | 총 기능 | 구현완료 | v4.4 FIX | v4.4 NEW | v4.4.1 FIX | v4.4.1 NEW | 미구현 |
+|---------|------|--------|---------|----------|----------|-----------|-----------|--------|
+| 1 | Visual Detection | 14 | 13 | 1 | 0 | 0 | 0 | 0 |
+| 2 | Audio Detection | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| 3 | Biological Detection | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 4 | Temporal/Video Detection | 9 | 9 | 0 | 0 | 0 | 0 | 0 |
+| 5 | Text/Metadata/Realtime | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
+| 6 | Multi-Agent Framework | 15 | 13 | 2 | 0 | 0 | 0 | 0 |
+| 7 | ADAG Red Team | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| 8 | Platform Infrastructure | 93 | 89 | 4 | 0 | 0 | 0 | 0 |
+| 9 | Module #40: T-GD | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
+| 10 | Ontology System | 10 | 0 | 0 | 10 | 0 | 0 | 0 |
+| 11 | **v4.4.1 통합 안정화** | **17** | **0** | **0** | **0** | **8** | **9** | **0** |
+| **합계** | | **187** | **153** | **7** | **10** | **8** | **9** | **0** |
 
 ### 구현률 요약
 
 ```
-전체 구현률 (완료+개선+신규):  ████████████████████  100.0% (170/170)
-  - 기존 유지:               ██████████████████░░   90.0% (153/170)
-  - v4.4 개선 (FIX):         █░░░░░░░░░░░░░░░░░░░    4.1% (7/170)
-  - v4.4 신규 (NEW):         █░░░░░░░░░░░░░░░░░░░    5.9% (10/170)
-미구현:                       ░░░░░░░░░░░░░░░░░░░░    0.0% (0/170)
+전체 구현률 (완료+개선+신규):  ████████████████████  100.0% (187/187)
+  - 기존 유지 (v4.3):        ████████████████░░░░   81.8% (153/187)
+  - v4.4.0 개선 (FIX):       █░░░░░░░░░░░░░░░░░░░    3.7% (7/187)
+  - v4.4.0 신규 (NEW):       █░░░░░░░░░░░░░░░░░░░    5.3% (10/187)
+  - v4.4.1 연동 (FIX):       █░░░░░░░░░░░░░░░░░░░    4.3% (8/187)
+  - v4.4.1 신규 (NEW):       █░░░░░░░░░░░░░░░░░░░    4.8% (9/187)
+미구현:                       ░░░░░░░░░░░░░░░░░░░░    0.0% (0/187)
 ```
 
-### v4.4.0 변경 요약 (v4.3.0 대비 +13 기능)
+### 버전별 변경 요약
 
-| 변경 유형 | 건수 | 주요 내용 |
-|----------|------|---------|
-| **신규 기능** | 10 | OWL 온톨로지, SWRL 6규칙, Ontology Validator, REST API 3개, Dashboard 페이지 |
-| **개선 기능** | 7 | VLM 프롬프트/모델/타임아웃, 파이프라인 순서, 판정 임계값, 점수 정규화, 신뢰도 상한 |
+| 버전 | 기능 수 | 주요 내용 |
+|------|--------|---------|
+| v4.3.0 | 157 → 157 | Module #40 T-GD + 157/157 100% 완성 |
+| v4.4.0 | +17 → 170 | OWL 온톨로지 10개 + VLM 개선 7개 |
+| **v4.4.1** | **+17 → 187** | **실데이터 연동 8 + 신규 기능 7 + 문서 2** |
 
 ---
 
@@ -376,17 +420,23 @@
 | **Detection** | PyTorch, timm (ViT), OpenCV, MediaPipe, Librosa, PaddleOCR, ONNX |
 | **T-GD Module #40** | ViT-L/CLIP backbone, Dual-Head (Detection + Attribution), Qdrant, TensorRT |
 | **Ontology (v4.4)** | OWL 2.0 (Turtle), owlready2, rdflib, SWRL 6 Rules |
+| **Threat Intel (v4.4.1)** | arXiv API, HuggingFace API, RSS (feedparser), Celery Beat 자동 크롤링 |
+| **Fingerprint DB (v4.4.1)** | pHash/dHash/aHash, ContentFingerprintDB, JSON 영속화, 중복 방지 |
+| **Profile Learning (v4.4.1)** | EMA(지수 이동 평균) 프로파일 자동 확장, fingerprinter_profiles.json |
 | **Gateway** | NestJS, TypeORM, JWT, Passport, WebSocket, Nodemailer |
 | **Dashboard** | React 18, Vite, TypeScript, Tailwind CSS, Zustand, i18next |
 | **Infra** | Docker Compose (12 services), Nginx, PostgreSQL, Redis, MinIO, Ollama, Qdrant |
 | **Monitoring** | Prometheus (7 targets, 8 alerts), Grafana (15 panels), Loguru |
 | **K8s** | Helm Charts (HPA, PDB, ServiceMonitor), GPU scheduling |
-| **LLM/VLM** | Ollama — **minicpm-v:8b** (VLM default), Qwen2.5:7b (LLM), nomic-embed-text |
+| **LLM/VLM** | Ollama — llama3.2-vision (VLM), Gemma3 (LLM), nomic-embed-text (Embedding) |
 
 ---
 
 > *모든 파일 경로는 `services/ai-core/src/` 기준 (별도 표시가 없는 경우)*
 > *한국 AI 기본법 제15조 준수: 모든 판정 결과에 XAI 시각화 및 감사 로그(SHA-256 해시 체인) 포함*
-> *Module #40 T-GD 테스트: 6/6 PASSED (LES, Frequency, Fusion, Registry, Scorer, Report)*
-> *Ontology 무결성 검증: SWRL 6/6 PASS, StateKey 위반 0건, 순환 의존 0건*
-> *분석 기준: v4.4.0 (2026-04-14) — Brian Lee | AI R&D Center | A3 Security Co.,Ltd.*
+> *Module #40 T-GD 테스트: 6/6 PASSED*
+> *Ontology 무결성 검증: SWRL 6/6 PASS, StateKey 위반 0건*
+> *핑거프린트 DB: 중복 방지 적용, FAKE 자동 등록*
+> *위협 인텔리전스: arXiv 32건 + HuggingFace 75건 자동 수집*
+> *분석 기준: v4.4.1 (2026-04-18)*
+> *Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd.*
