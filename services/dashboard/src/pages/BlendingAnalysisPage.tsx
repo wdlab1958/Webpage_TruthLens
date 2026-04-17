@@ -179,15 +179,19 @@ export default function BlendingAnalysisPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-100 dark:bg-gray-700">
               <tr>
-                <th className="px-4 py-3 text-left font-medium text-gray-600 dark:text-gray-300">파일명</th>
-                <th className="px-4 py-3 text-left font-medium text-gray-600 dark:text-gray-300">날짜</th>
-                <th className="px-4 py-3 text-center font-medium text-gray-600 dark:text-gray-300">LAA-Net</th>
-                <th className="px-4 py-3 text-center font-medium text-gray-600 dark:text-gray-300">Boundary</th>
-                <th className="px-4 py-3 text-center font-medium text-gray-600 dark:text-gray-300">Poisson</th>
-                <th className="px-4 py-3 text-center font-medium text-gray-600 dark:text-gray-300">Color</th>
-                <th className="px-4 py-3 text-center font-medium text-gray-600 dark:text-gray-300">Lighting</th>
-                <th className="px-4 py-3 text-center font-medium text-gray-600 dark:text-gray-300">판정</th>
-                <th className="px-4 py-3 w-8" />
+                <th colSpan={9} className="p-0">
+                  <div className="flex items-center px-4 py-3">
+                    <div className="flex-1 text-left font-medium text-gray-600 dark:text-gray-300">파일명</div>
+                    <div className="w-24 text-center font-medium text-gray-600 dark:text-gray-300">날짜</div>
+                    <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">LAA-Net</div>
+                    <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">Boundary</div>
+                    <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">Poisson</div>
+                    <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">Color</div>
+                    <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">Lighting</div>
+                    <div className="w-24 text-center font-medium text-gray-600 dark:text-gray-300">판정</div>
+                    <div className="w-8" />
+                  </div>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 dark:divide-gray-700">

@@ -145,10 +145,12 @@ PYTHONPATH="$AI_CORE_DIR/src" \
     > "$BACKEND_LOG" 2>&1 &
 BACKEND_PID=$!
 
-#--- 3) Start Frontend Dashboard (Vite) ------------------------------------
-info "Starting Frontend Dashboard (Vite, port $FRONTEND_PORT)..."
+#--- 3) Build & Start Frontend Dashboard (Production) ---------------------
+info "Building Frontend Dashboard..."
 cd "$DASHBOARD_DIR"
-npm run dev > "$FRONTEND_LOG" 2>&1 &
+npx vite build --logLevel silent 2>/dev/null || true
+info "Starting Frontend Dashboard (Production, port $FRONTEND_PORT)..."
+node serve.mjs > "$FRONTEND_LOG" 2>&1 &
 FRONTEND_PID=$!
 cd "$PROJECT_ROOT"
 

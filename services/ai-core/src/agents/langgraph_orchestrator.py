@@ -651,7 +651,8 @@ async def cross_modal_verification_node(state: DetectionState) -> Dict:
         ocr_texts = [r["text"] for r in state.get("ocr_result", {}).get("text_regions", [])]
 
         # Audio-text consistency (if audio available)
-        audio_text = {"consistent": True, "anomalies": [], "score": 1.0}
+        # v4.4.1: Default score 0.0 (neutral), not 1.0 which inflated cross_modal
+        audio_text = {"consistent": True, "anomalies": [], "score": 0.0}
         if state.get("audio_data", {}).get("has_audio") and ocr_texts:
             audio_text = verifier.verify_audio_text_consistency(
                 state["media_path"], ocr_texts
@@ -927,9 +928,21 @@ async def fusion_node(state: DetectionState) -> Dict:
             logger.info(f"Cross-modal: {cm_critical} critical anomalies, boost={cm_boost:.3f}")
         fusion_scores["cross_modal"] = float(cm_score)
 
-    # 최종 fake probability
+    # ── v4.4.1: Max-preserving fusion (70/30) ──
+    # Pure weighted average suppresses strong FAKE signals from a single modality.
+    # Blend 70% raw max across modalities + 30% weighted average to preserve
+    # high-confidence detections while still incorporating multi-modal consensus.
     if total_weight > 0:
-        final_prob = weighted_sum / total_weight
+        weighted_avg = weighted_sum / total_weight
+        all_probs = [result.get("fake_probability", 0.5)
+                     for _, _, _, result in active_modules
+                     if result and not result.get("skipped")]
+        if ocr_result and not ocr_result.get("skipped"):
+            all_probs.append(ocr_result.get("fake_probability", 0.5))
+        raw_max = max(all_probs) if all_probs else weighted_avg
+        final_prob = 0.7 * raw_max + 0.3 * weighted_avg
+        logger.info(f"Fusion: max={raw_max:.3f}, avg={weighted_avg:.3f} -> "
+                    f"final={final_prob:.3f} (70/30 blend)")
     else:
         logger.error("All analyses skipped or failed, using default probability")
         final_prob = 0.5
@@ -1127,12 +1140,27 @@ async def verdict_node(state: DetectionState) -> Dict:
         method = crewai_result.get("method", "unknown")
 
         # If AutoGen debate produced a verdict and CrewAI used fallback, consider debate result
+        # v4.4.1: Added fake_prob consistency check to prevent FP from verdict/score mismatch
         debate_result = state.get("debate_result", {})
         if (not debate_result.get("debate_skipped", True)
                 and method == "threshold_fallback"):
             debate_verdict = debate_result.get("verdict")
             debate_confidence = debate_result.get("confidence", 0.5)
-            if debate_verdict and debate_confidence > confidence:
+            final_prob = float(fusion_scores.get("final", 0.5))
+
+            # Verify verdict-score consistency — use adaptive threshold
+            active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
+            fake_floor = 0.60 if active_modality_count <= 1 else 0.45
+            verdict_consistent = True
+            if debate_verdict == "FAKE" and final_prob < fake_floor:
+                verdict_consistent = False
+                logger.warning(f"Debate FAKE override blocked: fake_prob={final_prob:.3f} < {fake_floor} "
+                             f"(modalities={active_modality_count})")
+            elif debate_verdict == "REAL" and final_prob > 0.55:
+                verdict_consistent = False
+                logger.warning(f"Debate REAL override blocked: fake_prob={final_prob:.3f} too high for REAL")
+
+            if verdict_consistent and debate_verdict and debate_confidence > confidence:
                 logger.info(f"Using AutoGen debate verdict: {debate_verdict} over fallback: {verdict}")
                 verdict = debate_verdict
                 confidence = debate_confidence
@@ -1208,16 +1236,15 @@ async def verdict_node(state: DetectionState) -> Dict:
         # Ultimate fallback with widened thresholds (P2)
         fusion_scores = state.get("fusion_scores", {})
         final_prob = float(fusion_scores.get("final", 0.5))
-        if final_prob >= 0.60:
+        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
+        fake_t = 0.62 if active_modality_count <= 1 else 0.55
+        if final_prob >= fake_t:
             verdict = "FAKE"
-        elif final_prob <= 0.25:
+        elif final_prob <= 0.30:
             verdict = "REAL"
         else:
             verdict = "UNCERTAIN"
-        confidence = float(abs(final_prob - 0.5) * 2)
-
-        # Cap confidence for single-modality scenarios
-        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
+        confidence = float(abs(final_prob - 0.425) * 2.35)
         if active_modality_count <= 1:
             confidence = min(confidence, 0.60)
         elif active_modality_count <= 2:

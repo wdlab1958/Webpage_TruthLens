@@ -832,10 +832,9 @@ class TTSSystemClassifier:
             spectral_features = self._extract_basic_features(waveform, sr)
 
         if not spectral_features:
-            # 균등 분포 반환
-            n = len(KNOWN_TTS_SYSTEMS) - 1
-            for k in KNOWN_TTS_SYSTEMS:
-                probabilities[k] = 1.0 / len(KNOWN_TTS_SYSTEMS)
+            # v4.4.1: No spectral features (silent/empty audio) → return "unknown"
+            # instead of uniform distribution that falsely selects a TTS system
+            probabilities["unknown"] = 1.0
             return probabilities
 
         # 각 TTS 프로파일과 비교

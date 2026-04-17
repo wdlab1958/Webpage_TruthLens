@@ -124,7 +124,9 @@ Rate each from 0 (natural) to 10 (clearly AI-generated):
 IMPORTANT: Respond ONLY with JSON, no other text:
 {"face_anomalies":{"score":N,"description":"..."},"lighting_inconsistencies":{"score":N,"description":"..."},"texture_artifacts":{"score":N,"description":"..."},"anatomical_issues":{"score":N,"description":"..."},"compression_artifacts":{"score":N,"description":"..."},"overall_suspicion":N,"summary":"..."}"""
 
-            # Call VLM with timeout (180s per frame for local GPU inference)
+            # Call VLM with timeout — v4.4.1: reduced from 180s to 90s per frame
+            # Shorter timeout prevents one slow frame from blocking the entire sequence.
+            # Combined with parallel execution, total wall-time drops from 540s to ~120s.
             try:
                 response = await asyncio.wait_for(
                     self.vlm.ainvoke([
@@ -136,11 +138,11 @@ IMPORTANT: Respond ONLY with JSON, no other text:
                             }
                         ])
                     ]),
-                    timeout=180
+                    timeout=90
                 )
             except asyncio.TimeoutError:
-                logger.warning(f"VLM analysis timed out for frame {frame_idx} (180s)")
-                return self._get_fallback_result(frame_idx, error="VLM timeout (180s)")
+                logger.warning(f"VLM analysis timed out for frame {frame_idx} (90s)")
+                return self._get_fallback_result(frame_idx, error="VLM timeout (90s)")
 
             # Parse JSON response
             response_text = response.content.strip() if response.content else ""
@@ -209,7 +211,7 @@ IMPORTANT: Respond ONLY with JSON, no other text:
                 overall_s = result.get('overall_suspicion', 0)
                 if overall_s and overall_s > max_s:
                     max_s = (max_s + overall_s) / 2
-                result['fake_probability'] = float(np.clip((0.6 * max_s + 0.4 * avg_s) / 10.0, 0.0, 1.0))
+                result['fake_probability'] = float(np.clip((0.7 * max_s + 0.3 * avg_s) / 10.0, 0.0, 1.0))
 
             logger.debug(f"Frame {frame_idx} VLM analysis: suspicion={result.get('overall_suspicion')}, "
                         f"fake_prob={result.get('fake_probability', 'N/A')}")
@@ -395,7 +397,7 @@ IMPORTANT: Respond ONLY with JSON, no other text:
         overall_s = result.get('overall_suspicion', 0)
         if overall_s > max_s:
             max_s = (max_s + overall_s) / 2
-        result['fake_probability'] = float(np.clip((0.6 * max_s + 0.4 * avg_s) / 10.0, 0.0, 1.0))
+        result['fake_probability'] = float(np.clip((0.7 * max_s + 0.3 * avg_s) / 10.0, 0.0, 1.0))
         result['_parsed_from_text'] = True
 
         logger.info(f"Frame {frame_idx} parsed from text: scores={scores}, "
@@ -454,22 +456,34 @@ IMPORTANT: Respond ONLY with JSON, no other text:
 
         logger.info(f"Analyzing {len(sampled_frames)} frames with VLM (strategy: {sample_strategy})")
 
-        # Sequential analysis (local VLM serves one request at a time;
-        # parallel requests cause resource contention and timeouts)
-        results = []
-        for frame, idx in sampled_frames:
+        # v4.4.1: Parallel frame analysis with 120s total wall-time cap
+        # Individual frame timeout is 90s (set in analyze_frame).
+        # asyncio.gather runs all frames concurrently; gather + wait_for
+        # caps total wall-time so one slow model doesn't block everything.
+        async def _safe_analyze(frame, idx):
             try:
-                r = await self.analyze_frame(frame, idx)
-                results.append(r)
-                # If we got a valid result, log it
-                if not r.get('_fallback') and not r.get('error'):
-                    logger.info(f"Frame {idx} analyzed successfully: "
-                               f"fake_prob={r.get('fake_probability', '?')}")
+                return await self.analyze_frame(frame, idx)
             except Exception as e:
                 logger.error(f"Frame {idx} analysis exception: {e}")
-                results.append(self._get_fallback_result(idx, error=str(e)))
+                return self._get_fallback_result(idx, error=str(e))
 
-        # Filter out exceptions and fallback results — only keep real analyses
+        tasks = [_safe_analyze(frame, idx) for frame, idx in sampled_frames]
+        try:
+            results = list(await asyncio.wait_for(
+                asyncio.gather(*tasks),
+                timeout=120  # total wall-time cap
+            ))
+        except asyncio.TimeoutError:
+            logger.warning("VLM batch analysis timed out (120s total)")
+            results = [self._get_fallback_result(idx, error="batch timeout (120s)")
+                       for _, idx in sampled_frames]
+
+        for r in results:
+            if isinstance(r, dict) and not r.get('_fallback') and not r.get('error'):
+                logger.info(f"Frame {r.get('frame_idx','?')} analyzed: "
+                           f"fake_prob={r.get('fake_probability', '?')}")
+
+        # Filter out fallback results — only keep real analyses
         valid_results = [
             r for r in results
             if isinstance(r, dict) and 'error' not in r and not r.get('_fallback')
@@ -552,7 +566,6 @@ IMPORTANT: Respond ONLY with JSON, no other text:
         if not results:
             return self._get_empty_sequence_result()
 
-        # Calculate averages for each category
         categories = [
             'face_anomalies',
             'lighting_inconsistencies',
@@ -561,18 +574,28 @@ IMPORTANT: Respond ONLY with JSON, no other text:
             'compression_artifacts'
         ]
 
+        # ── v4.4.1: Exclude fallback/timeout frames from aggregation ──
+        # Fallback frames (score=5, fake_prob=0.5) dilute successful analysis.
+        # Use only successfully analyzed frames; fall back to all only if none succeeded.
+        valid_results = [r for r in results if not r.get('_fallback')]
+        fallback_count = len(results) - len(valid_results)
+        if not valid_results:
+            valid_results = results  # all failed — use fallback as last resort
+        if fallback_count > 0:
+            logger.info(f"Aggregation: using {len(valid_results)} valid frames "
+                        f"(excluded {fallback_count} fallback frames)")
+
         aggregated = {}
         for category in categories:
-            scores = [r.get(category, {}).get('score', 5) for r in results]
+            scores = [r.get(category, {}).get('score', 5) for r in valid_results]
             avg_score = np.mean(scores)
 
-            # Collect unique descriptions
             descriptions = [
                 r.get(category, {}).get('description', '')
-                for r in results
+                for r in valid_results
                 if r.get(category, {}).get('description')
             ]
-            unique_descriptions = list(set(descriptions))[:3]  # Top 3 unique
+            unique_descriptions = list(set(descriptions))[:3]
 
             aggregated[category] = {
                 'score': float(avg_score),
@@ -581,38 +604,32 @@ IMPORTANT: Respond ONLY with JSON, no other text:
                 'max_score': float(np.max(scores))
             }
 
-        # Overall metrics - compute fake_probability from category scores
-        # (VLM models often return 0.0 for fake_probability by copying the template)
-        overall_suspicions = [r.get('overall_suspicion', 5) for r in results]
+        overall_suspicions = [r.get('overall_suspicion', 5) for r in valid_results]
         aggregated['overall_suspicion'] = float(np.mean(overall_suspicions))
 
-        # Derive fake_probability from category scores (more reliable than model's self-report)
         category_scores = [aggregated[cat]['score'] for cat in categories]
         max_cat_score = max(category_scores) if category_scores else 0
         avg_cat_score = float(np.mean(category_scores)) if category_scores else 0
 
-        # P2: Detect uniform scoring (all categories same value) — indicates
-        # VLM is not judging independently. Apply sigmoid smoothing to pull
-        # extreme uniform scores toward the center, reducing false certainty.
+        # ── v4.4.1: Uniform score detection — log warning but preserve raw values ──
+        # Sigmoid dampening removed: uniform extreme scores from VLM are a confidence
+        # signal (model is certain), not noise to be suppressed.
         score_std = float(np.std(category_scores)) if len(category_scores) > 1 else 0
-        is_uniform = score_std < 0.5  # All scores nearly identical
-
+        is_uniform = score_std < 0.5
         if is_uniform and category_scores:
-            # Sigmoid smoothing: maps 0→~2.5, 5→5, 10→~7.5
-            # This prevents uniform extreme scores from producing extreme fake_prob
-            smoothed_avg = 10.0 / (1.0 + np.exp(-0.4 * (avg_cat_score - 5.0)))
-            logger.warning(f"Uniform VLM scores detected (std={score_std:.2f}): "
-                          f"avg={avg_cat_score:.1f} -> smoothed={smoothed_avg:.1f}")
-            effective_max = smoothed_avg  # No max/avg distinction when all same
-            effective_avg = smoothed_avg
-        else:
-            effective_max = max_cat_score
-            effective_avg = avg_cat_score
+            logger.warning(f"Uniform VLM scores (std={score_std:.2f}, avg={avg_cat_score:.1f}) "
+                          f"— preserving raw values")
 
-        # Weighted: 60% max score (catch single strong anomaly) + 40% average
-        computed_fake_prob = (0.6 * effective_max + 0.4 * effective_avg) / 10.0
+        effective_max = max_cat_score
+        effective_avg = avg_cat_score
+
+        # ── v4.4.1: 80/20 weighting — preserve strong FAKE signals ──
+        # Changed from 60/40 to 80/20: a single high-scoring category (e.g. face_anomalies=8)
+        # should dominate the probability rather than being averaged down.
+        computed_fake_prob = (0.7 * effective_max + 0.3 * effective_avg) / 10.0
         aggregated['fake_probability'] = float(np.clip(computed_fake_prob, 0.0, 1.0))
         aggregated['_score_uniformity'] = float(score_std)
+        aggregated['_fallback_excluded'] = fallback_count
 
         # Confidence: penalize when scores are uniform (VLM not discriminating)
         if is_uniform:

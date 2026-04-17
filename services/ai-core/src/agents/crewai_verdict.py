@@ -279,28 +279,46 @@ class CrewAIVerdictSystem:
                 evidence.append({"type": "av_sync", "finding": f"Lip-sync analysis unavailable ({lip_status})", "severity": "INFO"})
 
         # Apply evidence-based boost to final_prob
+        # v4.4.1: Cap evidence_boost for single-modality — partial credit only.
+        # Visual evidence IS the fusion score, so full boost double-counts.
+        # Allow up to 0.05 boost (strong qualitative signals only).
+        if active_modality_count <= 1 and evidence_boost > 0.05:
+            logger.info(f"Single-modality: capping evidence_boost={evidence_boost:.3f} -> 0.05")
+            evidence_boost = 0.05
         adjusted_prob = min(final_prob + evidence_boost, 1.0)
 
-        # Evidence-aware decision boundaries (tuned for real-world deepfake detection)
-        # FAKE >= 0.60, REAL <= 0.25 — calibrated to catch deepfakes with biological evidence
-        if adjusted_prob >= 0.60:
+        # Evidence-aware decision boundaries — v4.4.1 calibrated against 12-sample benchmark
+        # Adaptive threshold: single-modality requires stronger signal for FAKE verdict
+        # because VLM alone produces overlapping fake_prob for REAL/FAKE videos (0.55-0.67)
+        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
+        if active_modality_count <= 1:
+            fake_threshold = 0.62  # Higher bar when only VLM — reduce FP
+            real_threshold = 0.28
+        elif active_modality_count <= 2:
+            fake_threshold = 0.55
+            real_threshold = 0.30
+        else:
+            fake_threshold = 0.50  # Multi-modal consensus → can be more sensitive
+            real_threshold = 0.30
+
+        if adjusted_prob >= fake_threshold:
             verdict = "FAKE"
-        elif adjusted_prob <= 0.25:
+        elif adjusted_prob <= real_threshold:
             verdict = "REAL"
         else:
             verdict = "UNCERTAIN"
 
-        # Confidence: higher when further from decision boundary
-        if verdict == "FAKE":
-            confidence = min(0.5 + (adjusted_prob - 0.60) * 2.5, 1.0)
-        elif verdict == "REAL":
-            confidence = min(0.5 + (0.25 - adjusted_prob) * 2, 1.0)
-        else:
-            # UNCERTAIN: confidence reflects how deep in the uncertain zone
-            confidence = max(0.1, 1.0 - abs(adjusted_prob - 0.425) * 3)
+        logger.info(f"Threshold selection: modalities={active_modality_count}, "
+                    f"FAKE>={fake_threshold}, REAL<={real_threshold}")
 
-        # P1: Cap confidence when only 1 modality is active (Single Point of Failure)
-        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
+        # Confidence: scaled to adaptive boundaries
+        if verdict == "FAKE":
+            confidence = min(0.5 + (adjusted_prob - fake_threshold) * 2.2, 1.0)
+        elif verdict == "REAL":
+            confidence = min(0.5 + (real_threshold - adjusted_prob) * 1.67, 1.0)
+        else:
+            midpoint = (fake_threshold + real_threshold) / 2
+            confidence = max(0.1, 1.0 - abs(adjusted_prob - midpoint) * 3)
         if active_modality_count <= 1:
             max_confidence = 0.60
             if confidence > max_confidence:

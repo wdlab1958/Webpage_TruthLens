@@ -386,10 +386,12 @@ class CrossModalVerifier:
         low_count = sum(1 for a in all_anomalies if a["severity"] == "LOW")
         
         # 전체 점수 (가중 평균)
+        # v4.4.1: Default 0.0 (neutral) when module is skipped, not 1.0 (confident)
+        # 1.0 = fully consistent (no anomaly), 0.0 = not analyzed / neutral
         scores = [
-            audio_text_result.get("score", 1.0) * 0.4,  # 오디오-텍스트 40%
-            visual_text_result.get("score", 1.0) * 0.3,  # 비주얼-텍스트 30%
-            temporal_result.get("score", 1.0) * 0.3      # 시간적 일관성 30%
+            audio_text_result.get("score", 0.0) * 0.4,  # 오디오-텍스트 40%
+            visual_text_result.get("score", 0.0) * 0.3,  # 비주얼-텍스트 30%
+            temporal_result.get("score", 0.0) * 0.3      # 시간적 일관성 30%
         ]
         overall_score = sum(scores)
         
