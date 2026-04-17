@@ -22,6 +22,7 @@ import {
   Waves,
   Layers,
   Wand2,
+  Cpu,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getErrorMessage } from '../services/api';
@@ -147,6 +148,8 @@ export default function RealtimeMonitorPage() {
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>('none');
   const [filterIntensity, setFilterIntensity] = useState(0.5);
+  const [detectionModels, setDetectionModels] = useState<any[]>([]);
+  const [selectedModel, setSelectedModel] = useState('default');
   const [filteredFrameSrc, setFilteredFrameSrc] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -162,9 +165,10 @@ export default function RealtimeMonitorPage() {
   useEffect(() => { selectedFilterRef.current = selectedFilter; }, [selectedFilter]);
   useEffect(() => { filterIntensityRef.current = filterIntensity; }, [filterIntensity]);
 
-  /* ── Detect devices on mount ── */
+  /* ── Detect devices + load models on mount ── */
   useEffect(() => {
     detectDevices();
+    loadDetectionModels();
     return () => stopStream();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -177,6 +181,25 @@ export default function RealtimeMonitorPage() {
       setDeviceError(null);
     } catch (e) {
       setDeviceError('미디어 장치를 감지할 수 없습니다.');
+    }
+  };
+
+  const loadDetectionModels = async () => {
+    try {
+      const res = await api.get('/realtime/models');
+      setDetectionModels(res.data.models || []);
+      setSelectedModel(res.data.current_model || 'default');
+    } catch { /* silent */ }
+  };
+
+  const changeDetectionModel = async (modelId: string) => {
+    setSelectedModel(modelId);
+    try {
+      await api.post('/realtime/select-model', { model_id: modelId });
+      const m = detectionModels.find((m: any) => m.id === modelId);
+      toast.success(`탐지 모델 변경: ${m?.name || modelId}`);
+    } catch (err) {
+      toast.error(getErrorMessage(err, '모델 변경 실패'));
     }
   };
 
@@ -425,6 +448,48 @@ export default function RealtimeMonitorPage() {
           <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">
             <AlertTriangle className="w-4 h-4 inline mr-1" />
             {deviceError}
+          </div>
+        )}
+
+        {/* ── Detection Model Selection ── */}
+        {detectionModels.length > 0 && (
+          <div className="mb-6 bg-white dark:bg-gray-800 rounded-xl shadow p-5">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-5 h-5 text-purple-500" />
+                <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200">탐지 모델 선택</h2>
+              </div>
+              <span className="text-xs text-gray-400">{detectionModels.length}개 모델 사용 가능</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+              {detectionModels.map((m: any) => (
+                <button
+                  key={m.id}
+                  onClick={() => changeDetectionModel(m.id)}
+                  className={clsx(
+                    'p-3 rounded-lg border-2 text-left transition',
+                    selectedModel === m.id
+                      ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
+                      : 'border-gray-200 dark:border-gray-600 hover:border-purple-300'
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-gray-900 dark:text-white truncate">{m.name}</span>
+                    {m.type === 'distilled' && (
+                      <span className="px-1.5 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs rounded">경량</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    <span>{m.size_mb}MB</span>
+                    <span>{m.latency_ms}ms</span>
+                    <span>정확도 {(m.accuracy * 100).toFixed(0)}%</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-gray-400 mt-2">
+              증류된 경량 모델을 선택하면 추론 속도가 최대 12배 빨라집니다. 증류 모델은 모델 증류 메뉴에서 생성할 수 있습니다.
+            </p>
           </div>
         )}
 

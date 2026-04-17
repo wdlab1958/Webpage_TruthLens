@@ -186,113 +186,113 @@ export default function LipForensicsPage() {
         {/* Results Table */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="px-4 py-3 text-left">파일명</th>
-                  <th className="px-4 py-3 text-right">LipForensics</th>
-                  <th className="px-4 py-3 text-right">SyncNet</th>
-                  <th className="px-4 py-3 text-right">Transformer</th>
-                  <th className="px-4 py-3 text-center">탐지 도구</th>
-                  <th className="px-4 py-3 text-right">Delay(ms)</th>
-                  <th className="px-4 py-3 text-center">판정</th>
-                  <th className="px-4 py-3" />
+                  <th className="w-[20%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[12%] px-4 py-3 text-right">LipForensics</th>
+                  <th className="w-[11%] px-4 py-3 text-right">SyncNet</th>
+                  <th className="w-[12%] px-4 py-3 text-right">Transformer</th>
+                  <th className="w-[13%] px-4 py-3 text-center">탐지 도구</th>
+                  <th className="w-[10%] px-4 py-3 text-right">Delay(ms)</th>
+                  <th className="w-[12%] px-4 py-3 text-center">판정</th>
+                  <th className="w-[10%] px-4 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
-                  <tr key={r.id}>
-                    <td colSpan={8} className="p-0">
-                      <button
-                        onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
-                        className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
-                      >
-                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[180px] flex-1">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.lip_forensics_score ?? 0))}>{((r.lip_forensics_score ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.syncnet_score ?? 0))}>{((r.syncnet_score ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.temporal_transformer_score ?? 0))}>{((r.temporal_transformer_score ?? 0) * 100).toFixed(1)}%</span>
-                        <span className="px-4 py-3 text-center flex-1">
-                          {r.detected_tool ? (
-                            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 text-xs font-medium">{r.detected_tool}</span>
-                          ) : (
-                            <span className="text-gray-400 text-xs">미식별</span>
-                          )}
-                        </span>
-                        <span className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400 flex-1">{(r.delay_ms ?? 0).toFixed(0)}</span>
-                        <span className="px-4 py-3 text-center flex-1">{verdictBadge(r.verdict)}</span>
-                        <span className="px-4 py-3 text-center w-12">
-                          {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </span>
-                      </button>
-
-                      {expandedId === r.id && (
-                        <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
-                          {/* Lip Region ROI */}
-                          <div>
-                            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">입술 영역 ROI</h3>
-                            {r.lip_roi_url ? (
-                              <img src={r.lip_roi_url} alt="Lip ROI" className="w-full max-w-md h-32 object-cover rounded-lg bg-gray-100 dark:bg-gray-700" />
-                            ) : (
-                              <div className="w-full max-w-md h-32 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-400 text-sm">
-                                ROI 데이터 없음
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Audio-Visual Sync Timeline */}
-                          <div>
-                            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">오디오-비주얼 동기화 타임라인</h3>
-                            <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                              {r.sync_timeline?.map((pt, i) => (
-                                <div key={i} className="flex items-center gap-3">
-                                  <span className="text-xs text-gray-500 dark:text-gray-400 w-16 text-right font-mono">{pt.timestamp_ms}ms</span>
-                                  <div className="flex-1 flex gap-1 items-center">
-                                    <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden flex justify-end">
-                                      <div className="h-full bg-blue-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.audio_offset) * 10, 100)}%` }} />
-                                    </div>
-                                    <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
-                                      <div className="h-full bg-rose-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.visual_offset) * 10, 100)}%` }} />
-                                    </div>
-                                  </div>
-                                  <span className={clsx('text-xs font-mono w-14 text-right', Math.abs(pt.sync_diff) > 5 ? 'text-red-500' : 'text-green-500')}>
-                                    {(pt.sync_diff ?? 0) > 0 ? '+' : ''}{(pt.sync_diff ?? 0).toFixed(1)}
-                                  </span>
-                                </div>
-                              ))}
-                              {(!r.sync_timeline || r.sync_timeline.length === 0) && <p className="text-sm text-gray-400">타임라인 데이터 없음</p>}
-                            </div>
-                            <div className="flex gap-4 mt-2 text-xs text-gray-400">
-                              <span className="flex items-center gap-1"><span className="w-3 h-2 bg-blue-500 rounded" /> Audio</span>
-                              <span className="flex items-center gap-1"><span className="w-3 h-2 bg-rose-500 rounded" /> Visual</span>
-                            </div>
-                          </div>
-
-                          {/* Micro-Timing Analysis */}
-                          <div>
-                            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">마이크로 타이밍 분석</h3>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                              {r.micro_timing?.map((mt, i) => (
-                                <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-gray-50 dark:bg-gray-700">
-                                  <div className="flex items-center gap-2">
-                                    <Clock className="w-3.5 h-3.5 text-gray-400" />
-                                    <span className="text-sm text-gray-900 dark:text-white">{mt.segment}</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm font-mono text-gray-600 dark:text-gray-400">{mt.delay_ms}ms</span>
-                                    <span className={clsx('px-1.5 py-0.5 rounded text-xs font-medium', severityColor(mt.severity))}>
-                                      {mt.severity}
-                                    </span>
-                                  </div>
-                                </div>
-                              ))}
-                              {(!r.micro_timing || r.micro_timing.length === 0) && <p className="text-sm text-gray-400">타이밍 데이터 없음</p>}
-                            </div>
-                          </div>
-                        </div>
+                  <tr
+                    key={r.id}
+                    className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
+                    onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
+                  >
+                    <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate">{r.filename}</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.lip_forensics_score ?? 0))}>{((r.lip_forensics_score ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.syncnet_score ?? 0))}>{((r.syncnet_score ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.temporal_transformer_score ?? 0))}>{((r.temporal_transformer_score ?? 0) * 100).toFixed(1)}%</td>
+                    <td className="px-4 py-3 text-center">
+                      {r.detected_tool ? (
+                        <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 text-xs font-medium">{r.detected_tool}</span>
+                      ) : (
+                        <span className="text-gray-400 text-xs">미식별</span>
                       )}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400">{(r.delay_ms ?? 0).toFixed(0)}</td>
+                    <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
                     </td>
                   </tr>
                 ))}
+                {data?.results?.map((r) => expandedId === r.id ? (
+                  <tr key={`${r.id}-detail`}>
+                    <td colSpan={8} className="p-0">
+                      <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
+                        {/* Lip Region ROI */}
+                        <div>
+                          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">입술 영역 ROI</h3>
+                          {r.lip_roi_url ? (
+                            <img src={r.lip_roi_url} alt="Lip ROI" className="w-full max-w-md h-32 object-cover rounded-lg bg-gray-100 dark:bg-gray-700" />
+                          ) : (
+                            <div className="w-full max-w-md h-32 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-400 text-sm">
+                              ROI 데이터 없음
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Audio-Visual Sync Timeline */}
+                        <div>
+                          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">오디오-비주얼 동기화 타임라인</h3>
+                          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                            {r.sync_timeline?.map((pt, i) => (
+                              <div key={i} className="flex items-center gap-3">
+                                <span className="text-xs text-gray-500 dark:text-gray-400 w-16 text-right font-mono">{pt.timestamp_ms}ms</span>
+                                <div className="flex-1 flex gap-1 items-center">
+                                  <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden flex justify-end">
+                                    <div className="h-full bg-blue-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.audio_offset) * 10, 100)}%` }} />
+                                  </div>
+                                  <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
+                                    <div className="h-full bg-rose-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.visual_offset) * 10, 100)}%` }} />
+                                  </div>
+                                </div>
+                                <span className={clsx('text-xs font-mono w-14 text-right', Math.abs(pt.sync_diff) > 5 ? 'text-red-500' : 'text-green-500')}>
+                                  {(pt.sync_diff ?? 0) > 0 ? '+' : ''}{(pt.sync_diff ?? 0).toFixed(1)}
+                                </span>
+                              </div>
+                            ))}
+                            {(!r.sync_timeline || r.sync_timeline.length === 0) && <p className="text-sm text-gray-400">타임라인 데이터 없음</p>}
+                          </div>
+                          <div className="flex gap-4 mt-2 text-xs text-gray-400">
+                            <span className="flex items-center gap-1"><span className="w-3 h-2 bg-blue-500 rounded" /> Audio</span>
+                            <span className="flex items-center gap-1"><span className="w-3 h-2 bg-rose-500 rounded" /> Visual</span>
+                          </div>
+                        </div>
+
+                        {/* Micro-Timing Analysis */}
+                        <div>
+                          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">마이크로 타이밍 분석</h3>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {r.micro_timing?.map((mt, i) => (
+                              <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-gray-50 dark:bg-gray-700">
+                                <div className="flex items-center gap-2">
+                                  <Clock className="w-3.5 h-3.5 text-gray-400" />
+                                  <span className="text-sm text-gray-900 dark:text-white">{mt.segment}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-mono text-gray-600 dark:text-gray-400">{mt.delay_ms}ms</span>
+                                  <span className={clsx('px-1.5 py-0.5 rounded text-xs font-medium', severityColor(mt.severity))}>
+                                    {mt.severity}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                            {(!r.micro_timing || r.micro_timing.length === 0) && <p className="text-sm text-gray-400">타이밍 데이터 없음</p>}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                ) : null)}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (

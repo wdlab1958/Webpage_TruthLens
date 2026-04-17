@@ -190,39 +190,40 @@ export default function MicroExpressionPage() {
         {/* Results Table */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="px-4 py-3 text-left">파일명</th>
-                  <th className="px-4 py-3 text-right">AU 일관성</th>
-                  <th className="px-4 py-3 text-right">감정 전이</th>
-                  <th className="px-4 py-3 text-right">미세표정 수</th>
-                  <th className="px-4 py-3 text-right">불가능 AU쌍</th>
-                  <th className="px-4 py-3 text-center">판정</th>
-                  <th className="px-4 py-3" />
+                  <th className="w-[24%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[13%] px-4 py-3 text-right">AU 일관성</th>
+                  <th className="w-[13%] px-4 py-3 text-right">감정 전이</th>
+                  <th className="w-[13%] px-4 py-3 text-right">미세표정 수</th>
+                  <th className="w-[13%] px-4 py-3 text-right">불가능 AU쌍</th>
+                  <th className="w-[14%] px-4 py-3 text-center">판정</th>
+                  <th className="w-[10%] px-4 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
-                  <tr key={r.id}>
+                  <tr
+                    key={r.id}
+                    className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
+                    onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
+                  >
+                    <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate">{r.filename}</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.au_consistency))}>{(r.au_consistency * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.emotion_transition))}>{(r.emotion_transition * 100).toFixed(1)}%</td>
+                    <td className="px-4 py-3 text-right font-mono text-gray-900 dark:text-white">{r.micro_expressions_detected}</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', r.impossible_au_pairs > 0 ? 'text-red-500' : 'text-green-500')}>{r.impossible_au_pairs}</td>
+                    <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
+                    </td>
+                  </tr>
+                ))}
+                {data?.results?.map((r) => expandedId === r.id ? (
+                  <tr key={`${r.id}-detail`}>
                     <td colSpan={7} className="p-0">
-                      <button
-                        onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
-                        className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
-                      >
-                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.au_consistency))}>{(r.au_consistency * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.emotion_transition))}>{(r.emotion_transition * 100).toFixed(1)}%</span>
-                        <span className="px-4 py-3 text-right font-mono text-gray-900 dark:text-white">{r.micro_expressions_detected}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', r.impossible_au_pairs > 0 ? 'text-red-500' : 'text-green-500')}>{r.impossible_au_pairs}</span>
-                        <span className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</span>
-                        <span className="px-4 py-3">
-                          {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </span>
-                      </button>
-
-                      {expandedId === r.id && (
-                        <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
+                      <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
                           {/* AU Detail Grid */}
                           <div>
                             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Action Unit 상세</h3>
@@ -283,11 +284,10 @@ export default function MicroExpressionPage() {
                               {(!r.micro_expression_events || r.micro_expression_events.length === 0) && <p className="text-sm text-gray-400">미세표정 미탐지</p>}
                             </div>
                           </div>
-                        </div>
-                      )}
+                      </div>
                     </td>
                   </tr>
-                ))}
+                ) : null)}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (

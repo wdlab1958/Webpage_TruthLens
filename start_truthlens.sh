@@ -19,10 +19,18 @@ PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 AI_CORE_DIR="$PROJECT_ROOT/services/ai-core"
 DASHBOARD_DIR="$PROJECT_ROOT/services/dashboard"
 
-BACKEND_PORT=8002
+# Auto-detect backend port: prefer 8000, fallback to 8002 if 8000 is occupied
+if lsof -i :8000 -sTCP:LISTEN >/dev/null 2>&1; then
+    BACKEND_PORT=8002
+else
+    BACKEND_PORT=8000
+fi
+# Allow override: BACKEND_PORT=9000 ./start_truthlens.sh
+BACKEND_PORT=${BACKEND_PORT:-8000}
 FRONTEND_PORT=7001
 FRONTEND_URL="http://localhost:$FRONTEND_PORT"
 BACKEND_URL="http://localhost:$BACKEND_PORT"
+export BACKEND_PORT  # pass to vite.config.ts
 
 LOG_DIR="$PROJECT_ROOT/logs"
 mkdir -p "$LOG_DIR"

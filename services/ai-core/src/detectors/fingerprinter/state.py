@@ -16,7 +16,23 @@ class GenerativeModel(str, Enum):
     RUNWAY_GEN4 = "runway_gen4"
     SDXL = "stable_diffusion_xl"
     PIKA = "pika"
+    # Auto-learned models (expanded via profile auto-expansion)
+    MIDJOURNEY = "midjourney"
+    DALLE3 = "dalle3"
+    FLUX = "flux"
+    STABLE_VIDEO = "stable_video_diffusion"
+    DEEPFACELAB = "deepfacelab"
+    FACESWAP = "faceswap"
+    WAV2LIP = "wav2lip"
     UNKNOWN = "unknown"
+
+    @classmethod
+    def _missing_(cls, value):
+        """Allow dynamic model names not in enum — maps to UNKNOWN with value preserved."""
+        obj = str.__new__(cls, value)
+        obj._name_ = value.upper().replace("-", "_").replace(" ", "_")
+        obj._value_ = value
+        return obj
 
 
 @dataclass

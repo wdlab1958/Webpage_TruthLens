@@ -222,39 +222,40 @@ export default function HeadPosePage() {
         {/* Results Table */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="px-4 py-3 text-left">파일명</th>
-                  <th className="px-4 py-3 text-right">관성 점수</th>
-                  <th className="px-4 py-3 text-right">포즈-표정 상관</th>
-                  <th className="px-4 py-3 text-right">Jerk 이상</th>
-                  <th className="px-4 py-3 text-right">각속도 일관성</th>
-                  <th className="px-4 py-3 text-center">판정</th>
-                  <th className="px-4 py-3" />
+                  <th className="w-[22%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[13%] px-4 py-3 text-right">관성 점수</th>
+                  <th className="w-[15%] px-4 py-3 text-right">포즈-표정 상관</th>
+                  <th className="w-[12%] px-4 py-3 text-right">Jerk 이상</th>
+                  <th className="w-[14%] px-4 py-3 text-right">각속도 일관성</th>
+                  <th className="w-[14%] px-4 py-3 text-center">판정</th>
+                  <th className="w-[10%] px-4 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
-                  <tr key={r.id}>
+                  <tr
+                    key={r.id}
+                    className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
+                    onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
+                  >
+                    <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate">{r.filename}</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.inertia_score ?? 0))}>{((r.inertia_score ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pose_expression_correlation ?? 0))}>{((r.pose_expression_correlation ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', anomalyColor(r.jerk_anomaly_ratio ?? 0))}>{((r.jerk_anomaly_ratio ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.angular_velocity_consistency ?? 0))}>{((r.angular_velocity_consistency ?? 0) * 100).toFixed(1)}%</td>
+                    <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
+                    </td>
+                  </tr>
+                ))}
+                {data?.results?.map((r) => expandedId === r.id ? (
+                  <tr key={`${r.id}-detail`}>
                     <td colSpan={7} className="p-0">
-                      <button
-                        onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
-                        className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
-                      >
-                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px]">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.inertia_score ?? 0))}>{((r.inertia_score ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pose_expression_correlation ?? 0))}>{((r.pose_expression_correlation ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', anomalyColor(r.jerk_anomaly_ratio ?? 0))}>{((r.jerk_anomaly_ratio ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.angular_velocity_consistency ?? 0))}>{((r.angular_velocity_consistency ?? 0) * 100).toFixed(1)}%</span>
-                        <span className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</span>
-                        <span className="px-4 py-3">
-                          {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </span>
-                      </button>
-
-                      {expandedId === r.id && (
-                        <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
+                      <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
                           {/* 6DoF for this result */}
                           <div>
                             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">포즈 각도 / 변위</h3>
@@ -360,11 +361,10 @@ export default function HeadPosePage() {
                               {(!r.pose_expression_details || r.pose_expression_details.length === 0) && <p className="text-sm text-gray-400">상관 데이터 없음</p>}
                             </div>
                           </div>
-                        </div>
-                      )}
+                      </div>
                     </td>
                   </tr>
-                ))}
+                ) : null)}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (

@@ -206,6 +206,15 @@ async def preprocess_node(state: DetectionState) -> Dict:
 
             cap.release()
 
+            # Resize large video frames for performance
+            MAX_INPUT_DIM = 1920
+            if frames and max(frames[0].shape[:2]) > MAX_INPUT_DIM:
+                h, w = frames[0].shape[:2]
+                scale = MAX_INPUT_DIM / max(h, w)
+                new_size = (int(w * scale), int(h * scale))
+                frames = [cv2.resize(f, new_size, interpolation=cv2.INTER_AREA) for f in frames]
+                logger.info(f"Video frames resized: {w}x{h} → {new_size[0]}x{new_size[1]} ({len(frames)} frames)")
+
             # 오디오 추출 (librosa 사용)
             try:
                 import librosa
@@ -217,7 +226,16 @@ async def preprocess_node(state: DetectionState) -> Dict:
 
         elif media_type == "image":
             frame = cv2.imread(media_path)
-            frames = [frame]
+            if frame is not None:
+                # Resize large images (smartphones produce 8K+ photos)
+                h, w = frame.shape[:2]
+                MAX_INPUT_DIM = 1920
+                if max(h, w) > MAX_INPUT_DIM:
+                    scale = MAX_INPUT_DIM / max(h, w)
+                    frame = cv2.resize(frame, (int(w * scale), int(h * scale)),
+                                       interpolation=cv2.INTER_AREA)
+                    logger.info(f"Image resized: {w}x{h} → {frame.shape[1]}x{frame.shape[0]}")
+            frames = [frame] if frame is not None else []
 
         elif media_type == "audio":
             import librosa

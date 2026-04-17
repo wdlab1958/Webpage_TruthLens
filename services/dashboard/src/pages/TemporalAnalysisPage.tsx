@@ -171,38 +171,41 @@ export default function TemporalAnalysisPage() {
         {/* Results Table */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="px-4 py-3 text-left">파일명</th>
-                  <th className="px-4 py-3 text-right">VideoMAE</th>
-                  <th className="px-4 py-3 text-right">TALL</th>
-                  <th className="px-4 py-3 text-right">VAST</th>
-                  <th className="px-4 py-3 text-right">ResNeXt+LSTM</th>
-                  <th className="px-4 py-3 text-right">Consistency</th>
-                  <th className="px-4 py-3 text-center">판정</th>
-                  <th className="px-4 py-3 text-center" />
+                  <th className="w-[22%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[11%] px-4 py-3 text-right">VideoMAE</th>
+                  <th className="w-[11%] px-4 py-3 text-right">TALL</th>
+                  <th className="w-[11%] px-4 py-3 text-right">VAST</th>
+                  <th className="w-[13%] px-4 py-3 text-right">ResNeXt+LSTM</th>
+                  <th className="w-[12%] px-4 py-3 text-right">Consistency</th>
+                  <th className="w-[12%] px-4 py-3 text-center">판정</th>
+                  <th className="w-[8%] px-4 py-3 text-center" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
-                  <tr key={r.id} className="group">
+                  <tr
+                    key={r.id}
+                    className="group cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
+                    onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
+                  >
+                    <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate">{r.filename}</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.videomae_score))}>{(r.videomae_score * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.tall_score))}>{(r.tall_score * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.vast_score))}>{(r.vast_score * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.resnext_lstm_score))}>{(r.resnext_lstm_score * 100).toFixed(1)}%</td>
+                    <td className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400">{(r.temporal_consistency * 100).toFixed(1)}%</td>
+                    <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
+                    </td>
+                  </tr>
+                ))}
+                {data?.results?.map((r) => expandedId === r.id && (
+                  <tr key={`${r.id}-detail`}>
                     <td colSpan={8} className="p-0">
-                      <button
-                        onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
-                        className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
-                      >
-                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[200px] flex-1">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.videomae_score))}>{(r.videomae_score * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.tall_score))}>{(r.tall_score * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.vast_score))}>{(r.vast_score * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono flex-1', scoreColor(r.resnext_lstm_score))}>{(r.resnext_lstm_score * 100).toFixed(1)}%</span>
-                        <span className="px-4 py-3 text-right font-mono text-gray-600 dark:text-gray-400 flex-1">{(r.temporal_consistency * 100).toFixed(1)}%</span>
-                        <span className="px-4 py-3 text-center flex-1">{verdictBadge(r.verdict)}</span>
-                        <span className="px-4 py-3 text-center w-12">
-                          {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </span>
-                      </button>
 
                       {expandedId === r.id && (
                         <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
@@ -272,6 +275,7 @@ export default function TemporalAnalysisPage() {
                     </td>
                   </tr>
                 ))}
+                {/* Empty fragment to close the second map */}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (

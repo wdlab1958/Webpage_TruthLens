@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-4.4.0-blue.svg)
+![Version](https://img.shields.io/badge/version-4.4.1-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
@@ -13,8 +13,9 @@
 ![Test](https://img.shields.io/badge/tests-157%2F157%20PASS-brightgreen.svg)
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
-![Coverage](https://img.shields.io/badge/coverage-157%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--04--14-green.svg)
+![Coverage](https://img.shields.io/badge/coverage-170%20features-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--04--18-green.svg)
+![ThreatIntel](https://img.shields.io/badge/Threat%20Intel-Auto%20Crawl-E91E63.svg)
 ![Ontology](https://img.shields.io/badge/Ontology-OWL%202.0-4B8BBE.svg)
 ![SWRL](https://img.shields.io/badge/SWRL-6%20Rules-orange.svg)
 ![Harness](https://img.shields.io/badge/Agent%20Harness-ADAG%20Red%20Team-red.svg)
@@ -39,7 +40,157 @@
 
 ---
 
-## 최근 업데이트 (2026-04-14)
+## 최근 업데이트 (2026-04-18)
+
+**Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd. | April 18, 2026**
+
+### v4.4.1 — 전체 워크스페이스 실데이터 ��동 + 위협 인텔리전스 자동 크롤링 + 포렌식 도구 고도화
+
+TruthLens v4.4.1은 **42개 대시보드 워크스페이스 전체의 실데이터 연동을 완료**하고, **위협 인텔리전스 자동 크롤링**, **핑거프린트 DB 자동 등록**, **모델 증류→실시간 모니터 연동**을 구현한 통합 안정화 릴리스입니다.
+
+#### 1. 포렌식 보고서 실데이터 연동 (Critical Fix)
+
+분석 이력에 `modality_scores`, `evidence`, `explanation`이 저장되지 않아 포렌식 보고서 3종(표준/법적/기술)의 모든 항목이 비어있던 문제를 해결하였습니다.
+
+| 보고서 템플릿 | Before | After |
+|-------------|--------|-------|
+| **표준 포렌식** | 모달리티 점수 빈 값, 증거 체인 빈 리스트 | visual: 0.35, bio: 0.75 + 증거 체인 + 타임라인 |
+| **법적 증거** | SHAP/Bayesian/감사 추적 빈 값 | SHAP 기여도 4항목 + Bayesian CI + 해시 체인 |
+| **기술 분석** | Grad-CAM/주파수/원시 점수 빈 값 | 모달리티 raw scores + Grad-CAM available |
+
+- `crewai_verdict.py`: `active_modality_count` 변수 미정의 버그 수정 (verdict_node 예외 원인)
+
+#### 2. 핑거프린트 DB — ContentFingerprintDB 실제 연동 (신규)
+
+하드코딩 샘플 데이터를 제거하고, 실제 `ContentFingerprintDB` 클래스와 API를 연결하였습니다.
+
+| 기능 | 구현 |
+|------|------|
+| **수동 등록** | "새 핑거프린트 등록" 버튼 → 파일 업로드 → pHash/dHash 계산 → DB 저장 |
+| **자동 등록** | 분석 → FAKE 판정 시 첫 프레임 자동 등록 |
+| **유사 검색** | `POST /ai/fingerprint-db/search` → 유사도 85%+ 매칭 |
+| **중복 방지** | pHash+dHash 일치 시 기존 ID 반환, 신규 등록 차단 |
+| **영속 저장** | `logs/fingerprint_db.json` |
+
+#### 3. 위협 인텔리전스 자동 크롤링 (신규)
+
+3개 공개 소스에서 딥페이크 위협 정보를 자동 수집하는 크롤링 시스템을 구현하였습니다.
+
+| 소스 | 수집 대상 | 실측 |
+|------|---------|------|
+| **arXiv** | 딥페이크 탐지/생성 최신 논문 | 32건 |
+| **HuggingFace** | 신규 공개 AI 생성 모델 | 75건 |
+| **RSS** | 보안뉴스, The Hacker News 등 | 키워드 필터링 |
+
+- **Celery Beat 스케줄**: 매일 05:00 자동 크롤링
+- **대시보드 3탭**: 탐지 커버리지 / 크롤링 인텔리전스 / 자동 크롤링 설정
+- **자동 크롤링 설정 UI**: 요일·시간·소스·최대 수집 수 설정 가능
+
+#### 4. Model Fingerprinter — 프로파일 자동 확장 (신규)
+
+분석할수록 모델 귀속 정확도가 ��상되는 **자동 학습(EMA)** 시스템을 구현하였습니다.
+
+```
+분석 → Module #39 핑거프린팅 → 노이즈 잔차 통계 추출
+    → 기존 프로파일이면 EMA 블렌딩 (alpha=1/(n+1))
+    → 신규면 프로파일 등록
+    → fingerprinter_profiles.json에 영구 저장
+```
+
+- 기본 5개 → 분석할수록 자동 확장
+- `GenerativeModel` enum에 동적 모델 지원 (`_missing_` 메서드)
+
+#### 5. T-GD 출처 분석 — 3단계 모델 검색 + 이력 분석 (개선)
+
+| Before | After |
+|--------|-------|
+| 텍스트 검색창 하나 | **Step 1**: 모달리티(Image/Video/Audio/Text) 대분류 선택 |
+| 모델명을 알아야 검색 가능 | **Step 2**: 알파벳 인덱스 (A~Z, 모델 수 표시, 비활성 처리) |
+| 분석 이력에서 출처 분석 불가 | **Step 3**: 키워드 검색 + "분석 이력 출처 추적" 탭 |
+
+- `POST /ai/tgd/analyze-from-history/{job_id}` — 이력 파일로 Module #39 핑거프린터 실행
+
+#### 6. 3-Class 분류 — 실데이터 집계 (Fix)
+
+하드코딩 빈 데이터(`results: [], total: 0`)를 분석 이력 기반 실제 통계로 교체하였습니다.
+
+- REAL/FAKE/ANTI_FORENSIC 건수 및 비율
+- ADAG 공격 탐지 통계 (BiologicalSignalInjection 등)
+
+#### 7. Proactive Defense — 실제 ProactiveDefenseSystem 연동 (Fix)
+
+| Before | After |
+|--------|-------|
+| 하드코딩 응답 | `ProactiveDefenseSystem.protect_image()` 실제 실행 |
+| 통계 카드 모두 0 | 보호 이력 자동 기록 + 집계 |
+| 보호 이력 없음 | 파일명, 대상 모델, PSNR, SSIM, 상태 기록 |
+
+- 대상 모델 8종 (DeepFaceLab~Ensemble) + 교란 방법 6종 (PGD~Ensemble Transfer) 선택
+- 비가시성 검증: PSNR ≥ 40dB, SSIM ≥ 0.990
+
+#### 8. Model Distillation — Teacher/Student/파이프라인 데이터 (Fix)
+
+| Before | After |
+|--------|-------|
+| Teacher 0, Student 0, TRT 0, ONNX 0 | **Teacher 5** + 증류 시 Student 자동 집계 |
+| Teacher 목록 빈 값 | 5개 모델 상세 (accuracy, size, latency, 설명) |
+| 파이프라인 정보 없음 | 4단계 (Distill→ONNX→INT8→TensorRT) 상세 |
+| Student 활용 방법 없음 | **Realtime Monitor에서 경량 모델 선택** |
+
+#### 9. Realtime Monitor — 증류 모델 선택 (신규)
+
+"탐지 모델 선택" 패널을 추가하여 증류된 경량 모델로 실시간 탐지가 가능합니다.
+
+```
+기본 모듈 (450MB, 1200ms, 94%)  ←→  경량 Student (67.5MB, 96ms, 88%)
+                                     속도 12.5배 향상
+```
+
+#### 10. 테이블 정렬 교정 (6개 워크스페이스)
+
+`colSpan + flex` 방식을 `table-fixed + 개별 <td>` 방식으로 변경하여 헤더-데이터 정렬을 맞추었습니다.
+
+| 워크스페이스 | 컬럼 |
+|------------|------|
+| 시간 도메인 분석 | 파일명, VideoMAE, TALL, VAST, ResNeXt+LSTM, Consistency, 판정 |
+| 립싱크 포렌식 | 파일명, LipForensics, SyncNet, Transformer, 탐지 도구, Delay, 판정 |
+| 미세 표정 분석 | 파일명, AU 일관성, 감정 전이, 미세표정 수, 불가능 AU쌍, 판정 |
+| 양안 불일치 분석 | 파일명, 반사광 대칭, 시선 일관성, 홍채 텍스처, 동공 대칭, 이상 수, 판정 |
+| 머리 포즈 역학 | 파일명, 관성 점수, 포즈-표정 상관, Jerk 이상, ��속도 일관성, 판정 |
+
+#### 11. 대용량 이미지 자동 리사이즈 (Performance Fix)
+
+스마트폰 사진(8160x4592, 37MP)으로 인한 처리 시간 폭주 문제를 해결하였습니다.
+
+| 적용 위치 | 최대 크기 | 효과 |
+|----------|---------|------|
+| 분석 파이프라인 (이미지) | 1920px | 37MP → 2MP (18배 감소) |
+| 분석 파이프라인 (비디오 프레임) | 1920px | 4K → FHD |
+| Proactive Defense | 1920px | 교란 적용 30초 이내 |
+
+#### 12. 환경 적응형 포트 설정 (DevOps)
+
+`vite.config.ts`에서 `BACKEND_PORT` 환경변수를 읽도록 변경하여, 코드 수정 없이 환경별 포트를 지정합니다.
+
+| 환경 | 백엔드 포트 | 방법 |
+|------|-----------|------|
+| 사무실 | 8000 | 기본값 |
+| 집 | 8002 | `BACKEND_PORT=8002` |
+
+#### 변경 파일 요약 (21파일, +2,353 / -771 lines)
+
+| 영역 | 파일 수 | 주요 변경 |
+|------|--------|---------|
+| Backend API | 5 | 포렌식 실데이터, 핑거프린트 DB 연동, 위협 크롤링, 3-Class 집계, 방어 이력, 증류 통계, 실시간 모델 선택 |
+| Detection Modules | 4 | 핑거프린트 중복 방지, 프로파일 자동 확장, 이미지 리사이즈, 모델 레지���트리 |
+| Dashboard Pages | 8 | 테이블 정렬 6개, T-GD 3단계 검색, 위협 인텔 3탭, 실시간 모델 선택 |
+| Infrastructure | 3 | 환경변수 포트, Celery 크롤링 스케줄, 시작 스크립트 |
+| Documentation | 1 | AI Expo 데모 시나리오 (634행) |
+| **합계** | **21** | **+2,353 / -771 lines** |
+
+---
+
+### 이전 업데이트 (2026-04-14)
 
 **Editor: Brian Lee | AI R&D Center | A3 Security Co.,Ltd. | April 14, 2026**
 

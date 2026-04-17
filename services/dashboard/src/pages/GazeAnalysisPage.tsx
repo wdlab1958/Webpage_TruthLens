@@ -213,41 +213,42 @@ export default function GazeAnalysisPage() {
         {/* Results Table */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="px-4 py-3 text-left">파일명</th>
-                  <th className="px-4 py-3 text-right">반사광 대칭</th>
-                  <th className="px-4 py-3 text-right">시선 일관성</th>
-                  <th className="px-4 py-3 text-right">홍채 텍스처</th>
-                  <th className="px-4 py-3 text-right">동공 대칭</th>
-                  <th className="px-4 py-3 text-right">이상 수</th>
-                  <th className="px-4 py-3 text-center">판정</th>
-                  <th className="px-4 py-3" />
+                  <th className="w-[20%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[12%] px-4 py-3 text-right">반사광 대칭</th>
+                  <th className="w-[12%] px-4 py-3 text-right">시선 일관성</th>
+                  <th className="w-[12%] px-4 py-3 text-right">홍채 텍스처</th>
+                  <th className="w-[12%] px-4 py-3 text-right">동공 대칭</th>
+                  <th className="w-[10%] px-4 py-3 text-right">이상 수</th>
+                  <th className="w-[12%] px-4 py-3 text-center">판정</th>
+                  <th className="w-[10%] px-4 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
-                  <tr key={r.id}>
+                  <tr
+                    key={r.id}
+                    className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
+                    onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
+                  >
+                    <td className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate">{r.filename}</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.corneal_specular ?? 0))}>{((r.corneal_specular ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.gaze_consistency ?? 0))}>{((r.gaze_consistency ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.iris_texture ?? 0))}>{((r.iris_texture ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pupil_symmetry ?? 0))}>{((r.pupil_symmetry ?? 0) * 100).toFixed(1)}%</td>
+                    <td className={clsx('px-4 py-3 text-right font-mono', (r.anomalies || []).length > 0 ? 'text-red-500' : 'text-green-500')}>{(r.anomalies || []).length}</td>
+                    <td className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</td>
+                    <td className="px-4 py-3 text-center">
+                      {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
+                    </td>
+                  </tr>
+                ))}
+                {data?.results?.map((r) => expandedId === r.id ? (
+                  <tr key={`${r.id}-detail`}>
                     <td colSpan={8} className="p-0">
-                      <button
-                        onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
-                        className="w-full flex items-center hover:bg-gray-50 dark:hover:bg-gray-750 transition"
-                      >
-                        <span className="px-4 py-3 text-left font-medium text-gray-900 dark:text-white truncate max-w-[180px]">{r.filename}</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.corneal_specular ?? 0))}>{((r.corneal_specular ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.gaze_consistency ?? 0))}>{((r.gaze_consistency ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.iris_texture ?? 0))}>{((r.iris_texture ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', scoreColor(r.pupil_symmetry ?? 0))}>{((r.pupil_symmetry ?? 0) * 100).toFixed(1)}%</span>
-                        <span className={clsx('px-4 py-3 text-right font-mono', (r.anomalies || []).length > 0 ? 'text-red-500' : 'text-green-500')}>{(r.anomalies || []).length}</span>
-                        <span className="px-4 py-3 text-center">{verdictBadge(r.verdict)}</span>
-                        <span className="px-4 py-3">
-                          {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                        </span>
-                      </button>
-
-                      {expandedId === r.id && (
-                        <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
+                      <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
                           {/* Left/Right Eye Comparison */}
                           {(r.left_eye || r.right_eye) && (
                             <div>
@@ -309,11 +310,10 @@ export default function GazeAnalysisPage() {
                               {(!r.gaze_vectors || r.gaze_vectors.length === 0) && <p className="text-sm text-gray-400">시선 벡터 데이터 없음</p>}
                             </div>
                           </div>
-                        </div>
-                      )}
+                      </div>
                     </td>
                   </tr>
-                ))}
+                ) : null)}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (

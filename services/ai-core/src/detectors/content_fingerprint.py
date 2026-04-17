@@ -503,12 +503,24 @@ class ContentFingerprintDB:
             fingerprint_id (UUID)
         """
         start = time.time()
-        fp_id = str(uuid.uuid4())
 
         ph = self.compute_phash(image)
         dh = self.compute_dhash(image)
         ah = self.compute_ahash(image)
         ch = self.compute_combined_hash(image)
+
+        # Duplicate check: if an existing record has the same pHash AND dHash,
+        # skip registration and return the existing ID.
+        for existing_id, existing_rec in self._records.items():
+            if existing_rec.phash == ph and existing_rec.dhash == dh:
+                elapsed = (time.time() - start) * 1000
+                logger.info(
+                    f"Fingerprint duplicate skipped: existing={existing_id[:12]}, "
+                    f"phash={ph[:8]}..., source='{source}', {elapsed:.1f}ms"
+                )
+                return existing_id  # Return existing ID instead of creating new
+
+        fp_id = str(uuid.uuid4())
 
         record = FingerprintRecord(
             fingerprint_id=fp_id,

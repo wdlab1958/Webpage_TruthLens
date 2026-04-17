@@ -101,6 +101,23 @@ class ModelFingerprinter:
         )
         result.noise_residual_hash = residual_hash
 
+        # Stage 7: 프로파일 자동 학습 (Auto Profile Expansion)
+        # 귀속 신뢰도가 충분하면 노이즈 잔차 통계를 프로파일 DB에 누적
+        try:
+            from .model_profiles import learn_from_analysis
+            learned = learn_from_analysis(
+                noise_residual=noise_residual,
+                attributed_model=result.attributed_model.value,
+                confidence=result.confidence,
+                min_confidence=0.2,  # Low threshold for early-stage profile building
+            )
+            if learned:
+                logger.info(f"Fingerprinter Stage 7: Profile auto-learned for "
+                           f"'{result.attributed_model.value}' "
+                           f"(samples={learned.get('sample_count', 0)})")
+        except Exception as e:
+            logger.debug(f"Profile auto-learning skipped: {e}")
+
         elapsed = time.time() - t0
         logger.info(
             f"Fingerprinter complete: model={result.attributed_model.value}, "

@@ -163,6 +163,7 @@ class CrewAIVerdictSystem:
         # Collect evidence from all modalities
         evidence = []
         evidence_boost = 0.0  # Additional suspicion from qualitative evidence
+        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
 
         # Visual evidence: check VLM descriptions for suspicion keywords
         # NOTE: VLM fake_probability is already in the fusion score,
@@ -290,7 +291,6 @@ class CrewAIVerdictSystem:
         # Evidence-aware decision boundaries — v4.4.1 calibrated against 12-sample benchmark
         # Adaptive threshold: single-modality requires stronger signal for FAKE verdict
         # because VLM alone produces overlapping fake_prob for REAL/FAKE videos (0.55-0.67)
-        active_modality_count = int(fusion_scores.get("_active_modality_count", 6))
         if active_modality_count <= 1:
             fake_threshold = 0.62  # Higher bar when only VLM — reduce FP
             real_threshold = 0.28

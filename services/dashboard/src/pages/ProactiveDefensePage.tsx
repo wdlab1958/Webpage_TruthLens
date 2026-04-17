@@ -48,6 +48,8 @@ const TARGET_MODELS = [
   { id: 'faceswap', label: 'FaceSwap' },
   { id: 'ghost', label: 'Ghost' },
   { id: 'simswap', label: 'SimSwap' },
+  { id: 'facefusion', label: 'FaceFusion' },
+  { id: 'ensemble', label: 'Ensemble (전체)' },
 ];
 
 const STRENGTH_OPTIONS = [
@@ -99,11 +101,12 @@ export default function ProactiveDefensePage() {
       setProtectResult(null);
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('target_models', JSON.stringify(selectedModels));
-      formData.append('strength', strength);
-      const res = await api.post('/defense/protect', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const modelsParam = selectedModels.join(',');
+      const res = await api.post(
+        `/defense/protect?target_models=${encodeURIComponent(modelsParam)}&method=mi_fgsm&constraint=${strength}`,
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 },
+      );
       setProtectResult(res.data);
       toast.success('교란 적용 완료');
       fetchData();
@@ -268,22 +271,39 @@ export default function ProactiveDefensePage() {
           {protectResult && (
             <div className="mt-4 p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg border border-emerald-200 dark:border-emerald-800">
               <h3 className="text-sm font-semibold text-emerald-800 dark:text-emerald-300 mb-2 flex items-center gap-2">
-                <CheckCircle className="w-4 h-4" /> 교란 적용 결과
+                <CheckCircle className="w-4 h-4" /> 교란 적용 결과 — {(protectResult as any).status === 'protected' ? '성공' : '실패'}
               </h3>
-              <div className="grid grid-cols-3 gap-4 text-center">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
                 <div>
                   <div className="text-xs text-gray-500">PSNR</div>
-                  <div className="text-lg font-bold text-gray-900 dark:text-white">{(protectResult.psnr ?? 0).toFixed(1)} dB</div>
+                  <div className="text-lg font-bold text-gray-900 dark:text-white">{((protectResult as any).psnr_db ?? (protectResult as any).psnr ?? 0).toFixed(1)} dB</div>
                 </div>
                 <div>
                   <div className="text-xs text-gray-500">SSIM</div>
-                  <div className="text-lg font-bold text-gray-900 dark:text-white">{(protectResult.ssim ?? 0).toFixed(4)}</div>
+                  <div className="text-lg font-bold text-gray-900 dark:text-white">{((protectResult as any).ssim ?? 0).toFixed(4)}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-gray-500">L-inf Norm</div>
-                  <div className="text-lg font-bold text-gray-900 dark:text-white">{(protectResult.l_inf ?? 0).toFixed(4)}</div>
+                  <div className="text-xs text-gray-500">예상 품질 저하</div>
+                  <div className="text-lg font-bold text-red-600">{(((protectResult as any).avg_degradation ?? 0) * 100).toFixed(1)}%</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-500">얼굴 영역</div>
+                  <div className="text-lg font-bold text-gray-900 dark:text-white">{(protectResult as any).face_regions_found ?? 0}개</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-500">비가시성</div>
+                  <div className="text-lg font-bold text-gray-900 dark:text-white">
+                    {(protectResult as any).visibility_constraint_met ? '✅ 충족' : '⚠️ 미충족'}
+                  </div>
                 </div>
               </div>
+              {(protectResult as any).processing_time_ms && (
+                <div className="text-xs text-gray-400 mt-2 flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> 처리 시간: {((protectResult as any).processing_time_ms / 1000).toFixed(1)}초
+                  | 대상 모델: {((protectResult as any).target_models ?? []).join(', ')}
+                  | 방법: {(protectResult as any).method ?? 'N/A'}
+                </div>
+              )}
             </div>
           )}
         </div>

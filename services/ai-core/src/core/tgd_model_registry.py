@@ -429,6 +429,10 @@ class TGDModelRegistry:
         mid = self._name_index.get(name)
         return self._registry.get(mid) if mid is not None else None
 
+    def get_all_models(self) -> List[GenerativeModelEntry]:
+        """전체 모델 목록 반환."""
+        return sorted(self._registry.values(), key=lambda m: m.name.lower())
+
     def get_family_models(self, family: str) -> List[GenerativeModelEntry]:
         ids = self._family_index.get(family, [])
         return [self._registry[i] for i in ids if i in self._registry]

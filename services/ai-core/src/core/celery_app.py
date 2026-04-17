@@ -55,6 +55,10 @@ app.conf.update(
             "task": "api.celery_tasks.cleanup_expired_files_task",
             "schedule": crontab(hour=4, minute=0),
         },
+        "threat-intel-crawl-daily": {
+            "task": "api.celery_tasks.threat_intel_crawl_task",
+            "schedule": crontab(hour=5, minute=0),
+        },
         "reset-monthly-quotas": {
             "task": "api.celery_tasks.reset_monthly_quotas_task",
             "schedule": crontab(day_of_month=1, hour=0, minute=0),
