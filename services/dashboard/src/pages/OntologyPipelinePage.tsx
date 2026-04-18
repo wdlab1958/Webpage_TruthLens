@@ -138,7 +138,7 @@ export default function OntologyPipelinePage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
             <GitBranch className="w-7 h-7 text-blue-400" />
             Ontology Pipeline Validator
           </h1>
@@ -148,7 +148,7 @@ export default function OntologyPipelinePage() {
         </div>
         <button
           onClick={fetchData}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition"
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-gray-900 dark:text-white rounded-lg transition"
         >
           <RefreshCw className="w-4 h-4" />
           Refresh
@@ -190,7 +190,7 @@ export default function OntologyPipelinePage() {
             onClick={() => setTab(key)}
             className={clsx(
               'flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition',
-              tab === key ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white hover:bg-gray-700'
+              tab === key ? 'bg-blue-600 text-gray-900 dark:text-white' : 'text-gray-400 hover:text-gray-900 dark:text-white hover:bg-gray-700'
             )}
           >
             {icon} {label}
@@ -239,7 +239,7 @@ function PipelineFlowTab({ status: _status, dataFlow, expandedNodes, toggleNode 
   return (
     <div className="space-y-4">
       <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-        <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
           <GitBranch className="w-5 h-5 text-blue-400" />
           Corrected Pipeline Order (Ontology V-1/V-2 Applied)
         </h3>
@@ -252,11 +252,11 @@ function PipelineFlowTab({ status: _status, dataFlow, expandedNodes, toggleNode 
                   className="flex items-center gap-3 p-3 bg-gray-900 rounded-lg cursor-pointer hover:bg-gray-700 transition"
                   onClick={() => toggleNode(node.node)}
                 >
-                  <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-sm font-bold">
+                  <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-gray-900 dark:text-white text-sm font-bold">
                     {i + 1}
                   </div>
                   <div className="flex-1">
-                    <span className="text-white font-mono text-sm">{node.node}</span>
+                    <span className="text-gray-900 dark:text-white font-mono text-sm">{node.node}</span>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-gray-500">
                     <span className="text-green-400">R:{node.reads.length}</span>
@@ -314,7 +314,7 @@ function ModuleMapTab({ modules, dependencies }: { modules: Module[]; dependenci
         const colorClass = DOMAIN_COLORS[domain] || DOMAIN_COLORS.visual;
         return (
           <div key={domain} className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-            <h3 className="text-md font-semibold text-white mb-3 flex items-center gap-2">
+            <h3 className="text-md font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
               <Cpu className="w-4 h-4 text-blue-400" />
               {domain.toUpperCase()} ({domainModules.length} modules)
             </h3>
@@ -336,7 +336,7 @@ function ModuleMapTab({ modules, dependencies }: { modules: Module[]; dependenci
 
       {/* Dependencies */}
       <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-        <h3 className="text-md font-semibold text-white mb-3 flex items-center gap-2">
+        <h3 className="text-md font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
           <Zap className="w-4 h-4 text-yellow-400" />
           Cross-Module Dependencies ({dependencies.length})
         </h3>
@@ -368,7 +368,7 @@ function ViolationsTab({ status }: { status: OntologyStatus }) {
     <div className="space-y-4">
       {/* SWRL Rule Status */}
       <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-        <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
           <Shield className="w-5 h-5 text-orange-400" />
           SWRL Rule Status
         </h3>
@@ -388,13 +388,13 @@ function ViolationsTab({ status }: { status: OntologyStatus }) {
                 violated ? 'bg-red-900/20 border-red-500/50' : 'bg-green-900/10 border-green-500/30'
               )}>
                 <div className="flex items-center justify-between">
-                  <span className="text-white font-mono text-sm font-bold">{rule.id}</span>
+                  <span className="text-gray-900 dark:text-white font-mono text-sm font-bold">{rule.id}</span>
                   {violated
                     ? <XCircle className="w-4 h-4 text-red-400" />
                     : <CheckCircle className="w-4 h-4 text-green-400" />
                   }
                 </div>
-                <div className="text-sm text-white mt-1">{rule.name}</div>
+                <div className="text-sm text-gray-900 dark:text-white mt-1">{rule.name}</div>
                 <div className="text-xs text-gray-400 mt-0.5">{rule.desc}</div>
               </div>
             );
@@ -404,7 +404,7 @@ function ViolationsTab({ status }: { status: OntologyStatus }) {
 
       {/* Violation Log */}
       <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-        <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
           <AlertTriangle className="w-5 h-5 text-yellow-400" />
           Violation Log ({allViolations.length})
         </h3>
@@ -431,7 +431,7 @@ function ViolationsTab({ status }: { status: OntologyStatus }) {
 
       {/* Severity Summary */}
       <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-        <h3 className="text-md font-semibold text-white mb-3">Severity Breakdown</h3>
+        <h3 className="text-md font-semibold text-gray-900 dark:text-white mb-3">Severity Breakdown</h3>
         <div className="flex gap-6">
           {Object.entries(status.runtime_summary.by_severity).map(([sev, count]) => (
             <div key={sev} className="text-center">
@@ -468,7 +468,7 @@ function FusionWeightsTab({ weights }: { weights: Record<string, number> }) {
   return (
     <div className="space-y-4">
       <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-        <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
           <Activity className="w-5 h-5 text-purple-400" />
           Base Fusion Weights (SWRL-6 Validated)
         </h3>
@@ -481,7 +481,7 @@ function FusionWeightsTab({ weights }: { weights: Record<string, number> }) {
                   className={clsx('h-full rounded-lg transition-all duration-500', WEIGHT_COLORS[key] || 'bg-gray-500')}
                   style={{ width: `${(weight / maxWeight) * 100}%` }}
                 />
-                <span className="absolute inset-0 flex items-center justify-center text-white text-sm font-bold">
+                <span className="absolute inset-0 flex items-center justify-center text-gray-900 dark:text-white text-sm font-bold">
                   {(weight * 100).toFixed(0)}%
                 </span>
               </div>
@@ -505,7 +505,7 @@ function FusionWeightsTab({ weights }: { weights: Record<string, number> }) {
 
       {/* Confidence Caps */}
       <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
-        <h3 className="text-md font-semibold text-white mb-3 flex items-center gap-2">
+        <h3 className="text-md font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
           <Eye className="w-4 h-4 text-orange-400" />
           Confidence Caps (SWRL-1)
         </h3>

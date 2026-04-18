@@ -235,11 +235,11 @@ export default function RealtimeMonitorPage() {
 
       setStreaming(true);
 
-      // 3) 주기적 프레임 분석 (3초마다)
-      analyzeIntervalRef.current = setInterval(() => captureAndAnalyze(), 3000);
+      // 3) 주기적 프레임 분석 (4초마다 — 이전 요청 미완료 시 자동 스킵)
+      analyzeIntervalRef.current = setInterval(() => captureAndAnalyze(), 4000);
 
-      // 4) 상태 폴링 (2초마다)
-      pollIntervalRef.current = setInterval(() => pollStatus(), 2000);
+      // 4) 상태 폴링 (5초마다 — 프레임 분석과 시간 간격 분리)
+      pollIntervalRef.current = setInterval(() => pollStatus(), 5000);
 
       toast.success('실시간 모니터링 시작');
     } catch (err: any) {
@@ -287,42 +287,55 @@ export default function RealtimeMonitorPage() {
   }, []);
 
   /* ── Capture frame & send to backend ── */
+  // Guard: prevent overlapping requests that cause frame tearing
+  const analyzingRef = useRef(false);
+
   const captureAndAnalyze = async () => {
+    // Skip if previous analysis is still in progress
+    if (analyzingRef.current) return;
     if (!videoRef.current || !canvasRef.current) return;
 
     const video = videoRef.current;
-    const canvas = canvasRef.current;
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
+    // Wait until video is ready
+    if (video.readyState < 2 || video.videoWidth === 0) return;
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    // Canvas → Blob (JPEG)
-    const blob = await new Promise<Blob | null>(resolve =>
-      canvas.toBlob(resolve, 'image/jpeg', 0.8)
-    );
-    if (!blob) return;
-
-    // ★ FIX: Read from refs (always latest) instead of stale closure state
-    const currentFilter = selectedFilterRef.current;
-    const currentIntensity = filterIntensityRef.current;
-
-    // FormData로 백엔드 전송 (필터 정보 포함)
-    const formData = new FormData();
-    formData.append('file', blob, 'frame.jpg');
-    formData.append('filter_type', currentFilter);
-    formData.append('filter_intensity', currentIntensity.toString());
+    analyzingRef.current = true;
 
     try {
+      const canvas = canvasRef.current;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+
+      // Resize to max 640px to reduce transfer and processing time
+      const scale = Math.min(640 / vw, 480 / vh, 1);
+      canvas.width = Math.round(vw * scale);
+      canvas.height = Math.round(vh * scale);
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      // Canvas → Blob (JPEG, lower quality for speed)
+      const blob = await new Promise<Blob | null>(resolve =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.6)
+      );
+      if (!blob) return;
+
+      // Read from refs (always latest)
+      const currentFilter = selectedFilterRef.current;
+      const currentIntensity = filterIntensityRef.current;
+
+      const formData = new FormData();
+      formData.append('file', blob, 'frame.jpg');
+      formData.append('filter_type', currentFilter);
+      formData.append('filter_intensity', currentIntensity.toString());
+
       const res = await api.post('/realtime/analyze-frame', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 15000,
+        timeout: 10000,
       });
       setLastResult(res.data);
 
-      // ★ FIX: Display filtered frame from backend
       if (res.data.filtered_frame) {
         setFilteredFrameSrc(`data:image/jpeg;base64,${res.data.filtered_frame}`);
       } else {
@@ -330,6 +343,8 @@ export default function RealtimeMonitorPage() {
       }
     } catch {
       // 분석 실패 시 무시 (다음 프레임에서 재시도)
+    } finally {
+      analyzingRef.current = false;
     }
   };
 
@@ -640,7 +655,7 @@ export default function RealtimeMonitorPage() {
             )}>
               {/* Original camera feed */}
               <div className="bg-black relative" style={{ aspectRatio: '4/3' }}>
-                <video ref={videoRef} muted playsInline className="w-full h-full object-cover" />
+                <video ref={videoRef} muted playsInline autoPlay className="w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} />
                 <canvas ref={canvasRef} className="hidden" />
 
                 {/* Label */}
