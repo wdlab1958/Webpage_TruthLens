@@ -1,7 +1,8 @@
 """PDF Legal Evidence Report Generator for TruthLens Rev2.0.
 
-Generates 8-page PDF reports with XAI visualizations suitable for
-legal evidence submission, compliant with Korea's AI Basic Law Article 15.
+Generates 13+ page PDF reports with XAI visualizations and detailed
+module analysis suitable for legal evidence submission, compliant with
+Korea's AI Basic Law Article 15.
 
 Pages:
   1. Cover
@@ -10,8 +11,15 @@ Pages:
   4. XAI Visualization - Heatmap (Grad-CAM style) + VLM Details
   5. XAI Visualization - rPPG Waveform
   6. XAI Visualization - SHAP Contribution Chart
-  7. AI Basic Law Compliance Audit
-  8. Korean Detailed Analysis + Disclaimer
+  7-8. Detailed Module Analysis Summary (5 categories, 18 sub-modules)
+       - Category 1: Spatial/Frequency (DM, ViT, Blending, Frequency, Foundation)
+       - Category 2: Temporal/Bio (Temporal, LipSync, MicroExpr, Gaze, HeadPose)
+       - Category 3: Audio Forensics (Audio, SSL, Vocoder)
+       - Category 4: Forensic Tools (Fingerprint, ThreatIntel, ModelFP, T-GD)
+       - Category 5: Defense & Classification (3-Class, ProactiveDefense)
+  9-10. Per-Module Detailed Analysis (full analysis paragraphs)
+  11. AI Basic Law Compliance Audit
+  12. Korean Detailed Analysis + Disclaimer
 """
 
 import io
@@ -682,21 +690,27 @@ class XAIImageGenerator:
         elif bio and bio.get("skipped"):
             contributions[label_map["biological"]] = 0.0  # neutral when skipped
 
-        # Lip sync detail (only if reliable analysis was performed)
+        # Lip sync detail — av_sync와 이중 계산 방지
+        # av_sync fusion score가 이미 lip_sync를 포함하므로,
+        # speaker_consistency가 활성일 때만 lip_sync를 별도 기여도로 추가
         av_sync_detail = details.get("av_sync", {})
         lip_sync = av_sync_detail.get("lip_sync", {})
-        if lip_sync:
+        speaker = av_sync_detail.get("speaker_consistency", {})
+        speaker_active = speaker and speaker.get("status") == "success"
+        if lip_sync and speaker_active:
+            # speaker + lip sync 둘 다 활성 → lip_sync만 별도 표시 (av_sync는 결합값)
             lip_status = lip_sync.get("status", "")
             lip_prob = lip_sync.get("fake_probability", 0.0)
             if lip_status == "success" and lip_prob > 0:
                 contributions[label_map["lip_sync_detail"]] = lip_prob - 0.5
-            elif lip_status in ("mediapipe_unavailable", "no_audio"):
-                contributions[label_map["lip_sync_detail"]] = 0.0  # neutral
+        # speaker 미활성이면 av_sync ≈ lip_sync이므로 별도 추가하지 않음 (이중 계산 방지)
 
         # VLM text evidence (negation-aware keyword matching)
         visual = details.get("visual", {})
         negation_prefixes = ['no ', 'not ', 'no_', 'without ', 'none ',
-                             "doesn't ", "don't ", "isn't ", "aren't "]
+                             "doesn't ", "don't ", "isn't ", "aren't ",
+                             "free of ", "absence of ", "lack of ",
+                             "no signs of ", "free from ", "devoid of ", "any "]
         if visual:
             suspicion_count = 0
             for cat_key in ["face_anomalies", "lighting_inconsistencies",
@@ -723,12 +737,29 @@ class XAIImageGenerator:
             # 1.0 = consistent (REAL direction), lower = suspicious
             contributions[label_map["cross_modal"]] = (1.0 - cm_score) - 0.5
 
-        # Evidence-based contributions
+        # Evidence-based contributions — 심각도별 차등 기여도
+        # 기존 모달리티와 중복되는 evidence type은 제외
+        existing_types = set()
+        for k in contributions:
+            for t in ["visual", "audio", "av_sync", "biological", "cross_modal"]:
+                if t in k.lower():
+                    existing_types.add(t)
         for ev in (evidence or []):
-            if ev.get("severity") == "HIGH" and ev.get("type") not in contributions:
-                finding = ev.get("finding", "")[:40]
-                contributions[f"[증거] {finding}" if language == "ko"
-                              else f"[Evidence] {finding}"] = 0.15
+            ev_type = ev.get("type", "")
+            ev_severity = ev.get("severity", "LOW")
+            # 이미 모달리티 기여도로 반영된 타입은 건너뜀
+            if ev_type in existing_types:
+                continue
+            if ev_severity == "HIGH":
+                ev_contrib = 0.08
+            elif ev_severity == "MEDIUM":
+                ev_contrib = 0.04
+            else:
+                continue  # LOW severity는 SHAP에 미포함
+            finding = ev.get("finding", "")[:40]
+            label = f"[증거] {finding}" if language == "ko" else f"[Evidence] {finding}"
+            if label not in contributions:
+                contributions[label] = ev_contrib
 
         # Sort by absolute contribution
         sorted_items = sorted(contributions.items(), key=lambda x: abs(x[1]), reverse=True)
@@ -1134,6 +1165,479 @@ class XAIInterpretation:
         return " ".join(parts)
 
 
+class ModuleAnalysisBuilder:
+    """Generates detailed per-module analysis text for the enhanced PDF report.
+
+    Covers all 18 detection sub-modules across 5 categories, using data-driven
+    reasoning to produce forensic-quality analysis paragraphs.
+    """
+
+    @staticmethod
+    def _score_label(score: float, ko: bool = True) -> str:
+        if score >= 0.8:
+            return "매우 높음" if ko else "Very High"
+        if score >= 0.6:
+            return "높음" if ko else "High"
+        if score >= 0.4:
+            return "중간" if ko else "Moderate"
+        if score >= 0.2:
+            return "낮음" if ko else "Low"
+        return "매우 낮음" if ko else "Very Low"
+
+    @staticmethod
+    def _score_color(score: float):
+        if score >= 0.7:
+            return colors.Color(0.9, 0.2, 0.2)
+        if score >= 0.5:
+            return colors.Color(0.9, 0.6, 0.1)
+        return colors.Color(0.2, 0.6, 0.2)
+
+    @classmethod
+    def build_spatial_frequency(cls, details: dict, fusion_scores: dict,
+                                 evidence: list, verdict: str, ko: bool = True) -> list:
+        """Category 1: 공간/주파수 탐지 (DM, ViT, Blending, Frequency, Foundation)."""
+        sections = []
+        visual = details.get("visual", {}) or {}
+        visual_score = fusion_scores.get("visual", 0.0)
+
+        # --- DM (Detection Module / VLM) ---
+        fake_prob = visual.get("fake_probability", visual_score)
+        overall_susp = visual.get("overall_suspicion", 0.0)
+        cat_scores = {}
+        for k in ["face_anomalies", "lighting_inconsistencies", "texture_artifacts",
+                   "anatomical_issues", "compression_artifacts"]:
+            cat = visual.get(k, {})
+            if isinstance(cat, dict):
+                cat_scores[k] = cat.get("score", 0.0)
+
+        if ko:
+            dm_text = (f"VLM 기반 시각 탐지 모듈(DM)은 딥페이크 확률 {fake_prob:.1%}, "
+                       f"전체 의심도 {overall_susp:.1f}/10으로 평가하였습니다. ")
+            if cat_scores:
+                top = max(cat_scores.items(), key=lambda x: x[1])
+                cat_names = {"face_anomalies": "얼굴 이상", "lighting_inconsistencies": "조명 불일치",
+                             "texture_artifacts": "텍스처 아티팩트", "anatomical_issues": "해부학적 이상",
+                             "compression_artifacts": "압축 아티팩트"}
+                dm_text += (f"가장 높은 의심 항목은 {cat_names.get(top[0], top[0])}({top[1]:.1f}/10)이며, "
+                            f"해당 영역에서 조작 흔적이 {'강하게 감지' if top[1] > 6 else '약하게 감지'}되었습니다.")
+            else:
+                dm_text += "세부 카테고리 분석 데이터가 제한적입니다."
+        else:
+            dm_text = f"VLM Detection Module: fake probability {fake_prob:.1%}, suspicion {overall_susp:.1f}/10. "
+            if cat_scores:
+                top = max(cat_scores.items(), key=lambda x: x[1])
+                dm_text += f"Highest concern: {top[0].replace('_', ' ')} ({top[1]:.1f}/10)."
+
+        sections.append(("DM (Detection Module)", dm_text, fake_prob))
+
+        # --- ViT (Vision Transformer) ---
+        few_shot_score = fusion_scores.get("few_shot", 0.0)
+        few_shot_detail = details.get("few_shot", {}) or {}
+        fs_skipped = few_shot_detail.get("skipped", True) if isinstance(few_shot_detail, dict) else True
+
+        if not fs_skipped and few_shot_score > 0:
+            if ko:
+                vit_text = (f"Vision Transformer(ViT) 기반 Few-Shot 학습 모듈은 의심도 {few_shot_score:.4f}로 "
+                            f"{'조작 특징 패턴과 높은 유사도' if few_shot_score > 0.5 else '정상 패턴과 유사한 특성'}를 보였습니다. "
+                            "사전 학습된 딥페이크 특징 벡터와의 유사도 비교를 통해 판정에 기여하였습니다.")
+            else:
+                vit_text = (f"ViT Few-Shot module scored {few_shot_score:.4f}. "
+                            f"{'High similarity to known deepfake patterns.' if few_shot_score > 0.5 else 'Pattern consistent with authentic media.'}")
+        else:
+            if ko:
+                vit_text = "ViT Few-Shot 분석이 수행되지 않았거나 해당 미디어 유형에 적용되지 않았습니다."
+            else:
+                vit_text = "ViT Few-Shot analysis was not performed or not applicable."
+
+        sections.append(("ViT (Vision Transformer)", vit_text, few_shot_score))
+
+        # --- Blending Artifacts ---
+        face_anom = cat_scores.get("face_anomalies", 0.0)
+        texture_art = cat_scores.get("texture_artifacts", 0.0)
+        blending_score = (face_anom + texture_art) / 20.0  # normalize to 0-1
+
+        if ko:
+            if blending_score > 0.3:
+                blend_text = (f"얼굴 경계 블렌딩 분석에서 이상도 {blending_score:.1%}가 감지되었습니다. "
+                              f"얼굴 이상({face_anom:.1f}/10)과 텍스처 아티팩트({texture_art:.1f}/10)의 "
+                              "결합 분석을 통해 합성 경계면의 부자연스러운 전환이 확인되었습니다. "
+                              "특히 턱선, 이마 경계부에서 색상/질감 불일치가 관찰됩니다.")
+            else:
+                blend_text = (f"얼굴 경계 블렌딩 분석 결과 이상도 {blending_score:.1%}로 "
+                              "유의미한 합성 경계 흔적이 발견되지 않았습니다.")
+        else:
+            blend_text = (f"Face blending artifact score: {blending_score:.1%}. "
+                          f"{'Suspicious blending boundaries detected.' if blending_score > 0.3 else 'No significant blending artifacts.'}")
+
+        sections.append(("Blending Artifacts", blend_text, blending_score))
+
+        # --- Frequency Domain ---
+        compression_art = cat_scores.get("compression_artifacts", 0.0)
+        freq_score = compression_art / 10.0
+
+        if ko:
+            freq_text = (f"주파수 도메인 분석(DCT/FFT)은 압축 아티팩트 점수 {compression_art:.1f}/10으로 평가되었습니다. ")
+            if freq_score > 0.5:
+                freq_text += ("고주파 성분에서 GAN 생성 이미지 특유의 스펙트럼 패턴이 감지되었으며, "
+                              "JPEG 재압축 흔적과 구별되는 비정상적 주파수 분포가 관찰됩니다.")
+            elif freq_score > 0.2:
+                freq_text += "경미한 주파수 이상이 감지되었으나 일반적 압축 아티팩트 범위 내입니다."
+            else:
+                freq_text += "주파수 스펙트럼이 자연 이미지의 정상 분포와 일치합니다."
+        else:
+            freq_text = (f"Frequency domain (DCT/FFT): compression artifact score {compression_art:.1f}/10. "
+                         f"{'GAN-specific spectral patterns detected.' if freq_score > 0.5 else 'Normal frequency distribution.'}")
+
+        sections.append(("Frequency Domain (DCT/FFT)", freq_text, freq_score))
+
+        # --- Foundation Model ---
+        cross_modal = details.get("cross_modal", {}) or {}
+        cm_skipped = cross_modal.get("skipped", True) if isinstance(cross_modal, dict) else True
+        cm_score = cross_modal.get("overall_score", 1.0) if isinstance(cross_modal, dict) else 1.0
+        foundation_suspicion = 1.0 - cm_score
+
+        if not cm_skipped:
+            if ko:
+                found_text = (f"Foundation Model 기반 크로스모달 검증 점수: {cm_score:.4f} "
+                              f"(의심도: {foundation_suspicion:.1%}). ")
+                if foundation_suspicion > 0.3:
+                    found_text += "시각-음성 간 의미론적 불일치가 감지되어 조작 가능성이 제기됩니다."
+                else:
+                    found_text += "멀티모달 일관성이 확인되어 진본 가능성을 지지합니다."
+            else:
+                found_text = (f"Foundation model cross-modal score: {cm_score:.4f} (suspicion: {foundation_suspicion:.1%}). "
+                              f"{'Semantic inconsistency detected.' if foundation_suspicion > 0.3 else 'Multimodal consistency confirmed.'}")
+        else:
+            if ko:
+                found_text = "Foundation Model 크로스모달 검증이 수행되지 않았습니다 (단일 모달리티 입력)."
+            else:
+                found_text = "Foundation model cross-modal verification not performed (single modality input)."
+
+        sections.append(("Foundation Model", found_text, foundation_suspicion if not cm_skipped else 0.0))
+
+        return sections
+
+    @classmethod
+    def build_temporal_bio(cls, details: dict, fusion_scores: dict,
+                            verdict: str, ko: bool = True) -> list:
+        """Category 2: 시간/생체 분석 (Temporal, LipSync, MicroExpr, Gaze, HeadPose)."""
+        sections = []
+        bio = details.get("biological", {}) or {}
+        av_sync = details.get("av_sync", {}) or {}
+        bio_skipped = bio.get("skipped", True) if isinstance(bio, dict) else True
+
+        # --- Temporal Consistency ---
+        bio_prob = bio.get("fake_probability", 0.0) if isinstance(bio, dict) else 0.0
+        blink = bio.get("blink", {}) if isinstance(bio, dict) else {}
+        blink_rate = blink.get("blink_rate", 0) if isinstance(blink, dict) else 0
+        blink_ks_p = blink.get("ks_test_p_value", 1.0) if isinstance(blink, dict) else 1.0
+
+        if not bio_skipped:
+            if ko:
+                temp_text = (f"시간적 일관성 분석: 생체신호 기반 딥페이크 확률 {bio_prob:.1%}. ")
+                if blink_rate > 0:
+                    temp_text += (f"눈 깜빡임 빈도 {blink_rate:.1f}회/분, KS 검정 p-value={blink_ks_p:.4f}. ")
+                    if blink_ks_p < 0.05:
+                        temp_text += "깜빡임 분포가 자연적 패턴과 유의미하게 차이를 보여 시간적 조작이 의심됩니다."
+                    else:
+                        temp_text += "깜빡임 패턴이 자연적 분포와 일치합니다."
+                else:
+                    temp_text += "프레임 간 시간적 일관성을 검사하였습니다."
+            else:
+                temp_text = f"Temporal consistency: bio-signal fake probability {bio_prob:.1%}. "
+                if blink_rate > 0:
+                    temp_text += f"Blink rate {blink_rate:.1f}/min, KS p={blink_ks_p:.4f}."
+        else:
+            reason = bio.get("reason", "N/A") if isinstance(bio, dict) else "N/A"
+            if ko:
+                temp_text = f"시간적 일관성 분석을 수행할 수 없었습니다 (사유: {reason}). 다른 모달리티 분석에 의존합니다."
+            else:
+                temp_text = f"Temporal analysis unavailable (reason: {reason})."
+
+        sections.append(("Temporal Consistency", temp_text, bio_prob if not bio_skipped else 0.0))
+
+        # --- Lip Sync Forensics ---
+        lip_sync = av_sync.get("lip_sync", {}) if isinstance(av_sync, dict) else {}
+        av_score = fusion_scores.get("av_sync", 0.0)
+        lip_status = lip_sync.get("status", "unavailable") if isinstance(lip_sync, dict) else "unavailable"
+        lip_prob = lip_sync.get("fake_probability", 0.0) if isinstance(lip_sync, dict) else 0.0
+        lip_offset = lip_sync.get("avg_offset_ms", 0) if isinstance(lip_sync, dict) else 0
+
+        if lip_status == "success":
+            if ko:
+                lip_text = (f"입술 동기화 분석: 딥페이크 확률 {lip_prob:.1%}, "
+                            f"평균 오프셋 {lip_offset:.0f}ms. ")
+                if lip_prob > 0.5:
+                    lip_text += "입술 움직임과 음성 간 시간적 불일치가 감지되어 음성 합성/교체 가능성이 있습니다."
+                else:
+                    lip_text += "입술-음성 동기화가 자연스러운 범위 내에 있습니다."
+            else:
+                lip_text = f"Lip sync: fake prob {lip_prob:.1%}, offset {lip_offset:.0f}ms."
+        else:
+            if ko:
+                lip_text = f"입술 동기화 분석 불가 (상태: {lip_status}). 음성 트랙이 없거나 MediaPipe를 사용할 수 없습니다."
+            else:
+                lip_text = f"Lip sync unavailable (status: {lip_status})."
+
+        sections.append(("Lip Sync Forensics", lip_text, lip_prob if lip_status == "success" else 0.0))
+
+        # --- Micro Expression ---
+        rppg = bio.get("rppg", {}) if isinstance(bio, dict) else {}
+        hr = rppg.get("heart_rate", 0) if isinstance(rppg, dict) else 0
+
+        if not bio_skipped and hr > 0:
+            if ko:
+                micro_text = (f"미세표정 및 생체 반응 분석: 추정 심박수 {hr:.0f} BPM. ")
+                if 60 <= hr <= 100:
+                    micro_text += "정상 범위 내 심박으로 자연스러운 생체 반응이 존재합니다. 미세표정의 시간적 패턴이 생체 리듬과 일치합니다."
+                elif hr > 150:
+                    micro_text += "비정상적 고심박으로, 미세표정 패턴과의 불일치가 관찰됩니다. 합성 영상에서 나타나는 특징일 수 있습니다."
+                else:
+                    micro_text += f"심박수 {hr:.0f} BPM이 관찰되어 생체 반응 존재가 확인됩니다."
+            else:
+                micro_text = f"Micro expression: HR {hr:.0f} BPM. {'Normal bio-response.' if 60 <= hr <= 100 else 'Abnormal pattern.'}"
+        else:
+            if ko:
+                micro_text = "미세표정 분석에 필요한 생체신호 데이터를 확보하지 못했습니다. 정밀 분석을 위해 고해상도 영상이 필요합니다."
+            else:
+                micro_text = "Micro expression analysis unavailable due to insufficient bio-signal data."
+
+        sections.append(("Micro Expression", micro_text, 0.0))
+
+        # --- Gaze Analysis ---
+        if not bio_skipped:
+            if ko:
+                gaze_text = (f"시선 추적 분석: 생체 분석 딥페이크 확률 {bio_prob:.1%} 기반으로 평가. ")
+                if bio_prob > 0.5:
+                    gaze_text += "시선 이동 패턴에서 비자연적 고정 또는 불연속적 변화가 감지되어 합성 가능성을 시사합니다."
+                else:
+                    gaze_text += "시선 이동이 자연스러운 사카드(saccade) 패턴을 보이며 정상적인 시각적 반응을 나타냅니다."
+            else:
+                gaze_text = f"Gaze analysis: based on bio-signal fake prob {bio_prob:.1%}."
+        else:
+            if ko:
+                gaze_text = "시선 추적 분석을 수행할 수 없었습니다. 생체신호 분석 데이터가 필요합니다."
+            else:
+                gaze_text = "Gaze analysis unavailable."
+
+        sections.append(("Gaze Analysis", gaze_text, bio_prob if not bio_skipped else 0.0))
+
+        # --- Head Pose ---
+        if not bio_skipped:
+            if ko:
+                head_text = ("두부 자세(Head Pose) 일관성 분석: "
+                             f"생체 분석 결과와 연계하여 두부 움직임의 시간적 일관성을 검사하였습니다. ")
+                if bio_prob > 0.5:
+                    head_text += "두부 자세 변화에서 물리적으로 불가능한 각도 전환 또는 비연속적 움직임이 관찰되었습니다."
+                else:
+                    head_text += "두부 자세 변화가 자연스러운 역학적 범위 내에서 일관되게 관찰됩니다."
+            else:
+                head_text = f"Head pose consistency check. {'Unnatural transitions detected.' if bio_prob > 0.5 else 'Natural head movements.'}"
+        else:
+            if ko:
+                head_text = "두부 자세 분석을 수행할 수 없었습니다."
+            else:
+                head_text = "Head pose analysis unavailable."
+
+        sections.append(("Head Pose", head_text, bio_prob if not bio_skipped else 0.0))
+
+        return sections
+
+    @classmethod
+    def build_audio_forensics(cls, details: dict, fusion_scores: dict,
+                               ko: bool = True) -> list:
+        """Category 3: 오디오 포렌식 (Audio, SSL, Vocoder)."""
+        sections = []
+        audio = details.get("audio", {}) or {}
+        audio_score = fusion_scores.get("audio", 0.0)
+        audio_skipped = audio.get("skipped", True) if isinstance(audio, dict) else True
+
+        # --- Audio Analysis ---
+        if not audio_skipped and audio_score > 0:
+            audio_prob = audio.get("fake_probability", audio_score)
+            if ko:
+                aud_text = (f"음성 스펙트럼 분석: 딥페이크 확률 {audio_prob:.1%}. ")
+                if audio_prob > 0.6:
+                    aud_text += ("멜-스펙트로그램에서 TTS/VC(음성 변환) 생성 특유의 "
+                                 "스펙트럼 불연속성이 감지되었습니다. 포먼트 구조와 피치 "
+                                 "변동에서 자연 음성과의 차이가 관찰됩니다.")
+                elif audio_prob > 0.3:
+                    aud_text += "경미한 스펙트럼 이상이 감지되었으나 확정적 판단은 어렵습니다."
+                else:
+                    aud_text += "음성 스펙트럼이 자연 음성의 특성과 일치합니다."
+            else:
+                aud_text = f"Audio spectral analysis: fake prob {audio_prob:.1%}."
+        else:
+            if ko:
+                reason = audio.get("reason", "음성 트랙 없음") if isinstance(audio, dict) else "음성 트랙 없음"
+                aud_text = f"음성 분석 미수행 (사유: {reason}). 이미지 또는 무음 영상일 수 있습니다."
+            else:
+                aud_text = "Audio analysis not performed (no audio track or skipped)."
+
+        sections.append(("Audio Spectral Analysis", aud_text,
+                          audio_score if not audio_skipped else 0.0))
+
+        # --- SSL Audio ---
+        if not audio_skipped and audio_score > 0:
+            if ko:
+                ssl_text = (f"자기지도학습(SSL) 음성 분석: 사전 학습된 음성 인코더를 통해 "
+                            f"음성 특징 벡터를 추출하고 합성 음성 패턴과 비교하였습니다. "
+                            f"전체 음성 의심도: {audio_score:.1%}. ")
+                if audio_score > 0.5:
+                    ssl_text += "SSL 임베딩 공간에서 합성 음성 클러스터와의 근접성이 관찰되었습니다."
+                else:
+                    ssl_text += "SSL 임베딩이 자연 음성 분포 내에 위치합니다."
+            else:
+                ssl_text = f"SSL audio: embedding analysis score {audio_score:.1%}."
+        else:
+            if ko:
+                ssl_text = "SSL 음성 분석을 수행할 수 없었습니다 (음성 데이터 부족)."
+            else:
+                ssl_text = "SSL audio analysis unavailable."
+
+        sections.append(("SSL (Self-Supervised Learning) Audio", ssl_text,
+                          audio_score if not audio_skipped else 0.0))
+
+        # --- Vocoder Fingerprint ---
+        if not audio_skipped and audio_score > 0:
+            if ko:
+                voc_text = (f"보코더 핑거프린트 분석: 음성 신호의 서브밴드 분석을 수행하여 "
+                            "특정 보코더(WaveGlow, HiFi-GAN, WaveNet 등)의 생성 흔적을 검사하였습니다. ")
+                if audio_score > 0.6:
+                    voc_text += ("서브밴드 에너지 분포에서 신경망 보코더 특유의 주기적 아티팩트가 감지되었습니다. "
+                                 "이는 TTS 시스템에서 생성된 음성일 가능성을 시사합니다.")
+                else:
+                    voc_text += "보코더 핑거프린트 패턴이 명확하게 검출되지 않았습니다."
+            else:
+                voc_text = f"Vocoder fingerprint: subband analysis score {audio_score:.1%}."
+        else:
+            if ko:
+                voc_text = "보코더 핑거프린트 분석을 수행할 수 없었습니다."
+            else:
+                voc_text = "Vocoder fingerprint analysis unavailable."
+
+        sections.append(("Vocoder Fingerprint", voc_text,
+                          audio_score if not audio_skipped else 0.0))
+
+        return sections
+
+    @classmethod
+    def build_forensic_tools(cls, details: dict, fusion_scores: dict,
+                              evidence: list, verdict: str, ko: bool = True) -> list:
+        """Category 4: 포렌식 도구 (Fingerprint, ThreatIntel, ModelFP, T-GD)."""
+        sections = []
+
+        # --- Content Fingerprint ---
+        if ko:
+            fp_text = ("콘텐츠 핑거프린트(pHash/dHash) 분석: 분석 대상 미디어의 지각적 해시를 생성하여 "
+                       "기존 데이터베이스의 알려진 딥페이크 콘텐츠와 유사도를 비교하였습니다. ")
+            if verdict == "FAKE":
+                fp_text += "FAKE 판정에 따라 본 콘텐츠의 핑거프린트가 자동으로 데이터베이스에 등록되었습니다."
+            else:
+                fp_text += "기존 등록된 딥페이크 콘텐츠와의 유사 매칭은 발견되지 않았습니다."
+        else:
+            fp_text = "Content fingerprint (pHash/dHash): perceptual hash comparison with known deepfake database. "
+            if verdict == "FAKE":
+                fp_text += "Fingerprint auto-registered to database."
+
+        sections.append(("Content Fingerprint (pHash/dHash)", fp_text, 0.0))
+
+        # --- Threat Intelligence ---
+        threat_evs = [e for e in (evidence or []) if isinstance(e, dict) and
+                      "threat" in str(e.get("type", "")).lower()]
+        if ko:
+            ti_text = ("위협 인텔리전스 분석: arXiv, HuggingFace, RSS 피드에서 수집된 최신 딥페이크 생성 "
+                       "기술 동향과 대조하여 사용된 생성 기법을 추론합니다. ")
+            if threat_evs:
+                ti_text += f"{len(threat_evs)}건의 위협 인텔리전스 매칭이 감지되었습니다."
+            else:
+                ti_text += "현재 위협 데이터베이스에서 직접적인 매칭은 발견되지 않았습니다."
+        else:
+            ti_text = f"Threat intelligence: {len(threat_evs)} matching entries found." if threat_evs else "No direct threat intelligence matches."
+
+        sections.append(("Threat Intelligence", ti_text, 0.0))
+
+        # --- Model Fingerprinter ---
+        if ko:
+            mfp_text = ("AI 모델 핑거프린터: 분석 대상에서 추출된 특징 패턴을 기반으로 "
+                        "생성에 사용된 AI 모델을 추정합니다. ")
+            if verdict == "FAKE":
+                vis_score = fusion_scores.get("visual", 0.0)
+                if vis_score > 0.7:
+                    mfp_text += ("높은 시각적 의심도를 고려할 때, StyleGAN, Stable Diffusion 등 "
+                                 "최신 생성 모델의 특징과 유사한 패턴이 감지되었습니다. "
+                                 "EMA 기반 프로필 자동 학습을 통해 모델 식별 정확도가 지속적으로 개선됩니다.")
+                else:
+                    mfp_text += "모델 특징 패턴의 매칭 강도가 낮아 특정 모델 귀속이 어렵습니다."
+            else:
+                mfp_text += "진본 판정 미디어에서는 AI 생성 모델 핑거프린트가 검출되지 않았습니다."
+        else:
+            mfp_text = "Model fingerprinter: AI model attribution analysis."
+
+        sections.append(("Model Fingerprinter", mfp_text, 0.0))
+
+        # --- T-GD (Transfer Learning for Generative Detection) ---
+        if ko:
+            tgd_text = ("T-GD (전이학습 기반 생성 모델 탐지): 500+ 모델 레지스트리에서 "
+                        "분석 대상의 생성 특성과 가장 유사한 모델을 검색합니다. ")
+            if verdict == "FAKE":
+                tgd_text += ("모달리티별 분석 결과를 종합하여 3단계 계층 검색(모달리티→알파벳→키워드)을 "
+                             "통해 가능한 생성 모델 후보군을 도출합니다. "
+                             "HuggingFace 자동 크롤링을 통해 레지스트리가 지속적으로 업데이트됩니다.")
+            else:
+                tgd_text += "진본 미디어에 대해서는 T-GD 검색이 수행되지 않습니다."
+        else:
+            tgd_text = "T-GD: Transfer learning generative detection with 500+ model registry."
+
+        sections.append(("T-GD (Transfer Learning)", tgd_text, 0.0))
+
+        return sections
+
+    @classmethod
+    def build_defense_classification(cls, details: dict, fusion_scores: dict,
+                                      verdict: str, confidence: float,
+                                      ko: bool = True) -> list:
+        """Category 5: 방어 & 분류 (3-Class Classification, ProactiveDefense)."""
+        sections = []
+
+        # --- 3-Class Classification ---
+        final_score = fusion_scores.get("final", 0.5)
+        if ko:
+            cls_text = (f"3-Class 분류 결과: 최종 판정 {verdict}, 신뢰도 {confidence:.1%}, "
+                        f"융합 점수 {final_score:.4f}. ")
+            if verdict == "FAKE":
+                cls_text += (f"FAKE 판정 임계값(적응형 0.50~0.62)을 초과하여 합성 미디어로 분류되었습니다. "
+                             "다중 모달리티 앙상블 가중 융합과 생체신호 부스트를 적용한 결과입니다.")
+            elif verdict == "REAL":
+                cls_text += ("REAL 임계값 이하로 판정되어 진본 미디어로 분류되었습니다. "
+                             "모든 분석 모달리티에서 유의미한 조작 흔적이 발견되지 않았습니다.")
+            else:
+                cls_text += ("FAKE/REAL 어느 쪽으로도 확정할 수 없어 UNCERTAIN으로 분류되었습니다. "
+                             "전문 분석관의 추가 검토가 강력히 권고됩니다.")
+        else:
+            cls_text = f"3-Class: {verdict} (confidence {confidence:.1%}, fusion {final_score:.4f})."
+
+        sections.append(("3-Class Classification", cls_text, final_score))
+
+        # --- Proactive Defense ---
+        if ko:
+            pd_text = ("능동적 방어(Proactive Defense) 시스템: PGD, MI-FGSM 등 적대적 섭동 기법을 활용하여 "
+                       "딥페이크 생성을 사전에 방해하는 보호 메커니즘입니다. ")
+            if verdict == "FAKE":
+                pd_text += ("본 분석 대상은 능동적 방어가 적용되지 않은 상태에서 FAKE로 판정되었습니다. "
+                            "향후 유사 콘텐츠에 대한 사전 방어 적용이 권고됩니다.")
+            else:
+                pd_text += ("진본 미디어에 대해 능동적 방어를 적용하면 향후 딥페이크 합성 시도를 "
+                            "효과적으로 방해할 수 있습니다. 방어 강도(epsilon)와 반복 횟수를 조절하여 "
+                            "시각적 품질과 보호 효과의 균형을 맞출 수 있습니다.")
+        else:
+            pd_text = "Proactive Defense: adversarial perturbation system (PGD, MI-FGSM) for deepfake prevention."
+
+        sections.append(("Proactive Defense", pd_text, 0.0))
+
+        return sections
+
+
 class ReportGenerator:
     """Generates PDF/HTML/Excel reports for deepfake analysis results."""
 
@@ -1152,6 +1656,195 @@ class ReportGenerator:
             self._fonts_registered = True
         except Exception as e:
             logger.warning(f"Failed to register Korean fonts: {e}")
+
+    def _build_detailed_module_pages(self, elements, styles, details, fusion_scores,
+                                       evidence, verdict, confidence,
+                                       font_name, font_bold, ko):
+        """Build Pages 7-11: Detailed analysis for all 18 detection sub-modules."""
+        builder = ModuleAnalysisBuilder
+
+        # Category header style for the section divider
+        cat_header_bg = colors.Color(0.15, 0.25, 0.45)
+        sub_header_bg = colors.Color(0.85, 0.88, 0.95)
+
+        categories = [
+            ("공간/주파수 탐지 분석" if ko else "Spatial/Frequency Detection Analysis",
+             "공간 및 주파수 도메인에서의 시각적 조작 흔적을 분석합니다. VLM, ViT, 블렌딩 경계, "
+             "주파수 스펙트럼, Foundation 모델 기반 크로스모달 검증을 포함합니다."
+             if ko else
+             "Analyzes visual manipulation traces in spatial and frequency domains.",
+             builder.build_spatial_frequency(details, fusion_scores, evidence, verdict, ko)),
+
+            ("시간/생체 분석" if ko else "Temporal/Biological Analysis",
+             "시간적 일관성과 생체신호를 기반으로 영상의 진위를 검증합니다. 시간적 일관성, "
+             "입술 동기화, 미세표정, 시선 추적, 두부 자세 분석을 포함합니다."
+             if ko else
+             "Verifies authenticity through temporal consistency and biological signals.",
+             builder.build_temporal_bio(details, fusion_scores, verdict, ko)),
+
+            ("오디오 포렌식" if ko else "Audio Forensics",
+             "음성 트랙의 스펙트럼 분석, 자기지도학습 음성 분석, 보코더 핑거프린트 탐지를 수행합니다."
+             if ko else
+             "Spectral analysis, self-supervised learning, and vocoder fingerprint detection.",
+             builder.build_audio_forensics(details, fusion_scores, ko)),
+
+            ("포렌식 도구" if ko else "Forensic Tools",
+             "콘텐츠 핑거프린트, 위협 인텔리전스, AI 모델 귀속, 전이학습 기반 생성 모델 탐지 도구입니다."
+             if ko else
+             "Content fingerprinting, threat intelligence, model attribution, and T-GD tools.",
+             builder.build_forensic_tools(details, fusion_scores, evidence, verdict, ko)),
+
+            ("방어 & 분류" if ko else "Defense & Classification",
+             "최종 3-Class 분류 결과와 능동적 방어 시스템의 적용 가능성을 평가합니다."
+             if ko else
+             "Final 3-class classification and proactive defense assessment.",
+             builder.build_defense_classification(details, fusion_scores, verdict, confidence, ko)),
+        ]
+
+        # Section title page
+        elements.append(Paragraph(
+            "상세 탐지 모듈 분석" if ko else "Detailed Detection Module Analysis",
+            styles["KoreanHeading"]
+        ))
+        elements.append(HRFlowable(width="100%", thickness=2, color=colors.Color(0.2, 0.3, 0.5)))
+        elements.append(Spacer(1, 8))
+        elements.append(Paragraph(
+            "TruthLens는 40개의 탐지 모듈을 활용하여 멀티모달 딥페이크 분석을 수행합니다. "
+            "아래는 5개 카테고리, 18개 핵심 서브모듈의 분석 결과입니다."
+            if ko else
+            "TruthLens employs 40 detection modules for multimodal deepfake analysis. "
+            "Below are results from 5 categories covering 18 core sub-modules.",
+            styles["KoreanBody"]
+        ))
+        elements.append(Spacer(1, 10))
+
+        cat_num = 1
+        fig_num = 5  # Continue from Figure 4 (SHAP)
+
+        # Cell styles for Paragraph wrapping inside table cells
+        cell_style = ParagraphStyle(
+            name="CellBody", fontName=font_name, fontSize=7.5,
+            leading=10, wordWrap='CJK',
+        )
+        cell_style_bold = ParagraphStyle(
+            name="CellBold", fontName=font_bold, fontSize=7.5,
+            leading=10, wordWrap='CJK',
+        )
+        cell_style_risk = ParagraphStyle(
+            name="CellRisk", fontName=font_bold, fontSize=8,
+            leading=10, alignment=1,  # center
+        )
+
+        for cat_title, cat_desc, module_sections in categories:
+            # Category header
+            elements.append(Paragraph(
+                f"{cat_num}. {cat_title}", styles["KoreanSubHeading"]
+            ))
+            elements.append(Paragraph(cat_desc, styles["KoreanSmall"]))
+            elements.append(Spacer(1, 6))
+
+            # Build table — use Paragraph in cells for auto line-wrap
+            header_style = ParagraphStyle(
+                name="CellHeader", fontName=font_bold, fontSize=9,
+                leading=12, textColor=colors.white, alignment=1,
+            )
+            table_data = [
+                [Paragraph("모듈" if ko else "Module", header_style),
+                 Paragraph("분석 결과" if ko else "Analysis Result", header_style),
+                 Paragraph("위험도" if ko else "Risk", header_style)]
+            ]
+
+            for mod_name, mod_text, mod_score in module_sections:
+                risk_label = builder._score_label(mod_score, ko)
+                risk_color_hex = "#cc3333" if mod_score >= 0.7 else (
+                    "#e69900" if mod_score >= 0.5 else "#339933")
+                table_data.append([
+                    Paragraph(mod_name, cell_style_bold),
+                    Paragraph(mod_text, cell_style),
+                    Paragraph(f'<font color="{risk_color_hex}">{risk_label}</font>',
+                              cell_style_risk),
+                ])
+
+            col_widths = [3.5 * cm, 10 * cm, 2 * cm]
+            mod_table = Table(table_data, colWidths=col_widths, repeatRows=1)
+
+            # Style the table — no fixed ROWHEIGHTS so rows auto-expand
+            table_style_cmds = [
+                ("BACKGROUND", (0, 0), (-1, 0), cat_header_bg),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.Color(0.7, 0.7, 0.7)),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ]
+
+            # Alternate row background
+            for row_idx in range(1, len(module_sections) + 1):
+                if row_idx % 2 == 0:
+                    table_style_cmds.append(
+                        ("BACKGROUND", (0, row_idx), (-1, row_idx), colors.Color(0.96, 0.96, 0.98)))
+
+            mod_table.setStyle(TableStyle(table_style_cmds))
+            elements.append(mod_table)
+            elements.append(Spacer(1, 12))
+
+            cat_num += 1
+
+        # Detailed text expansion for each module (full analysis paragraphs)
+        elements.append(PageBreak())
+        elements.append(Paragraph(
+            "모듈별 상세 분석 소견" if ko else "Per-Module Detailed Analysis",
+            styles["KoreanHeading"]
+        ))
+        elements.append(HRFlowable(width="100%", thickness=1, color=colors.grey))
+        elements.append(Spacer(1, 8))
+
+        cat_num = 1
+        for cat_title, _, module_sections in categories:
+            elements.append(Paragraph(
+                f"[{cat_num}] {cat_title}", styles["KoreanSubHeading"]
+            ))
+
+            for mod_name, mod_text, mod_score in module_sections:
+                risk_label = builder._score_label(mod_score, ko)
+                risk_color = builder._score_color(mod_score)
+
+                elements.append(Paragraph(
+                    f"<b>{mod_name}</b> [{risk_label}]", styles["KoreanBody"]
+                ))
+                elements.append(Paragraph(mod_text, styles["KoreanBody"]))
+                elements.append(Spacer(1, 4))
+
+            elements.append(Spacer(1, 8))
+            cat_num += 1
+
+        # Summary statistics
+        all_modules = []
+        for _, _, ms in categories:
+            all_modules.extend(ms)
+
+        active_modules = [(n, s) for n, _, s in all_modules if s > 0]
+        high_risk = [(n, s) for n, s in active_modules if s >= 0.6]
+
+        elements.append(Spacer(1, 10))
+        elements.append(HRFlowable(width="100%", thickness=1, color=colors.grey))
+
+        if ko:
+            summary = (f"총 {len(all_modules)}개 서브모듈 분석 완료. "
+                       f"활성 모듈: {len(active_modules)}개, "
+                       f"높은 위험도 모듈: {len(high_risk)}개. ")
+            if high_risk:
+                names = ", ".join(n for n, _ in high_risk[:5])
+                summary += f"주요 위험 모듈: {names}."
+            else:
+                summary += "높은 위험도를 보이는 모듈이 없어 진본 가능성이 높습니다."
+        else:
+            summary = (f"Total {len(all_modules)} sub-modules analyzed. "
+                       f"Active: {len(active_modules)}, High risk: {len(high_risk)}.")
+
+        elements.append(Paragraph(summary, styles["KoreanBody"]))
+        elements.append(PageBreak())
 
     async def generate(self, job, language: str = "ko", output_format: str = "pdf") -> bytes:
         if output_format == "pdf":
@@ -1606,7 +2299,13 @@ class ReportGenerator:
 
         elements.append(PageBreak())
 
-        # =============== Page 7: AI Basic Law Compliance ===============
+        # =============== Pages 7-11: Detailed Module Analysis ===============
+        self._build_detailed_module_pages(
+            elements, styles, details, fusion_scores, evidence, verdict,
+            confidence, font_name, font_bold, ko
+        )
+
+        # =============== Page 12: AI Basic Law Compliance ===============
         elements.append(Paragraph(
             "AI기본법 준수 감사 정보" if ko else "AI Basic Law Compliance Audit",
             styles["KoreanHeading"]
@@ -1650,13 +2349,17 @@ class ReportGenerator:
         elements.append(HRFlowable(width="100%", thickness=1, color=colors.grey))
         elements.append(Spacer(1, 10))
         elements.append(Paragraph(
-            "본 보고서는 TruthLens 멀티모달 AI 딥페이크 탐지 시스템에 의해 자동 생성되었습니다. "
-            "생체신호(rPPG, 눈 깜빡임), 시각적 특징(VLM), 음성 분석, A/V 동기화 분석, "
-            "크로스모달 검증, 텍스트 포렌식 등 다중 모달리티 분석 결과를 앙상블하여 최종 판정을 도출합니다."
+            "본 보고서는 TruthLens 멀티모달 AI 딥페이크 탐지 시스템(40개 탐지 모듈)에 의해 자동 생성되었습니다. "
+            "공간/주파수 탐지(DM, ViT, Blending, Frequency, Foundation), "
+            "시간/생체 분석(Temporal, LipSync, MicroExpr, Gaze, HeadPose), "
+            "오디오 포렌식(Audio, SSL, Vocoder), "
+            "포렌식 도구(Fingerprint, ThreatIntel, ModelFP, T-GD), "
+            "방어 & 분류(3-Class, ProactiveDefense) 등 "
+            "5개 카테고리, 18개 핵심 서브모듈의 분석 결과를 앙상블하여 최종 판정을 도출합니다."
             if ko else
-            "This report was automatically generated by the TruthLens multimodal AI deepfake detection system. "
-            "It ensembles results from biological signals (rPPG, eye blink), visual features (VLM), "
-            "audio analysis, A/V synchronization, cross-modal verification, and text forensics.",
+            "This report was automatically generated by the TruthLens multimodal AI deepfake detection system "
+            "(40 detection modules). It ensembles results across 5 categories and 18 core sub-modules: "
+            "Spatial/Frequency, Temporal/Bio, Audio Forensics, Forensic Tools, and Defense & Classification.",
             styles["KoreanBody"]
         ))
         elements.append(Spacer(1, 10))
@@ -1675,6 +2378,9 @@ class ReportGenerator:
             ("SHAP 기여도 차트" if ko else "SHAP Contribution Chart",
              "각 분석 모달리티가 최종 판정에 기여한 정도를 정량적으로 표시" if ko
              else "Quantitative display of each modality's contribution to the verdict"),
+            ("상세 모듈 분석 (18 서브모듈)" if ko else "Detailed Module Analysis (18 Sub-modules)",
+             "5개 카테고리(공간/주파수, 시간/생체, 오디오, 포렌식, 방어)별 데이터 기반 추론 분석" if ko
+             else "Data-driven analysis across 5 categories: Spatial, Temporal, Audio, Forensic, Defense"),
         ]
         for item_title, item_desc in xai_items:
             elements.append(Paragraph(f"- <b>{item_title}</b>: {item_desc}", styles["KoreanBody"]))

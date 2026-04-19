@@ -215,14 +215,44 @@ async def preprocess_node(state: DetectionState) -> Dict:
                 frames = [cv2.resize(f, new_size, interpolation=cv2.INTER_AREA) for f in frames]
                 logger.info(f"Video frames resized: {w}x{h} → {new_size[0]}x{new_size[1]} ({len(frames)} frames)")
 
-            # 오디오 추출 (librosa 사용)
+            # 오디오 추출 (librosa → FFmpeg 폴백)
+            audio_data = {"has_audio": False}
             try:
                 import librosa
                 audio, sr = librosa.load(media_path, sr=16000)
-                audio_data = {"waveform": audio, "sr": int(sr), "has_audio": True}
+                if audio is not None and len(audio) > 0:
+                    audio_data = {"waveform": audio, "sr": int(sr), "has_audio": True}
+                    logger.info(f"Audio extracted via librosa: {len(audio)} samples, sr={sr}")
             except Exception as e:
-                logger.warning(f"Audio extraction failed: {e}")
-                audio_data = {"has_audio": False}
+                logger.warning(f"Audio extraction via librosa failed: {e}")
+
+            # FFmpeg 폴백: librosa가 실패하면 FFmpeg으로 WAV 추출 후 soundfile로 로드
+            if not audio_data.get("has_audio"):
+                try:
+                    import subprocess, tempfile, os
+                    wav_path = tempfile.mktemp(suffix=".wav")
+                    ffmpeg_cmd = [
+                        "ffmpeg", "-y", "-i", media_path,
+                        "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
+                        wav_path
+                    ]
+                    proc = subprocess.run(ffmpeg_cmd, capture_output=True, timeout=60)
+                    if proc.returncode == 0 and os.path.exists(wav_path) and os.path.getsize(wav_path) > 1000:
+                        import soundfile as sf
+                        audio_np, sr = sf.read(wav_path, dtype='float32')
+                        if audio_np is not None and len(audio_np) > 0:
+                            audio_data = {"waveform": audio_np, "sr": int(sr), "has_audio": True}
+                            logger.info(f"Audio extracted via FFmpeg+soundfile: {len(audio_np)} samples, {len(audio_np)/sr:.1f}s")
+                        else:
+                            logger.warning("FFmpeg extracted WAV but soundfile returned empty audio")
+                    else:
+                        stderr_msg = proc.stderr.decode(errors='ignore')[-200:] if proc.stderr else "no stderr"
+                        logger.warning(f"FFmpeg audio extraction failed (rc={proc.returncode}): {stderr_msg}")
+                    # Cleanup temp WAV
+                    if os.path.exists(wav_path):
+                        os.unlink(wav_path)
+                except Exception as e2:
+                    logger.warning(f"FFmpeg audio fallback also failed: {e2}")
 
         elif media_type == "image":
             frame = cv2.imread(media_path)
@@ -248,7 +278,7 @@ async def preprocess_node(state: DetectionState) -> Dict:
 
         return {
             "frames": frames,
-            "audio_data": convert_to_serializable(audio_data),
+            "audio_data": audio_data,  # Keep raw numpy waveform — do NOT serialize (loses large arrays)
             "fps": float(fps),
             "metadata": {
                 "frame_count": int(len(frames)),
@@ -515,34 +545,186 @@ async def audio_analysis_node(state: DetectionState) -> Dict:
         }
 
     try:
-        import librosa
-
         audio = audio_data["waveform"]
         sr = audio_data["sr"]
 
-        # 스펙트럼 특징 추출
-        mfccs = librosa.feature.mfcc(y=audio, sr=sr, n_mfcc=13)
-        spectral_centroid = librosa.feature.spectral_centroid(y=audio, sr=sr)
-        zcr = librosa.feature.zero_crossing_rate(audio)
+        # 스펙트럼 특징 추출 (librosa → scipy/numpy 폴백)
+        try:
+            import librosa
+            mfccs = librosa.feature.mfcc(y=audio, sr=sr, n_mfcc=13)
+            spectral_centroid = librosa.feature.spectral_centroid(y=audio, sr=sr)
+            zcr = librosa.feature.zero_crossing_rate(audio)
+            mfcc_std = float(np.mean(np.std(mfccs, axis=1)))
+            zcr_std = float(np.std(zcr))
+            spectral_mean = float(np.mean(spectral_centroid))
+        except Exception:
+            # scipy/numpy 기반 폴백 — librosa 없이 오디오 특징 추출
+            from scipy.fft import rfft, rfftfreq
+            from scipy.signal import stft
 
-        # 간단한 합성 음성 탐지 휴리스틱
-        mfcc_std = float(np.mean(np.std(mfccs, axis=1)))
-        zcr_std = float(np.std(zcr))
-        spectral_mean = float(np.mean(spectral_centroid))
+            audio_np = np.asarray(audio, dtype=np.float32)
 
-        # TTS는 일반적으로 더 균일한 특성을 가짐
-        is_suspicious = bool(mfcc_std < 5.0 or zcr_std < 0.02)
+            # Zero-crossing rate (프레임별)
+            frame_len = 2048
+            hop = 512
+            n_frames = max(1, (len(audio_np) - frame_len) // hop + 1)
+            zcr_values = []
+            for i in range(n_frames):
+                frame = audio_np[i * hop: i * hop + frame_len]
+                zcr_val = np.sum(np.abs(np.diff(np.sign(frame)))) / (2 * len(frame))
+                zcr_values.append(zcr_val)
+            zcr_arr = np.array(zcr_values)
+            zcr_std = float(np.std(zcr_arr))
+
+            # Spectral centroid (주파수 무게 중심)
+            _, _, Zxx = stft(audio_np, fs=sr, nperseg=2048, noverlap=1536)
+            magnitudes = np.abs(Zxx)
+            freqs = rfftfreq(2048, 1.0 / sr)[:magnitudes.shape[0]]
+            centroid_vals = []
+            for col in range(magnitudes.shape[1]):
+                mag_col = magnitudes[:, col]
+                total = np.sum(mag_col)
+                if total > 0:
+                    centroid_vals.append(float(np.sum(freqs * mag_col) / total))
+            spectral_mean = float(np.mean(centroid_vals)) if centroid_vals else 0.0
+
+            # MFCC 대체: mel filterbank 기반 간이 계산
+            n_fft = 2048
+            n_mels = 40
+            n_mfcc = 13
+            mel_freqs = np.linspace(0, 2595 * np.log10(1 + sr / 2 / 700), n_mels + 2)
+            mel_freqs = 700 * (10 ** (mel_freqs / 2595) - 1)
+            fft_freqs = rfftfreq(n_fft, 1.0 / sr)
+            mel_matrix = np.zeros((n_mels, len(fft_freqs)))
+            for m in range(n_mels):
+                low, center, high = mel_freqs[m], mel_freqs[m + 1], mel_freqs[m + 2]
+                for k, f in enumerate(fft_freqs):
+                    if low <= f < center:
+                        mel_matrix[m, k] = (f - low) / max(center - low, 1e-10)
+                    elif center <= f < high:
+                        mel_matrix[m, k] = (high - f) / max(high - center, 1e-10)
+
+            # Compute mel spectrogram from STFT
+            mel_spec = mel_matrix @ magnitudes
+            mel_spec_log = np.log(mel_spec + 1e-10)
+            # DCT for MFCC
+            from scipy.fft import dct
+            mfccs_fallback = dct(mel_spec_log, type=2, axis=0, norm='ortho')[:n_mfcc]
+            mfcc_std = float(np.mean(np.std(mfccs_fallback, axis=1)))
+
+            logger.info(f"Audio features via scipy fallback: mfcc_std={mfcc_std:.3f}, zcr_std={zcr_std:.4f}, spectral={spectral_mean:.1f}")
+
+        # === 다중 스펙트럼 특징 기반 TTS/VC 탐지 (F1 정밀도 향상) ===
+        audio_np = np.asarray(audio, dtype=np.float32) if not isinstance(audio, np.ndarray) else audio
+
+        # Feature 1: MFCC 변동성 — TTS는 균일한 MFCC 패턴
+        mfcc_score = np.clip(1.0 - mfcc_std / 8.0, 0, 1)  # std<8이면 의심
+
+        # Feature 2: ZCR 변동성 — 합성 음성은 ZCR 변동이 작음
+        zcr_score = np.clip(1.0 - zcr_std / 0.06, 0, 1)  # std<0.06이면 의심
+
+        # Feature 3: Spectral Flatness (Wiener entropy) — TTS는 더 평탄한 스펙트럼
+        try:
+            from scipy.signal import stft as _stft
+            _, _, Zxx_sf = _stft(audio_np, fs=sr, nperseg=2048, noverlap=1536)
+            mag_sf = np.abs(Zxx_sf) + 1e-10
+            geo_mean = np.exp(np.mean(np.log(mag_sf), axis=0))
+            arith_mean = np.mean(mag_sf, axis=0)
+            flatness = geo_mean / (arith_mean + 1e-10)
+            spectral_flatness = float(np.mean(flatness))
+        except Exception:
+            spectral_flatness = 0.5
+
+        # Feature 4: Spectral Rolloff — TTS는 고주파 에너지가 적음
+        try:
+            from scipy.signal import stft as _stft2
+            _, _, Zxx_ro = _stft2(audio_np, fs=sr, nperseg=2048, noverlap=1536)
+            mag_ro = np.abs(Zxx_ro)
+            total_energy = np.sum(mag_ro, axis=0)
+            cumsum_energy = np.cumsum(mag_ro, axis=0)
+            rolloff_85 = []
+            for col in range(mag_ro.shape[1]):
+                if total_energy[col] > 0:
+                    threshold = 0.85 * total_energy[col]
+                    idx = np.searchsorted(cumsum_energy[:, col], threshold)
+                    freq_hz = idx * sr / 4096.0
+                    rolloff_85.append(freq_hz)
+            spectral_rolloff = float(np.mean(rolloff_85)) if rolloff_85 else sr * 0.4
+        except Exception:
+            spectral_rolloff = sr * 0.4
+
+        # Feature 5: Pitch stability — TTS는 피치가 과도하게 안정적
+        try:
+            frame_size = 2048
+            hop = 512
+            pitch_candidates = []
+            for i in range(0, len(audio_np) - frame_size, hop):
+                frame_chunk = audio_np[i:i + frame_size]
+                if np.max(np.abs(frame_chunk)) > 0.01:
+                    autocorr = np.correlate(frame_chunk, frame_chunk, mode='full')
+                    autocorr = autocorr[len(autocorr) // 2:]
+                    min_lag = int(sr / 500)  # 500Hz max
+                    max_lag = int(sr / 60)   # 60Hz min
+                    if max_lag < len(autocorr) and min_lag < max_lag:
+                        search = autocorr[min_lag:max_lag]
+                        if len(search) > 0:
+                            peak = np.argmax(search) + min_lag
+                            if autocorr[peak] > 0.3 * autocorr[0]:
+                                pitch_candidates.append(sr / peak)
+            if len(pitch_candidates) > 10:
+                pitch_std = float(np.std(pitch_candidates))
+                pitch_mean = float(np.mean(pitch_candidates))
+                pitch_cv = pitch_std / max(pitch_mean, 1.0)  # 변동계수
+                pitch_stability_score = np.clip(1.0 - pitch_cv / 0.15, 0, 1)  # CV<0.15면 의심
+            else:
+                pitch_stability_score = 0.5
+        except Exception:
+            pitch_stability_score = 0.5
+
+        # Feature 6: 무음 구간 비율 — 자연 음성은 자연스러운 포즈가 있음
+        silence_threshold = np.max(np.abs(audio_np)) * 0.02
+        silence_ratio = float(np.sum(np.abs(audio_np) < silence_threshold) / max(len(audio_np), 1))
+
+        # === 다중 특징 융합 → fake_probability ===
+        fake_probability = np.clip(
+            mfcc_score * 0.25 +
+            zcr_score * 0.15 +
+            spectral_flatness * 0.15 +           # 높을수록 합성 의심
+            pitch_stability_score * 0.20 +         # 높을수록 합성 의심
+            (1.0 - spectral_rolloff / (sr * 0.5)) * 0.10 +  # 롤오프 낮을수록 의심
+            (0.5 - abs(silence_ratio - 0.15)) * 0.15,   # 무음 비율 극단적이면 의심
+            0.05, 0.95
+        )
+
+        is_suspicious = bool(fake_probability > 0.45)
 
         audio_result = {
             "mfcc_std": mfcc_std,
             "zcr_std": zcr_std,
             "spectral_centroid_mean": spectral_mean,
+            "spectral_flatness": spectral_flatness,
+            "spectral_rolloff": spectral_rolloff,
+            "pitch_stability": pitch_stability_score,
+            "silence_ratio": silence_ratio,
             "is_suspicious": is_suspicious,
-            "fake_probability": 0.6 if is_suspicious else 0.3
+            "fake_probability": float(fake_probability),
+            "feature_scores": {
+                "mfcc": float(mfcc_score),
+                "zcr": float(zcr_score),
+                "flatness": float(spectral_flatness),
+                "rolloff": float(spectral_rolloff),
+                "pitch": float(pitch_stability_score),
+            }
         }
 
+        logger.info(
+            f"Audio analysis: fake_prob={fake_probability:.3f}, mfcc={mfcc_std:.2f}, "
+            f"zcr={zcr_std:.4f}, flatness={spectral_flatness:.3f}, "
+            f"pitch_stability={pitch_stability_score:.3f}, rolloff={spectral_rolloff:.0f}Hz"
+        )
+
         duration = time.time() - start_time
-        logger.info(f"Audio analysis complete: suspicious={is_suspicious}")
+        logger.info(f"Audio analysis complete: suspicious={is_suspicious}, fake_prob={fake_probability:.3f}")
         error_tracker.log_node_execution("audio", "complete", duration)
 
         return {
@@ -946,10 +1128,50 @@ async def fusion_node(state: DetectionState) -> Dict:
             logger.info(f"Cross-modal: {cm_critical} critical anomalies, boost={cm_boost:.3f}")
         fusion_scores["cross_modal"] = float(cm_score)
 
-    # ── v4.4.1: Max-preserving fusion (70/30) ──
+    # ── v4.4.1: 오디오-영상 코히어런스 교차 검증 ──
+    # 오디오 분석 결과와 립싱크 분석 결과가 모두 활성일 때,
+    # 두 결과의 일관성을 검증하여 정밀도 향상
+    audio_prob = fusion_scores.get("audio", None)
+    av_sync_prob = fusion_scores.get("av_sync", None)
+    coherence_adjustment = 0.0
+
+    if audio_prob is not None and av_sync_prob is not None:
+        visual_prob = fusion_scores.get("visual", None)
+        bio_prob_fusion = fusion_scores.get("biological", None)
+
+        # 두 모달리티 모두 FAKE를 가리키면 상호 보강 (coherence boost)
+        if audio_prob > 0.5 and av_sync_prob > 0.5:
+            coherence_adjustment = min(0.08, (audio_prob - 0.5) * (av_sync_prob - 0.5) * 0.8)
+            logger.info(f"Audio-AV coherence boost: +{coherence_adjustment:.4f} "
+                        f"(audio={audio_prob:.3f}, av_sync={av_sync_prob:.3f})")
+        # A/V sync만 FAKE이고 다른 모달리티 REAL → outlier 감점
+        elif av_sync_prob > 0.5 and audio_prob < 0.4:
+            real_count = sum(1 for p in [audio_prob, visual_prob, bio_prob_fusion]
+                            if p is not None and p < 0.4)
+            if real_count >= 3:
+                # 시각+음성+생체 모두 REAL → A/V sync는 방송 편집 FP, 강한 감점
+                coherence_adjustment = -0.10
+                logger.info(f"AV-sync strong outlier dampening: {coherence_adjustment:.4f} "
+                            f"(all {real_count} other modalities REAL, av_sync={av_sync_prob:.3f})")
+            elif real_count >= 2:
+                coherence_adjustment = -0.06
+                logger.info(f"AV-sync outlier dampening: {coherence_adjustment:.4f} "
+                            f"({real_count} modalities strongly REAL, av_sync={av_sync_prob:.3f})")
+            else:
+                coherence_adjustment = -0.03
+                logger.info(f"Audio-AV incoherence penalty: {coherence_adjustment:.4f}")
+
+        # 시각 분석과 오디오 분석의 교차 검증
+        if visual_prob is not None and visual_prob > 0.5 and audio_prob > 0.5:
+            visual_audio_boost = min(0.05, (visual_prob - 0.5) * (audio_prob - 0.5) * 0.5)
+            coherence_adjustment += visual_audio_boost
+            logger.info(f"Visual-Audio coherence boost: +{visual_audio_boost:.4f}")
+
+    # ── Max-preserving fusion (70/30) ──
     # Pure weighted average suppresses strong FAKE signals from a single modality.
-    # Blend 70% raw max across modalities + 30% weighted average to preserve
-    # high-confidence detections while still incorporating multi-modal consensus.
+    # v4.4.2: Consensus-adaptive max/avg blend
+    # 모달리티 합의도에 따라 max 비중을 동적 조절
+    # 다수가 FAKE(>0.5)이면 max 비중 높게, 소수만 FAKE이면 avg 비중 높게
     if total_weight > 0:
         weighted_avg = weighted_sum / total_weight
         all_probs = [result.get("fake_probability", 0.5)
@@ -958,9 +1180,22 @@ async def fusion_node(state: DetectionState) -> Dict:
         if ocr_result and not ocr_result.get("skipped"):
             all_probs.append(ocr_result.get("fake_probability", 0.5))
         raw_max = max(all_probs) if all_probs else weighted_avg
-        final_prob = 0.7 * raw_max + 0.3 * weighted_avg
-        logger.info(f"Fusion: max={raw_max:.3f}, avg={weighted_avg:.3f} -> "
-                    f"final={final_prob:.3f} (70/30 blend)")
+
+        # 합의도 계산: FAKE(>0.5) 비율
+        n_suspicious = sum(1 for p in all_probs if p > 0.5)
+        n_total = max(len(all_probs), 1)
+        consensus_ratio = n_suspicious / n_total  # 0.0 ~ 1.0
+
+        # 합의도 기반 max/avg 비율 결정
+        # 전원 합의 → max 70%, 단독 의심 → max 30%
+        max_weight = 0.30 + 0.40 * consensus_ratio  # 0.30 ~ 0.70
+        avg_weight = 1.0 - max_weight
+
+        final_prob = max_weight * raw_max + avg_weight * weighted_avg + coherence_adjustment
+        final_prob = max(0.0, min(1.0, final_prob))  # clamp [0, 1]
+        logger.info(f"Fusion: max={raw_max:.3f}, avg={weighted_avg:.3f}, "
+                    f"consensus={n_suspicious}/{n_total}, blend={max_weight:.0%}/{avg_weight:.0%}, "
+                    f"coherence={coherence_adjustment:+.4f} -> final={final_prob:.3f}")
     else:
         logger.error("All analyses skipped or failed, using default probability")
         final_prob = 0.5

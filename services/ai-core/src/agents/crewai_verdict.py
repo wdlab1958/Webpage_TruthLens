@@ -184,7 +184,9 @@ class CrewAIVerdictSystem:
                 'compression artifact', 'encoding artifact', 'video artifact',
                 'moderate block', 'slight',
             ]
-            negation_prefixes = ['no ', 'not ', 'no_', 'without ', 'none ', "doesn't ", "don't ", "isn't ", "aren't "]
+            negation_prefixes = ['no ', 'not ', 'no_', 'without ', 'none ', "doesn't ", "don't ",
+                                  "isn't ", "aren't ", "free of ", "absence of ", "lack of ",
+                                  "no signs of ", "free from ", "devoid of ", "any "]
             vis_text_hits = 0
             for cat_key in ['face_anomalies', 'lighting_inconsistencies',
                            'texture_artifacts', 'anatomical_issues']:
@@ -267,14 +269,35 @@ class CrewAIVerdictSystem:
             # Only use lip sync evidence if it was actually analyzed (not skipped due to missing MediaPipe)
             lip_reliable = lip_status in ("success",)
 
+            # v4.4.2: A/V sync boost — 다른 모달리티 교차 검증 필수
+            # 음성/생체/시각이 REAL(<0.4)이면 lip-sync은 방송 편집에 의한 false positive 가능성 높음
+            audio_prob_val = (state.get("audio_result", {}) or {}).get("fake_probability", 0.5)
+            bio_prob_val = (state.get("biological_result", {}) or {}).get("fake_probability", 0.5)
+            vis_prob_val = vis_prob if vis_prob else 0.5
+            other_real_count = sum([audio_prob_val < 0.4, bio_prob_val < 0.4, vis_prob_val < 0.4])
+            av_corroboration = sum([audio_prob_val > 0.5, bio_prob_val > 0.5])
+
             if lip_reliable and not lip_synced and (lip_corr < 0.1 or lip_delay > 1000):
-                evidence_boost += 0.20
-                evidence.append({"type": "av_sync", "finding": f"Severe lip-sync failure (corr={lip_corr:.3f}, delay={lip_delay:.0f}ms)", "severity": "HIGH"})
+                if av_corroboration >= 1:
+                    evidence_boost += 0.12
+                    sev = "HIGH"
+                elif other_real_count >= 2:
+                    # 음성+생체+시각 중 2개 이상이 확실한 REAL → boost 없음 (방송 편집 가능성)
+                    sev = "LOW"
+                    logger.info(f"A/V sync boost suppressed: {other_real_count} modalities strongly REAL "
+                                f"(audio={audio_prob_val:.3f}, bio={bio_prob_val:.3f}, vis={vis_prob_val:.3f})")
+                else:
+                    evidence_boost += 0.05
+                    sev = "MEDIUM"
+                evidence.append({"type": "av_sync", "finding": f"Lip-sync failure (corr={lip_corr:.3f}, delay={lip_delay:.0f}ms)", "severity": sev})
             elif lip_reliable and not lip_synced:
-                evidence_boost += 0.10
+                if av_corroboration >= 1:
+                    evidence_boost += 0.06
+                elif other_real_count < 2:
+                    evidence_boost += 0.03
                 evidence.append({"type": "av_sync", "finding": f"Lip-sync mismatch (corr={lip_corr:.3f}, delay={lip_delay:.0f}ms)", "severity": "MEDIUM"})
-            elif lip_reliable and av_prob > 0.6:
-                evidence_boost += 0.05
+            elif lip_reliable and av_prob > 0.6 and av_corroboration >= 1:
+                evidence_boost += 0.03
                 evidence.append({"type": "av_sync", "finding": f"A/V sync anomaly (score: {av_prob:.2f})", "severity": "MEDIUM"})
             elif not lip_reliable:
                 evidence.append({"type": "av_sync", "finding": f"Lip-sync analysis unavailable ({lip_status})", "severity": "INFO"})
@@ -288,18 +311,40 @@ class CrewAIVerdictSystem:
             evidence_boost = 0.05
         adjusted_prob = min(final_prob + evidence_boost, 1.0)
 
-        # Evidence-aware decision boundaries — v4.4.1 calibrated against 12-sample benchmark
-        # Adaptive threshold: single-modality requires stronger signal for FAKE verdict
-        # because VLM alone produces overlapping fake_prob for REAL/FAKE videos (0.55-0.67)
+        # Evidence-aware decision boundaries
         if active_modality_count <= 1:
-            fake_threshold = 0.62  # Higher bar when only VLM — reduce FP
+            fake_threshold = 0.62
             real_threshold = 0.28
         elif active_modality_count <= 2:
             fake_threshold = 0.55
             real_threshold = 0.30
         else:
-            fake_threshold = 0.50  # Multi-modal consensus → can be more sensitive
+            fake_threshold = 0.50
             real_threshold = 0.30
+
+        # v4.4.2: Majority-REAL override — 다수 모달리티가 확실히 REAL이면
+        # 단일 outlier에 의한 UNCERTAIN을 방지하고 REAL 임계값을 동적 상향
+        all_modality_probs = []
+        for mk in ["visual_result", "audio_result", "biological_result", "av_sync_result"]:
+            mod = state.get(mk, {})
+            if mod and not mod.get("skipped") and not mod.get("_unanalyzed"):
+                all_modality_probs.append(mod.get("fake_probability", 0.5))
+
+        if len(all_modality_probs) >= 3:
+            real_count = sum(1 for p in all_modality_probs if p < 0.40)
+            suspicious_count = sum(1 for p in all_modality_probs if p > 0.55)
+
+            if real_count >= 3 and suspicious_count <= 1:
+                # 다수(≥3)가 REAL이고 의심은 최대 1개 → REAL 임계값 상향
+                real_threshold = 0.45
+                logger.info(f"Majority-REAL detected: {real_count}/{len(all_modality_probs)} REAL, "
+                            f"{suspicious_count} suspicious → real_threshold raised to {real_threshold}")
+
+            if real_count >= 4 and suspicious_count <= 1 and adjusted_prob < 0.50:
+                # 4개 이상 REAL + 의심 1개 이하 + adjusted_prob < 0.50 → REAL로 판정
+                real_threshold = adjusted_prob + 0.01  # 확실히 REAL 범위에 포함
+                logger.info(f"Strong majority-REAL override: {real_count}/{len(all_modality_probs)} REAL, "
+                            f"adjusted_prob={adjusted_prob:.3f} → forcing REAL threshold to {real_threshold:.3f}")
 
         if adjusted_prob >= fake_threshold:
             verdict = "FAKE"

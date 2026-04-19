@@ -9,10 +9,16 @@ Detects deepfakes through:
 import numpy as np
 from typing import List, Dict, Any, Optional, Tuple
 import cv2
-import librosa
-from scipy.signal import correlate
+from scipy.signal import correlate, resample as scipy_resample
 from scipy.spatial.distance import cosine
 from loguru import logger
+
+try:
+    import librosa
+    LIBROSA_AVAILABLE = True
+except ImportError:
+    LIBROSA_AVAILABLE = False
+    logger.warning("librosa not available — speaker resampling will use scipy fallback")
 
 try:
     from core.mediapipe_compat import create_face_mesh
@@ -237,9 +243,11 @@ class AVSyncAnalyzer:
             # Extract lip openings
             lip_openings = self.extract_lip_opening(frames)
 
-            # Extract audio energies
+            # Extract audio energies — defensive type check
             audio = audio_data['waveform']
-            sr = audio_data['sr']
+            if not isinstance(audio, np.ndarray):
+                audio = np.asarray(audio, dtype=np.float32)
+            sr = int(audio_data['sr'])
             audio_energies = self.extract_audio_energy(audio, sr, fps, len(frames))
 
             # Normalize both signals
@@ -249,25 +257,62 @@ class AVSyncAnalyzer:
             # Cross-correlation
             correlation_result = correlate(audio_norm, lip_norm, mode='same')
             max_corr_idx = np.argmax(np.abs(correlation_result))
-            max_corr = correlation_result[max_corr_idx] / len(lip_norm)
+            max_corr = correlation_result[max_corr_idx] / max(len(lip_norm), 1)
 
             # Calculate delay (in milliseconds)
             center_idx = len(correlation_result) // 2
             delay_frames = max_corr_idx - center_idx
             delay_ms = (delay_frames / fps) * 1000
 
-            # Thresholds (empirically determined)
-            CORRELATION_THRESHOLD = 0.3  # Good sync should have > 0.3 correlation
-            DELAY_THRESHOLD_MS = 200  # Acceptable delay < 200ms
+            # === 다중 특징 기반 연속 스코어링 (F1 정밀도 향상) ===
 
-            is_synced = (abs(max_corr) > CORRELATION_THRESHOLD) and (abs(delay_ms) < DELAY_THRESHOLD_MS)
+            # Feature 1: Correlation strength (0~1, higher = more synced)
+            corr_score = min(1.0, abs(max_corr))
 
-            # Calculate fake probability
-            if not is_synced:
-                fake_probability = 0.8
-            else:
-                # Even if synced, slight penalties for imperfect correlation
-                fake_probability = max(0.1, 0.5 - abs(max_corr))
+            # Feature 2: Delay penalty — sigmoid curve (smooth transition)
+            delay_abs = abs(delay_ms)
+            delay_penalty = 1.0 / (1.0 + np.exp(-0.02 * (delay_abs - 150)))  # 150ms center
+
+            # Feature 3: Lip activity — 무음 구간에서 입이 움직이면 의심
+            lip_active = np.sum(lip_openings > 0.05) / max(len(lip_openings), 1)
+            audio_active = np.sum(audio_energies > np.mean(audio_energies) * 0.3) / max(len(audio_energies), 1)
+            activity_mismatch = abs(lip_active - audio_active)
+
+            # Feature 4: Windowed correlation consistency (구간별 일관성)
+            window_size = max(int(fps * 2), 10)  # 2초 윈도우
+            window_corrs = []
+            for w_start in range(0, len(lip_norm) - window_size, window_size // 2):
+                w_end = w_start + window_size
+                w_lip = lip_norm[w_start:w_end]
+                w_audio = audio_norm[w_start:w_end]
+                if np.std(w_lip) > 1e-6 and np.std(w_audio) > 1e-6:
+                    w_corr = float(np.corrcoef(w_lip, w_audio)[0, 1])
+                    if not np.isnan(w_corr):
+                        window_corrs.append(abs(w_corr))
+            corr_consistency = float(np.std(window_corrs)) if len(window_corrs) > 2 else 0.0
+            avg_window_corr = float(np.mean(window_corrs)) if window_corrs else 0.0
+
+            # === 다중 특징 융합 → fake_probability ===
+
+            # 립 활동도가 매우 낮으면(얼굴 감지 실패, 뉴스 자막 구간 등)
+            # 상관도 분석의 신뢰도가 낮으므로 전체 점수를 중립으로 감쇄
+            lip_reliability = min(1.0, lip_active / 0.3)  # lip_active<30%이면 신뢰도 감소
+
+            raw_score = (
+                (1.0 - corr_score) * 0.30 +      # 상관도 낮을수록 FAKE
+                delay_penalty * 0.25 +             # 딜레이 클수록 FAKE
+                activity_mismatch * 0.15 +          # 활동 불일치 클수록 FAKE
+                corr_consistency * 0.15 +            # 구간별 상관도 편차 클수록 FAKE
+                (1.0 - avg_window_corr) * 0.15       # 평균 구간 상관도 낮을수록 FAKE
+            )
+
+            # 신뢰도 기반 감쇄: 립 활동도 낮으면 중립(0.35)으로 당김
+            fake_probability = np.clip(
+                raw_score * lip_reliability + 0.35 * (1.0 - lip_reliability),
+                0.05, 0.95
+            )
+
+            is_synced = fake_probability < 0.5
 
             result = {
                 'correlation': float(max_corr),
@@ -275,7 +320,12 @@ class AVSyncAnalyzer:
                 'is_synced': bool(is_synced),
                 'fake_probability': float(fake_probability),
                 'status': 'success',
-                'message': f"Correlation: {max_corr:.3f}, Delay: {delay_ms:.1f}ms"
+                'avg_offset_ms': float(delay_abs),
+                'corr_consistency': float(corr_consistency),
+                'lip_activity': float(lip_active),
+                'audio_activity': float(audio_active),
+                'avg_window_corr': float(avg_window_corr),
+                'message': f"Corr: {max_corr:.3f}, Delay: {delay_ms:.1f}ms, WindowCorr: {avg_window_corr:.3f}"
             }
 
             logger.info(
@@ -334,11 +384,17 @@ class AVSyncAnalyzer:
 
         try:
             audio = audio_data['waveform']
-            sr = audio_data['sr']
+            if not isinstance(audio, np.ndarray):
+                audio = np.asarray(audio, dtype=np.float32)
+            sr = int(audio_data['sr'])
 
-            # Resample to 16kHz (required by Resemblyzer)
+            # Resample to 16kHz (required by Resemblyzer) — librosa → scipy 폴백
             if sr != 16000:
-                audio = librosa.resample(audio, orig_sr=sr, target_sr=16000)
+                if LIBROSA_AVAILABLE:
+                    audio = librosa.resample(audio, orig_sr=sr, target_sr=16000)
+                else:
+                    num_samples = int(len(audio) * 16000 / sr)
+                    audio = scipy_resample(audio, num_samples).astype(np.float32)
                 sr = 16000
 
             # Split into segments
