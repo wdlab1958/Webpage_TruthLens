@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Mic2,
   Loader2,
@@ -201,8 +201,8 @@ export default function LipForensicsPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
+                  <React.Fragment key={r.id}>
                   <tr
-                    key={r.id}
                     className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                     onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
                   >
@@ -223,52 +223,124 @@ export default function LipForensicsPage() {
                       {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
                     </td>
                   </tr>
-                ))}
-                {data?.results?.map((r) => expandedId === r.id ? (
+                  {expandedId === r.id && (
                   <tr key={`${r.id}-detail`}>
                     <td colSpan={8} className="p-0">
                       <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
-                        {/* Lip Region ROI */}
+                        {/* ── Lip Region ROI + Interpretation ── */}
                         <div>
-                          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">입술 영역 ROI</h3>
-                          {r.lip_roi_url ? (
-                            <img src={r.lip_roi_url} alt="Lip ROI" className="w-full max-w-md h-32 object-cover rounded-lg bg-gray-100 dark:bg-gray-700" />
-                          ) : (
-                            <div className="w-full max-w-md h-32 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-400 text-sm">
-                              ROI 데이터 없음
+                          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">입술 영역 ROI (Lip Region of Interest)</h3>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Left: ROI Visualization */}
+                            <div>
+                              {r.lip_roi_url ? (
+                                <img src={r.lip_roi_url} alt="Lip ROI" className="w-full h-36 object-cover rounded-lg bg-gray-100 dark:bg-gray-700" />
+                              ) : (
+                                <div className="w-full h-36 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-400 text-sm">
+                                  ROI 시각화 대기 중
+                                </div>
+                              )}
                             </div>
-                          )}
+
+                            {/* Right: Interpretation Text */}
+                            <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
+                              <h4 className="text-xs font-bold text-blue-700 dark:text-blue-400 mb-2 uppercase tracking-wide">ROI 분석 해설</h4>
+                              <div className="space-y-2 text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+                                <p>
+                                  <strong>LipForensics 점수 {((r.lip_forensics_score ?? 0) * 100).toFixed(0)}%</strong>
+                                  {(r.lip_forensics_score ?? 0) >= 0.7
+                                    ? ' — 입술 움직임에서 심각한 부자연스러움이 탐지되었습니다. 딥페이크로 입술을 합성했을 가능성이 높습니다.'
+                                    : (r.lip_forensics_score ?? 0) >= 0.4
+                                    ? ' — 입술 영역에서 경미한 이상이 감지되었습니다. 압축 아티팩트 또는 저해상도에 의한 것일 수 있으나, 추가 확인이 권장됩니다.'
+                                    : ' — 입술 움직임이 자연스러운 범위 내에 있습니다. 조작 흔적이 발견되지 않았습니다.'}
+                                </p>
+                                <p>
+                                  <strong>SyncNet 점수 {((r.syncnet_score ?? 0) * 100).toFixed(0)}%</strong>
+                                  {(r.syncnet_score ?? 0) >= 0.7
+                                    ? ' — 음성과 입 모양의 동기화가 크게 어긋나 있습니다. 다른 사람의 음성을 입힌 립싱크 조작이 의심됩니다.'
+                                    : (r.syncnet_score ?? 0) >= 0.4
+                                    ? ' — 음성-입술 동기화에 약간의 편차가 존재합니다. 네트워크 지연이나 인코딩 문제일 수 있습니다.'
+                                    : ' — 음성과 입 모양이 정확하게 동기화되어 있습니다.'}
+                                </p>
+                                <p>
+                                  <strong>Delay {(r.delay_ms ?? 0).toFixed(0)}ms</strong>
+                                  {Math.abs(r.delay_ms ?? 0) > 100
+                                    ? ` — 음성 대비 영상이 ${(r.delay_ms ?? 0).toFixed(0)}ms 지연됩니다. 50ms 이상의 편차는 조작의 강력한 징후입니다.`
+                                    : ` — 동기화 편차가 정상 범위(±50ms) 이내입니다.`}
+                                </p>
+                                {r.detected_tool && (
+                                  <p className="mt-1 p-2 bg-red-50 dark:bg-red-900/20 rounded border border-red-200 dark:border-red-700 text-red-700 dark:text-red-400">
+                                    ⚠ 탐지된 생성 도구: <strong>{r.detected_tool}</strong> — 이 도구는 음성에 맞춰 입술을 합성하는 립싱크 딥페이크 도구입니다.
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </div>
                         </div>
 
-                        {/* Audio-Visual Sync Timeline */}
+                        {/* ── Audio-Visual Sync Timeline + Interpretation ── */}
                         <div>
                           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">오디오-비주얼 동기화 타임라인</h3>
-                          <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                            {r.sync_timeline?.map((pt, i) => (
-                              <div key={i} className="flex items-center gap-3">
-                                <span className="text-xs text-gray-500 dark:text-gray-400 w-16 text-right font-mono">{pt.timestamp_ms}ms</span>
-                                <div className="flex-1 flex gap-1 items-center">
-                                  <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden flex justify-end">
-                                    <div className="h-full bg-blue-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.audio_offset) * 10, 100)}%` }} />
+                          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                            {/* Left 3/5: Timeline bars */}
+                            <div className="md:col-span-3">
+                              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                                {r.sync_timeline?.map((pt, i) => (
+                                  <div key={i} className="flex items-center gap-3">
+                                    <span className="text-xs text-gray-500 dark:text-gray-400 w-16 text-right font-mono">{pt.timestamp_ms}ms</span>
+                                    <div className="flex-1 flex gap-1 items-center">
+                                      <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden flex justify-end">
+                                        <div className="h-full bg-blue-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.audio_offset) * 10, 100)}%` }} />
+                                      </div>
+                                      <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
+                                        <div className="h-full bg-rose-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.visual_offset) * 10, 100)}%` }} />
+                                      </div>
+                                    </div>
+                                    <span className={clsx('text-xs font-mono w-14 text-right', Math.abs(pt.sync_diff) > 5 ? 'text-red-500' : 'text-green-500')}>
+                                      {(pt.sync_diff ?? 0) > 0 ? '+' : ''}{(pt.sync_diff ?? 0).toFixed(1)}
+                                    </span>
                                   </div>
-                                  <div className="w-1/2 bg-gray-100 dark:bg-gray-700 rounded-full h-2.5 overflow-hidden">
-                                    <div className="h-full bg-rose-500 rounded-full" style={{ width: `${Math.min(Math.abs(pt.visual_offset) * 10, 100)}%` }} />
-                                  </div>
-                                </div>
-                                <span className={clsx('text-xs font-mono w-14 text-right', Math.abs(pt.sync_diff) > 5 ? 'text-red-500' : 'text-green-500')}>
-                                  {(pt.sync_diff ?? 0) > 0 ? '+' : ''}{(pt.sync_diff ?? 0).toFixed(1)}
-                                </span>
+                                ))}
+                                {(!r.sync_timeline || r.sync_timeline.length === 0) && <p className="text-sm text-gray-400">타임라인 데이터 없음</p>}
                               </div>
-                            ))}
-                            {(!r.sync_timeline || r.sync_timeline.length === 0) && <p className="text-sm text-gray-400">타임라인 데이터 없음</p>}
-                          </div>
-                          <div className="flex gap-4 mt-2 text-xs text-gray-400">
-                            <span className="flex items-center gap-1"><span className="w-3 h-2 bg-blue-500 rounded" /> Audio</span>
-                            <span className="flex items-center gap-1"><span className="w-3 h-2 bg-rose-500 rounded" /> Visual</span>
+                              <div className="flex gap-4 mt-2 text-xs text-gray-400">
+                                <span className="flex items-center gap-1"><span className="w-3 h-2 bg-blue-500 rounded" /> Audio (음성 오프셋)</span>
+                                <span className="flex items-center gap-1"><span className="w-3 h-2 bg-rose-500 rounded" /> Visual (영상 오프셋)</span>
+                              </div>
+                            </div>
+
+                            {/* Right 2/5: Interpretation */}
+                            <div className="md:col-span-2 p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+                              <h4 className="text-xs font-bold text-amber-700 dark:text-amber-400 mb-2 uppercase tracking-wide">타임라인 판독법</h4>
+                              <div className="space-y-2 text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+                                <p><strong>파란 바 (Audio)</strong> — 해당 시점에서 음성 신호의 에너지 크기입니다. 발화 구간에서 길어집니다.</p>
+                                <p><strong>빨간 바 (Visual)</strong> — 해당 시점에서 입술 움직임의 크기입니다. 발음에 따라 변화합니다.</p>
+                                <p><strong>오른쪽 숫자</strong> — 음성과 영상의 동기화 편차입니다.
+                                  <span className="text-green-600 font-semibold"> 초록색</span>이면 정상 동기화,
+                                  <span className="text-red-600 font-semibold"> 빨간색</span>이면 편차가 커서 조작 의심입니다.
+                                </p>
+                                {(() => {
+                                  const diffs = (r.sync_timeline || []).map(pt => Math.abs(pt.sync_diff));
+                                  const maxDiff = Math.max(...diffs, 0);
+                                  const avgDiff = diffs.length > 0 ? diffs.reduce((a, b) => a + b, 0) / diffs.length : 0;
+                                  const badCount = diffs.filter(d => d > 5).length;
+                                  return (
+                                    <p className="mt-1 p-2 bg-white dark:bg-gray-800 rounded text-xs">
+                                      <strong>종합:</strong> 최대 편차 {maxDiff.toFixed(1)}, 평균 편차 {avgDiff.toFixed(1)}, 이상 구간 {badCount}/{diffs.length}개
+                                      {badCount > diffs.length * 0.5
+                                        ? ' → 전체적으로 동기화가 불량합니다. 음성 변조 가능성이 높습니다.'
+                                        : badCount > 0
+                                        ? ' → 일부 구간에서 편차가 감지되었습니다. 해당 구간의 편집 여부를 확인하십시오.'
+                                        : ' → 동기화가 양호합니다.'}
+                                    </p>
+                                  );
+                                })()}
+                              </div>
+                            </div>
                           </div>
                         </div>
 
-                        {/* Micro-Timing Analysis */}
+                        {/* ── Micro-Timing Analysis ── */}
                         <div>
                           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">마이크로 타이밍 분석</h3>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -292,7 +364,9 @@ export default function LipForensicsPage() {
                       </div>
                     </td>
                   </tr>
-                ) : null)}
+                )}
+                  </React.Fragment>
+                ))}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (

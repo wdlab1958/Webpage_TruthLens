@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Timer,
   Loader2,
@@ -186,8 +186,8 @@ export default function TemporalAnalysisPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
+                  <React.Fragment key={r.id}>
                   <tr
-                    key={r.id}
                     className="group cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                     onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
                   >
@@ -202,8 +202,7 @@ export default function TemporalAnalysisPage() {
                       {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
                     </td>
                   </tr>
-                ))}
-                {data?.results?.map((r) => expandedId === r.id && (
+                  {expandedId === r.id && (
                   <tr key={`${r.id}-detail`}>
                     <td colSpan={8} className="p-0">
 
@@ -274,8 +273,9 @@ export default function TemporalAnalysisPage() {
                       )}
                     </td>
                   </tr>
+                  )}
+                  </React.Fragment>
                 ))}
-                {/* Empty fragment to close the second map */}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (

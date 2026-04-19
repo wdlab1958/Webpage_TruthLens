@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ScanFace,
   Loader2,
@@ -204,8 +204,8 @@ export default function MicroExpressionPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {data?.results?.map((r) => (
+                  <React.Fragment key={r.id}>
                   <tr
-                    key={r.id}
                     className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition"
                     onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
                   >
@@ -219,8 +219,7 @@ export default function MicroExpressionPage() {
                       {expandedId === r.id ? <ChevronUp className="w-4 h-4 text-gray-400 inline" /> : <ChevronDown className="w-4 h-4 text-gray-400 inline" />}
                     </td>
                   </tr>
-                ))}
-                {data?.results?.map((r) => expandedId === r.id ? (
+                  {expandedId === r.id && (
                   <tr key={`${r.id}-detail`}>
                     <td colSpan={7} className="p-0">
                       <div className="border-t border-gray-200 dark:border-gray-700 p-5 space-y-5">
@@ -287,7 +286,9 @@ export default function MicroExpressionPage() {
                       </div>
                     </td>
                   </tr>
-                ) : null)}
+                )}
+                  </React.Fragment>
+                ))}
               </tbody>
             </table>
             {(!data?.results || data.results.length === 0) && (
