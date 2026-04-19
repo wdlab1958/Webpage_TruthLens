@@ -515,7 +515,7 @@ class ThreatIntelCrawler:
 
     def get_items(self, source: Optional[str] = None,
                   category: Optional[str] = None,
-                  limit: int = 50) -> List[Dict]:
+                  limit: int = 500) -> List[Dict]:
         """Get crawled items with optional filters."""
         items = list(self._items.values())
         if source:

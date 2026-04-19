@@ -142,13 +142,14 @@ export default function ThreatIntelPage() {
   const fetchCrawlData = useCallback(async () => {
     try {
       const [itemsRes, statsRes] = await Promise.all([
-        api.get('/threat-intel/crawl/items', { params: { limit: 200 } }),
+        api.get('/threat-intel/crawl/items', { params: { limit: 500 } }),
         api.get('/threat-intel/crawl/stats'),
       ]);
-      setCrawlItems(itemsRes.data.items || []);
+      const items = itemsRes.data.items || itemsRes.data || [];
+      setCrawlItems(Array.isArray(items) ? items : []);
       setCrawlStats(statsRes.data);
     } catch (err) {
-      // silently fail — crawl data is optional
+      console.warn('Crawl data fetch failed:', err);
     }
   }, []);
 
@@ -156,6 +157,13 @@ export default function ThreatIntelPage() {
     fetchCoverage();
     fetchCrawlData();
   }, [fetchCoverage, fetchCrawlData]);
+
+  // Tab 전환 시 크롤링 데이터 재로드
+  useEffect(() => {
+    if (tab === 'crawled') {
+      fetchCrawlData();
+    }
+  }, [tab, fetchCrawlData]);
 
   const runCrawl = async (source: string = 'all') => {
     try {
@@ -409,11 +417,17 @@ export default function ThreatIntelPage() {
                 {filteredCrawlItems.length === 0 && (
                   <div className="flex flex-col items-center justify-center py-16 text-gray-400">
                     <Globe className="w-10 h-10 mb-2" />
-                    <p className="text-sm">수집된 인텔리전스가 없습니다</p>
-                    <button onClick={() => runCrawl('all')} disabled={crawling}
-                      className="mt-3 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition">
-                      지금 크롤링 실행
-                    </button>
+                    <p className="text-sm">
+                      {crawlItems.length === 0
+                        ? '수집된 인텔리전스가 없습니다. 크롤링을 실행해 주세요.'
+                        : `선택한 필터 조건에 맞는 항목이 없습니다 (전체: ${crawlItems.length}건)`}
+                    </p>
+                    {crawlItems.length === 0 && (
+                      <button onClick={() => runCrawl('all')} disabled={crawling}
+                        className="mt-3 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition">
+                        지금 크롤링 실행
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

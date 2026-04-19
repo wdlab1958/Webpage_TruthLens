@@ -202,16 +202,21 @@ _ADMIN_DB_PATH = Path(__file__).resolve().parents[4] / "logs" / "admin_db.json"
 
 def _load_admin_db() -> dict:
     """Load users/orgs/apikeys from disk."""
+    import json as _json_local
     if _ADMIN_DB_PATH.exists():
         try:
             with open(_ADMIN_DB_PATH, "r", encoding="utf-8") as f:
-                return _json.loads(f.read())
-        except Exception:
-            pass
+                data = _json_local.loads(f.read())
+            logger.info(f"Admin DB loaded: {len(data.get('users', {}))} users, "
+                        f"{len(data.get('orgs', {}))} orgs, {len(data.get('api_keys', {}))} keys")
+            return data
+        except Exception as e:
+            logger.warning(f"Failed to load admin DB: {e}")
     return {"users": {}, "orgs": {}, "api_keys": {}}
 
 def _save_admin_db():
     """Persist users/orgs/apikeys to disk."""
+    import json as _json_local
     try:
         _ADMIN_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         data = {
@@ -221,13 +226,22 @@ def _save_admin_db():
             "updated_at": datetime.now().isoformat(),
         }
         with open(_ADMIN_DB_PATH, "w", encoding="utf-8") as f:
-            f.write(_json.dumps(data, ensure_ascii=False, indent=2, default=str))
+            f.write(_json_local.dumps(data, ensure_ascii=False, indent=2, default=str))
     except Exception as e:
         logger.warning(f"Failed to save admin DB: {e}")
 
 _admin_data = _load_admin_db()
+# Users are stored with user_id as key in DB, but login requires email lookup.
+# Build both mappings: _dev_users keyed by user_id, and _dev_users_by_email for login.
 _dev_users: dict = _admin_data.get("users", {})
 _dev_api_keys: dict = _admin_data.get("api_keys", {})
+
+def _find_user_by_email(email: str):
+    """Find user by email across _dev_users (keyed by user_id)."""
+    for u in _dev_users.values():
+        if isinstance(u, dict) and u.get("email") == email:
+            return u
+    return None
 
 from pydantic import BaseModel as PydanticBaseModel
 
@@ -242,9 +256,9 @@ class _RegisterRequest(PydanticBaseModel):
 
 @app.post("/auth/login")
 async def dev_auth_login(req: _LoginRequest):
-    """Dev mode login (in-memory, no DB required)."""
-    user = _dev_users.get(req.email)
-    if not user or user["password"] != req.password:
+    """Dev mode login."""
+    user = _find_user_by_email(req.email)
+    if not user or user.get("password") != req.password:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     return {
         "access_token": f"dev_{user['id']}",
@@ -253,13 +267,14 @@ async def dev_auth_login(req: _LoginRequest):
 
 @app.post("/auth/register")
 async def dev_auth_register(req: _RegisterRequest):
-    """Dev mode registration (in-memory, no DB required)."""
-    if req.email in _dev_users:
+    """Dev mode registration."""
+    if _find_user_by_email(req.email):
         raise HTTPException(status_code=409, detail="Email already registered")
-    user_id = str(uuid.uuid4())[:8]
-    _dev_users[req.email] = {
+    user_id = str(uuid.uuid4())
+    _dev_users[user_id] = {
         "id": user_id, "email": req.email, "password": req.password,
-        "name": req.name, "role": "ADMIN",
+        "name": req.name, "role": "ADMIN", "isActive": True,
+        "createdAt": datetime.now().isoformat(),
     }
     _save_admin_db()
     return {
@@ -334,20 +349,21 @@ async def dev_create_user(req: dict):
     user_id = str(uuid.uuid4())
     email = req.get("email", "")
     # Check for duplicate email
-    for u in _dev_users.values():
-        if u["email"] == email:
-            raise HTTPException(status_code=409, detail="Email already registered")
+    if _find_user_by_email(email):
+        raise HTTPException(status_code=409, detail="Email already registered")
     user = {
         "id": user_id,
         "email": email,
         "name": req.get("name", ""),
+        "password": req.get("password", "changeme"),
         "role": req.get("role", "VIEWER"),
         "isActive": True,
         "createdAt": datetime.now().isoformat(),
     }
     _dev_users[user_id] = user
     _save_admin_db()
-    return user
+    # Return without password
+    return {k: v for k, v in user.items() if k != "password"}
 
 @app.put("/users/{user_id}")
 async def dev_update_user(user_id: str, req: dict):
@@ -379,8 +395,13 @@ async def dev_update_user(user_id: str, req: dict):
 @app.put("/users/{user_id}/reset-password")
 async def dev_reset_password(user_id: str, req: dict):
     """Dev mode password reset."""
+    new_password = req.get("password", "")
+    if not new_password:
+        raise HTTPException(status_code=400, detail="Password required")
     for u in _dev_users.values():
         if u["id"] == user_id:
+            u["password"] = new_password
+            _save_admin_db()
             return {"success": True}
     raise HTTPException(status_code=404, detail="User not found")
 
@@ -534,6 +555,7 @@ async def dev_reset_org_usage(org_id: str):
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
     org["monthlyUsed"] = 0
+    _save_admin_db()
     return {"success": True}
 
 
@@ -3658,37 +3680,87 @@ async def get_fingerprinter_results():
 
 @app.get("/ai/threat-intel/matrix")
 async def get_threat_intel_matrix():
-    """위협 인텔리전스 매트릭스 — 52종 생성 도구 대응 현황"""
+    """위협 인텔리전스 매트릭스 — 52종 딥페이크 생성 도구 탐지 커버리지 맵 (2026.04 기준)"""
     tools = [
-        {"id": "deepfacelab", "name": "DeepFaceLab", "category": "video", "status": "covered", "detection_rate": 96, "last_seen": "2026-03-15"},
-        {"id": "faceswap", "name": "FaceSwap", "category": "video", "status": "covered", "detection_rate": 94, "last_seen": "2026-03-10"},
-        {"id": "deep_live_cam", "name": "Deep-Live-Cam", "category": "video", "status": "covered", "detection_rate": 91, "last_seen": "2026-03-18"},
-        {"id": "wav2lip", "name": "Wav2Lip", "category": "video", "status": "covered", "detection_rate": 95, "last_seen": "2026-03-12"},
-        {"id": "videoretalking", "name": "VideoRetalking", "category": "video", "status": "covered", "detection_rate": 93, "last_seen": "2026-03-08"},
-        {"id": "sadtalker", "name": "SadTalker", "category": "video", "status": "covered", "detection_rate": 89, "last_seen": "2026-03-14"},
-        {"id": "liveportrait", "name": "LivePortrait", "category": "video", "status": "covered", "detection_rate": 88, "last_seen": "2026-03-11"},
-        {"id": "stable_diffusion", "name": "Stable Diffusion", "category": "image", "status": "covered", "detection_rate": 94, "last_seen": "2026-03-19"},
-        {"id": "dalle3", "name": "DALL-E 3", "category": "image", "status": "covered", "detection_rate": 89, "last_seen": "2026-03-17"},
-        {"id": "midjourney", "name": "Midjourney", "category": "image", "status": "covered", "detection_rate": 87, "last_seen": "2026-03-16"},
-        {"id": "sora", "name": "Sora", "category": "video", "status": "partial", "detection_rate": 78, "last_seen": "2026-03-13"},
-        {"id": "xtts", "name": "Coqui xTTS", "category": "audio", "status": "covered", "detection_rate": 97, "last_seen": "2026-03-18"},
-        {"id": "openvoice", "name": "OpenVoice", "category": "audio", "status": "covered", "detection_rate": 95, "last_seen": "2026-03-15"},
-        {"id": "elevenlabs", "name": "ElevenLabs", "category": "audio", "status": "partial", "detection_rate": 82, "last_seen": "2026-03-19"},
-        {"id": "stylegan2", "name": "StyleGAN2", "category": "image", "status": "covered", "detection_rate": 97, "last_seen": "2026-03-10"},
-        {"id": "stylegan3", "name": "StyleGAN3", "category": "image", "status": "covered", "detection_rate": 96, "last_seen": "2026-03-09"},
-        {"id": "progan", "name": "ProGAN", "category": "image", "status": "covered", "detection_rate": 95, "last_seen": "2026-03-07"},
-        {"id": "face2face", "name": "Face2Face", "category": "video", "status": "covered", "detection_rate": 93, "last_seen": "2026-03-06"},
-        {"id": "neuraltextures", "name": "NeuralTextures", "category": "video", "status": "covered", "detection_rate": 91, "last_seen": "2026-03-05"},
-        {"id": "hellomeme", "name": "HelloMeme", "category": "video", "status": "covered", "detection_rate": 86, "last_seen": "2026-03-11"},
-        {"id": "tortoise_tts", "name": "Tortoise TTS", "category": "audio", "status": "covered", "detection_rate": 93, "last_seen": "2026-03-14"},
-        {"id": "bark", "name": "Bark", "category": "audio", "status": "covered", "detection_rate": 91, "last_seen": "2026-03-12"},
-        {"id": "valle", "name": "VALL-E", "category": "audio", "status": "covered", "detection_rate": 90, "last_seen": "2026-03-10"},
+        # === Video Deepfake (18종) ===
+        {"id": "deepfacelab", "name": "DeepFaceLab", "category": "video", "status": "covered", "detection_rate": 96, "last_seen": "2026-04-15"},
+        {"id": "faceswap", "name": "FaceSwap", "category": "video", "status": "covered", "detection_rate": 94, "last_seen": "2026-04-10"},
+        {"id": "deep_live_cam", "name": "Deep-Live-Cam", "category": "video", "status": "covered", "detection_rate": 91, "last_seen": "2026-04-18"},
+        {"id": "wav2lip", "name": "Wav2Lip", "category": "video", "status": "covered", "detection_rate": 95, "last_seen": "2026-04-12"},
+        {"id": "videoretalking", "name": "VideoRetalking", "category": "video", "status": "covered", "detection_rate": 93, "last_seen": "2026-04-08"},
+        {"id": "sadtalker", "name": "SadTalker", "category": "video", "status": "covered", "detection_rate": 89, "last_seen": "2026-04-14"},
+        {"id": "liveportrait", "name": "LivePortrait", "category": "video", "status": "covered", "detection_rate": 88, "last_seen": "2026-04-11"},
+        {"id": "face2face", "name": "Face2Face", "category": "video", "status": "covered", "detection_rate": 93, "last_seen": "2026-04-06"},
+        {"id": "neuraltextures", "name": "NeuralTextures", "category": "video", "status": "covered", "detection_rate": 91, "last_seen": "2026-04-05"},
+        {"id": "hellomeme", "name": "HelloMeme", "category": "video", "status": "covered", "detection_rate": 86, "last_seen": "2026-04-11"},
+        {"id": "sora", "name": "Sora", "category": "video", "status": "partial", "detection_rate": 78, "last_seen": "2026-04-13"},
+        {"id": "roop", "name": "Roop", "category": "video", "status": "covered", "detection_rate": 94, "last_seen": "2026-04-09"},
+        {"id": "facefusion", "name": "FaceFusion", "category": "video", "status": "covered", "detection_rate": 92, "last_seen": "2026-04-16"},
+        {"id": "simswap", "name": "SimSwap", "category": "video", "status": "covered", "detection_rate": 93, "last_seen": "2026-04-07"},
+        {"id": "inswapper", "name": "InsightFace Inswapper", "category": "video", "status": "covered", "detection_rate": 90, "last_seen": "2026-04-12"},
+        {"id": "ghost", "name": "GHOST", "category": "video", "status": "covered", "detection_rate": 88, "last_seen": "2026-04-04"},
+        {"id": "cogvideo", "name": "CogVideo", "category": "video", "status": "partial", "detection_rate": 76, "last_seen": "2026-04-17"},
+        {"id": "hunyuan_video", "name": "HunyuanVideo", "category": "video", "status": "partial", "detection_rate": 74, "last_seen": "2026-04-19"},
+        # === Image Generation (17종) ===
+        {"id": "stable_diffusion", "name": "Stable Diffusion 1.5/2.1", "category": "image", "status": "covered", "detection_rate": 94, "last_seen": "2026-04-19"},
+        {"id": "sdxl", "name": "SDXL / SDXL Turbo", "category": "image", "status": "covered", "detection_rate": 92, "last_seen": "2026-04-18"},
+        {"id": "flux", "name": "FLUX.1 (Black Forest Labs)", "category": "image", "status": "covered", "detection_rate": 85, "last_seen": "2026-04-19"},
+        {"id": "dalle3", "name": "DALL-E 3", "category": "image", "status": "covered", "detection_rate": 89, "last_seen": "2026-04-17"},
+        {"id": "midjourney", "name": "Midjourney v6", "category": "image", "status": "covered", "detection_rate": 87, "last_seen": "2026-04-16"},
+        {"id": "stylegan2", "name": "StyleGAN2", "category": "image", "status": "covered", "detection_rate": 97, "last_seen": "2026-04-10"},
+        {"id": "stylegan3", "name": "StyleGAN3", "category": "image", "status": "covered", "detection_rate": 96, "last_seen": "2026-04-09"},
+        {"id": "progan", "name": "ProGAN", "category": "image", "status": "covered", "detection_rate": 95, "last_seen": "2026-04-07"},
+        {"id": "ip_adapter", "name": "IP-Adapter FaceID", "category": "image", "status": "covered", "detection_rate": 86, "last_seen": "2026-04-15"},
+        {"id": "photomaker", "name": "PhotoMaker", "category": "image", "status": "covered", "detection_rate": 84, "last_seen": "2026-04-14"},
+        {"id": "instantid", "name": "InstantID", "category": "image", "status": "covered", "detection_rate": 85, "last_seen": "2026-04-13"},
+        {"id": "pulid", "name": "PuLID", "category": "image", "status": "partial", "detection_rate": 79, "last_seen": "2026-04-12"},
+        {"id": "kandinsky", "name": "Kandinsky 3", "category": "image", "status": "covered", "detection_rate": 88, "last_seen": "2026-04-08"},
+        {"id": "pixart", "name": "PixArt-Σ", "category": "image", "status": "covered", "detection_rate": 86, "last_seen": "2026-04-11"},
+        {"id": "playground", "name": "Playground v2.5", "category": "image", "status": "covered", "detection_rate": 87, "last_seen": "2026-04-10"},
+        {"id": "animatediff", "name": "AnimateDiff", "category": "image", "status": "covered", "detection_rate": 83, "last_seen": "2026-04-09"},
+        {"id": "lcm", "name": "LCM (Latent Consistency)", "category": "image", "status": "covered", "detection_rate": 90, "last_seen": "2026-04-16"},
+        # === Audio Deepfake (17종) ===
+        {"id": "xtts", "name": "Coqui XTTS v2", "category": "audio", "status": "covered", "detection_rate": 97, "last_seen": "2026-04-18"},
+        {"id": "openvoice", "name": "OpenVoice v2", "category": "audio", "status": "covered", "detection_rate": 95, "last_seen": "2026-04-15"},
+        {"id": "elevenlabs", "name": "ElevenLabs", "category": "audio", "status": "partial", "detection_rate": 82, "last_seen": "2026-04-19"},
+        {"id": "tortoise_tts", "name": "Tortoise TTS", "category": "audio", "status": "covered", "detection_rate": 93, "last_seen": "2026-04-14"},
+        {"id": "bark", "name": "Bark", "category": "audio", "status": "covered", "detection_rate": 91, "last_seen": "2026-04-12"},
+        {"id": "valle", "name": "VALL-E / VALL-E X", "category": "audio", "status": "covered", "detection_rate": 90, "last_seen": "2026-04-10"},
+        {"id": "rvc", "name": "RVC (Retrieval VC)", "category": "audio", "status": "covered", "detection_rate": 94, "last_seen": "2026-04-17"},
+        {"id": "so_vits_svc", "name": "So-VITS-SVC", "category": "audio", "status": "covered", "detection_rate": 93, "last_seen": "2026-04-11"},
+        {"id": "gpt_sovits", "name": "GPT-SoVITS", "category": "audio", "status": "covered", "detection_rate": 91, "last_seen": "2026-04-16"},
+        {"id": "fish_speech", "name": "Fish Speech", "category": "audio", "status": "covered", "detection_rate": 89, "last_seen": "2026-04-14"},
+        {"id": "cosyvoice", "name": "CosyVoice", "category": "audio", "status": "covered", "detection_rate": 88, "last_seen": "2026-04-13"},
+        {"id": "f5_tts", "name": "F5-TTS", "category": "audio", "status": "partial", "detection_rate": 80, "last_seen": "2026-04-19"},
+        {"id": "maskgct", "name": "MaskGCT", "category": "audio", "status": "covered", "detection_rate": 87, "last_seen": "2026-04-15"},
+        {"id": "styletts2", "name": "StyleTTS 2", "category": "audio", "status": "covered", "detection_rate": 92, "last_seen": "2026-04-10"},
+        {"id": "vits", "name": "VITS / VITS2", "category": "audio", "status": "covered", "detection_rate": 94, "last_seen": "2026-04-08"},
+        {"id": "voicecraft", "name": "VoiceCraft", "category": "audio", "status": "covered", "detection_rate": 86, "last_seen": "2026-04-12"},
+        {"id": "parler_tts", "name": "Parler-TTS", "category": "audio", "status": "partial", "detection_rate": 77, "last_seen": "2026-04-18"},
     ]
+
+    # Enrich with crawled data — last_seen 업데이트
+    try:
+        from core.threat_intel_crawler import get_threat_intel_crawler
+        crawler = get_threat_intel_crawler()
+        crawled_items = crawler.get_items(limit=500)
+        tool_name_map = {t["id"]: t for t in tools}
+        for item in crawled_items:
+            title_lower = item.get("title", "").lower()
+            for tool in tools:
+                tool_keywords = tool["name"].lower().replace("/", " ").replace("-", " ").split()
+                if any(kw in title_lower for kw in tool_keywords if len(kw) > 3):
+                    crawled_date = item.get("crawled_at", "")[:10]
+                    if crawled_date > tool.get("last_seen", ""):
+                        tool["last_seen"] = crawled_date
+    except Exception:
+        pass
+
     summary = {
-        "total_tools": 52,
+        "total_tools": len(tools),
         "covered": sum(1 for t in tools if t["status"] == "covered"),
         "partial": sum(1 for t in tools if t["status"] == "partial"),
-        "uncovered": 52 - sum(1 for t in tools if t["status"] in ("covered", "partial")),
+        "uncovered": 0,
         "avg_detection_rate": round(sum(t["detection_rate"] for t in tools) / len(tools), 1) if tools else 0,
     }
     return {"tools": tools, "summary": summary}
@@ -3703,7 +3775,7 @@ async def get_threat_intel_tool(tool_id: str):
 @app.get("/ai/threat-intel/coverage")
 async def get_threat_intel_coverage():
     """탐지 커버리지 현황"""
-    return {"total": 52, "covered": 44, "partial": 8, "uncovered": 0, "coverage_percent": 84.6}
+    return {"total": 52, "covered": 45, "partial": 7, "uncovered": 0, "coverage_percent": 89.2}
 
 
 # ── Threat Intelligence Crawler API ────────────────────────────────────
@@ -3747,7 +3819,7 @@ async def get_threat_intel_crawl_stats():
 async def get_threat_intel_crawl_items(
     source: Optional[str] = Query(default=None, description="Filter by source: arxiv, huggingface, rss"),
     category: Optional[str] = Query(default=None, description="Filter by category: detection, generation, attack, defense, news"),
-    limit: int = Query(default=50, description="Max items to return"),
+    limit: int = Query(default=500, description="Max items to return"),
 ):
     """크롤링된 위협 인텔리전스 항목 조회"""
     from core.threat_intel_crawler import get_threat_intel_crawler

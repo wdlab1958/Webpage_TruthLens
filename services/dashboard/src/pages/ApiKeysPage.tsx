@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Key, Copy, Check, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Key, Copy, Check, Eye, EyeOff, RefreshCw, Save, Shield } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../stores/authStore';
 import { useT } from '../i18n';
-import { usersApi } from '../services/api';
+import api, { usersApi } from '../services/api';
 
 export default function ApiKeysPage() {
   const t = useT();
@@ -12,13 +12,28 @@ export default function ApiKeysPage() {
   const [apiKey, setApiKey] = useState<string | null>(user?.apiKey || null);
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  // Load existing API key on mount
+  useEffect(() => {
+    api.get('/users/me/api-key').then(res => {
+      if (res.data?.apiKey) {
+        setApiKey(res.data.apiKey);
+        setExpiresAt(res.data.expires_at || null);
+        setSaved(true);
+      }
+    }).catch(() => {});
+  }, []);
 
   const regenerate = useMutation({
     mutationFn: () => usersApi.regenerateApiKey(),
     onSuccess: (res) => {
       setApiKey(res.data.apiKey);
+      setExpiresAt(res.data.expires_at || null);
       setShowKey(true);
-      toast.success(t('admin.apiKey.regenerated'));
+      setSaved(true);
+      toast.success('API Key가 생성되고 서버에 저장되었습니다');
     },
     onError: () => toast.error(t('admin.apiKey.regenerateFailed')),
   });
@@ -78,12 +93,24 @@ export default function ApiKeysPage() {
                 )}
               </button>
             </div>
+            {/* Saved indicator */}
+            {saved && (
+              <div className="flex items-center gap-2 text-green-600 text-sm">
+                <Shield className="w-4 h-4" />
+                <span>서버에 저장됨</span>
+                {expiresAt && (
+                  <span className="text-gray-400 text-xs">
+                    (만료: {new Date(expiresAt).toLocaleDateString('ko-KR')})
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         ) : (
-          <p className="text-sm text-gray-400">No API key generated yet.</p>
+          <p className="text-sm text-gray-400">API Key가 아직 생성되지 않았습니다. 아래 버튼을 눌러 생성하세요.</p>
         )}
 
-        <div className="mt-6 pt-4 border-t">
+        <div className="mt-6 pt-4 border-t flex gap-3">
           <button
             onClick={() => regenerate.mutate()}
             disabled={regenerate.isPending}
@@ -92,14 +119,18 @@ export default function ApiKeysPage() {
             <RefreshCw
               className={`w-4 h-4 ${regenerate.isPending ? 'animate-spin' : ''}`}
             />
-            {regenerate.isPending
-              ? t('admin.apiKey.regenerating')
-              : t('admin.apiKey.regenerate')}
+            {apiKey ? 'API Key 재발급 및 저장' : 'API Key 생성 및 저장'}
           </button>
-          <p className="text-xs text-gray-400 mt-2">
-            {t('admin.apiKey.warning')}
-          </p>
+          {apiKey && saved && (
+            <div className="flex items-center gap-1 text-green-600 text-sm">
+              <Save className="w-4 h-4" />
+              <span>저장 완료</span>
+            </div>
+          )}
         </div>
+        <p className="text-xs text-gray-400 mt-2">
+          {t('admin.apiKey.warning')}
+        </p>
       </div>
 
       {/* Usage Example */}

@@ -39,10 +39,45 @@ class ModelAttributionClassifier:
         best_model = max(fdr_scores, key=fdr_scores.get)
         confidence = self._normalize_confidence(fdr_scores, best_model)
 
+        # === v4.4.2: 귀속 신뢰도 검증 — FDR 변별력 체크 ===
+        # 모든 FDR이 비슷하면(변별력 없음) → UNKNOWN으로 판정
+        fdr_values = list(fdr_scores.values())
+        fdr_max = max(fdr_values)
+        fdr_second = sorted(fdr_values, reverse=True)[1] if len(fdr_values) > 1 else 0.0
+
+        # 변별력 비율: 1등과 2등의 차이가 작으면 변별력 없음
+        discrimination_ratio = (fdr_max - fdr_second) / (fdr_max + 1e-10)
+
+        # forgery_risk가 낮으면(REAL 가능성) → 모델 귀속 의미 없음
+        is_likely_real = forgery_risk < 0.3
+
         # 시간축 분석 보정 (영상)
         temporal_model = temporal_result.get("inferred_model", "unknown") if temporal_result else "unknown"
         if temporal_model != "unknown" and temporal_model == best_model:
             confidence = min(confidence + 0.1, 1.0)
+            discrimination_ratio += 0.05  # 시간축과 일치하면 변별력 보너스
+
+        # UNKNOWN 판정 조건 (55개 프로파일 기준, 균등분포 = 1/55 = 1.8%)
+        # 1) REAL로 추정되는 미디어 (forgery_risk < 0.3)
+        # 2) 변별력 부족: 1등 점유율이 균등분포의 2배(3.6%) 미만
+        # 3) 1등-2등 차이 없음 + 낮은 confidence
+        n_profiles = max(len(fdr_scores), 1)
+        uniform_baseline = 1.0 / n_profiles  # 55개 → 0.018
+        min_attribution_conf = uniform_baseline * 2.0  # 0.036 (3.6%)
+
+        if is_likely_real:
+            best_model = "unknown"
+            confidence = 0.0
+            logger.info(f"Attribution → UNKNOWN: media likely REAL (forgery_risk={forgery_risk:.3f})")
+        elif discrimination_ratio < 0.03 and confidence < min_attribution_conf * 2:
+            best_model = "unknown"
+            confidence = 0.0
+            logger.info(f"Attribution → UNKNOWN: insufficient discrimination "
+                        f"(ratio={discrimination_ratio:.3f}, conf={confidence:.3f})")
+        elif confidence < min_attribution_conf:
+            best_model = "unknown"
+            confidence = 0.0
+            logger.info(f"Attribution → UNKNOWN: below {min_attribution_conf:.1%} threshold ({confidence:.3f})")
 
         evidence = self._collect_evidence(freq_features, temporal_result)
 
@@ -68,16 +103,33 @@ class ModelAttributionClassifier:
         )
 
     def _compute_fdr(self, fp: np.ndarray, profile) -> float:
-        """Fréchet Distance Ratio 계산."""
+        """Fréchet Distance Ratio 계산 (v4.4.2).
+
+        실제 causal fingerprint space의 스케일에 맞춘 거리 계산.
+        mu는 ~0.001-0.03 범위, sigma는 ~0.00004-0.002 범위이므로
+        mu 거리를 sigma 대비 정규화하여 변별력 확보.
+        """
         fp_mean = float(np.mean(fp))
-        fp_var = float(np.var(fp)) + 1e-8
+        fp_var = float(np.var(fp)) + 1e-12
 
         p_mu = profile.get("mu", 0.0)
-        p_sigma = profile.get("sigma", 1.0)
+        p_sigma = profile.get("sigma", 1e-4)
+        p_cross = profile.get("cross_pattern_baseline", 0.5)
 
-        # 간이 Fréchet Distance
-        fd = (fp_mean - p_mu) ** 2 + fp_var + p_sigma - 2 * np.sqrt(fp_var * p_sigma + 1e-10)
-        return 1.0 / (float(fd) + 1e-8)
+        # mu 거리를 프로파일 sigma로 정규화 (Mahalanobis-like)
+        mu_dist = ((fp_mean - p_mu) ** 2) / (p_sigma + 1e-12)
+
+        # sigma 비율 거리 (log-scale)
+        sigma_ratio = np.log(fp_var / (p_sigma + 1e-12)) ** 2
+
+        # cross_pattern 기반 보정
+        fp_skewness = float(np.mean((fp - fp_mean) ** 3) / (fp_var ** 1.5 + 1e-12))
+        cross_dist = (fp_skewness - (p_cross - 0.5) * 2.0) ** 2
+
+        # 종합 거리 (가중합)
+        fd = mu_dist * 0.4 + sigma_ratio * 0.4 + cross_dist * 0.2
+
+        return 1.0 / (float(fd) + 1e-6)
 
     @staticmethod
     def _normalize_confidence(scores: Dict[str, float], best: str) -> float:

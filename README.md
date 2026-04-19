@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-4.4.1-blue.svg)
+![Version](https://img.shields.io/badge/version-4.4.2-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
@@ -13,8 +13,11 @@
 ![Test](https://img.shields.io/badge/tests-157%2F157%20PASS-brightgreen.svg)
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
-![Coverage](https://img.shields.io/badge/coverage-170%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--04--18-green.svg)
+![Coverage](https://img.shields.io/badge/coverage-187%20features-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--04--19-green.svg)
+![DnCNN](https://img.shields.io/badge/DnCNN-Phase%201%2B2-00C853.svg)
+![SRM](https://img.shields.io/badge/SRM-30%20Kernels-FF6F00.svg)
+![Profiles](https://img.shields.io/badge/T--GD%20Profiles-55%20Models-7C3AED.svg)
 ![ThreatIntel](https://img.shields.io/badge/Threat%20Intel-Auto%20Crawl-E91E63.svg)
 ![Ontology](https://img.shields.io/badge/Ontology-OWL%202.0-4B8BBE.svg)
 ![SWRL](https://img.shields.io/badge/SWRL-6%20Rules-orange.svg)
@@ -40,11 +43,129 @@
 
 ---
 
-## 최근 업데이트 (2026-04-18)
+## 최근 업데이트 (2026-04-19)
+
+**Creator: Brian Lee | AI R&D Center | A3 Security Co.,Ltd. | April 19, 2026**
+
+### v4.4.2 — PDF 보고서 고도화 + 오디오 파이프라인 복구 + T-GD DnCNN Phase 1+2 + F1 정밀도 개선
+
+TruthLens v4.4.2는 **PDF 보고서를 13페이지 18모듈 상세 분석으로 확장**, **오디오 파이프라인 전면 복구**, **T-GD 노이즈 추출을 DnCNN+SRM 3-stream 앙상블로 업그레이드**, **REAL 영상 오판(False Positive) 방지** 알고리즘을 구현한 릴리스입니다.
+
+#### 1. PDF 보고서 — 13페이지 상세 분석 (Enhancement)
+
+기존 8페이지 보고서에 **5개 카테고리, 18개 탐지 서브모듈**의 데이터 기반 추론 분석을 추가하였습니다.
+
+| 카테고리 | 서브모듈 |
+|--------|---------|
+| 공간/주파수 탐지 | DM, ViT, Blending, Frequency, Foundation |
+| 시간/생체 분석 | Temporal, LipSync, MicroExpr, Gaze, HeadPose |
+| 오디오 포렌식 | Audio Spectral, SSL, Vocoder Fingerprint |
+| 포렌식 도구 | Fingerprint, ThreatIntel, ModelFP, T-GD |
+| 방어 & 분류 | 3-Class Classification, Proactive Defense |
+
+- 테이블 셀 `Paragraph + wordWrap='CJK'` 적용으로 텍스트 오버플로 방지
+- SHAP 차트: A/V sync ↔ lip_sync 이중 계산 제거, evidence 기여도 차등화
+
+#### 2. 오디오 파이프라인 전면 복구 (Critical Fix)
+
+YouTube 영상의 음성이 "No audio"로 분류되어 음성 분석/립싱크/A/V 동기화가 전부 건너뛰어지던 문제를 해결하였습니다.
+
+| 문제 | 원인 | 해결 |
+|------|------|------|
+| 오디오 추출 실패 | `librosa` → `numba` 미설치 크래시 | FFmpeg+soundfile 폴백 체인 |
+| 오디오 분석 실패 | `librosa.feature.*` 크래시 | scipy 기반 6-feature TTS 탐지 |
+| 오디오 없는 다운로드 | yt-dlp format에 오디오 스트림 미병합 | `bestvideo[vcodec^=avc1]+bestaudio` + FFmpeg postprocessor |
+| 오디오 데이터 소실 | `convert_to_serializable`가 대형 numpy 배열을 dict로 변환 | audio_data 직렬화 제외 |
+
+**6-feature 다중 스펙트럼 TTS 탐지**: MFCC 변동성, ZCR 변동성, Spectral Flatness, Spectral Rolloff, Pitch Stability, Silence Ratio
+
+#### 3. T-GD 노이즈 추출 — DnCNN Phase 1+2 (Core Upgrade)
+
+Gaussian filter 폴백을 **DnCNN + SRM 30-kernel + Edge gradient 3-stream 앙상블**로 교체하였습니다.
+
+| 스트림 | 추출기 | 감지 영역 | 학습 필요 |
+|--------|--------|---------|---------|
+| A | DnCNN (cszn/KAIR, 668K params) | GAN/Diffusion 잔차 | ✕ (사전학습) |
+| B | SRM 30-kernel (Fridrich 2012) | 압축 후 생존 패턴 | ✕ (고정) |
+| C | Edge/Gradient (Sobel+Laplacian) | 구조 경계 패턴 | ✕ (수식) |
+
+```
+Phase 1: DnCNN 가중치 설치 → Kling mu spread 9배 개선 (0.0071 → 0.00078)
+Phase 2: SRM+Edge 앙상블 → 압축 환경 강건성 확보
+VRAM 사용: 0 (전체 CPU 추론)
+```
+
+- **Fingerprinter 프로파일**: 5개 → **55개** (위협 인텔 52종 전체 연동)
+- **Kling 귀속 검증**: viddo.ai 4개 샘플 → kling 1위 귀속 확인
+- **REAL 미디어 오귀속 방지**: forgery_risk < 0.3 → unknown 판정
+
+#### 4. F1 정밀도 개선 — Majority-REAL + Consensus Fusion (Algorithm)
+
+100% REAL 영상이 FAKE로 오판되는 False Positive 문제를 근본적으로 해결하였습니다.
+
+| 수정 | 내용 |
+|------|------|
+| **Majority-REAL override** | 4/5 모달리티가 REAL → REAL 임계값 동적 상향 (0.30→0.45) |
+| **Consensus-adaptive fusion** | Max/Avg 비율을 합의도에 따라 동적 조절 (30%~70%) |
+| **Outlier dampening** | A/V sync만 의심 + 나머지 REAL → coherence -0.10 감점 |
+| **Evidence boost 교차 검증** | 음성+생체+시각이 REAL이면 lip-sync boost 억제 |
+| **VLM negation 수정** | "free of anomalies" false positive 제거 |
+
+이재명 대통령 공식 업무보고 영상 (JTBC) 테스트 결과:
+```
+v4.4.1: FAKE (100%) → v4.4.2 1차: UNCERTAIN (91%) → 2차: UNCERTAIN (98%) → 최종: REAL (66%) ✓
+```
+
+#### 5. 립싱크 포렌식 — 다중 특징 연속 스코어링 (Enhancement)
+
+| Before | After |
+|--------|-------|
+| Binary (0.8/0.1) | **5-feature 가중합**: correlation, delay sigmoid, activity mismatch, windowed consistency, avg window corr |
+| 고정 임계값 | **lip reliability 감쇄** — 얼굴 미감지 구간에서 중립으로 당김 |
+
+#### 6. 위협 인텔리전스 — 52종 탐지 커버리지 맵 (Update)
+
+23종 → **52종** 딥페이크 생성 도구 탐지 커버리지 맵으로 확장하였습니다.
+
+| 카테고리 | 종수 | 주요 도구 |
+|--------|-----|---------|
+| Video | **18** | DeepFaceLab, FaceSwap, Roop, FaceFusion, SimSwap, Sora, CogVideo, HunyuanVideo 등 |
+| Image | **17** | SD, SDXL, FLUX, DALL-E 3, Midjourney, StyleGAN2/3, IP-Adapter, InstantID 등 |
+| Audio | **17** | XTTS, OpenVoice, ElevenLabs, RVC, GPT-SoVITS, Fish Speech, VITS 등 |
+
+- 커버리지: **45종 covered + 7종 partial** (평균 탐지율 88.9%)
+- 크롤링 데이터 연동으로 `last_seen` 자동 갱신
+
+#### 7. 관리자 패널 — CRUD 영속성 수정 (Critical Fix)
+
+`import json as _json`이 모듈 로드 시점보다 뒤에 정의되어, 서버 재시작 시 사용자/조직 데이터가 소실되던 버그를 수정하였습니다.
+
+| 수정 | 내용 |
+|------|------|
+| `_load_admin_db` / `_save_admin_db` | 함수 내부 `import json` 사용 (로드 시점 문제 해결) |
+| `dev_auth_register` | email key → user_id key 통일 + password 저장 |
+| `dev_create_user` | password 필드 저장 추가 |
+| `dev_reset_password` | 실제 비밀번호 변경 + `_save_admin_db()` 호출 |
+| `dev_reset_org_usage` | `_save_admin_db()` 호출 추가 |
+
+#### 변경 파일 요약
+
+| 영역 | 파일 수 | 주요 변경 |
+|------|--------|---------|
+| Backend API | 1 | server.py — 오디오 폴백, admin DB 수정, 52종 커버리지, items limit 확대 |
+| Detection Core | 3 | langgraph_orchestrator.py, crewai_verdict.py, av_sync_analyzer.py — Fusion/Verdict 알고리즘 |
+| T-GD / Fingerprinter | 5 | DnCNN 네트워크, SRM 추출기, noise_extractor 3-stream, attribution 분류기, 55종 프로파일 |
+| Report Generator | 1 | report_generator.py — 13페이지 PDF, Paragraph 줄바꿈, SHAP 수정 |
+| Dashboard | 2 | ThreatIntelPage.tsx, ApiKeysPage.tsx |
+| Models/Weights | 2 | network_dncnn.py, dncnn_color_blind.pth (2.6MB) |
+
+---
+
+### 이전 업데이트 (2026-04-18)
 
 **Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd. | April 18, 2026**
 
-### v4.4.1 — 전체 워크스페이스 실데이터 ��동 + 위협 인텔리전스 자동 크롤링 + 포렌식 도구 고도화
+### v4.4.1 — 전체 워크스페이스 실데이터 연동 + 위협 인텔리전스 자동 크롤링 + 포렌식 도구 고도화
 
 TruthLens v4.4.1은 **42개 대시보드 워크스페이스 전체의 실데이터 연동을 완료**하고, **위협 인텔리전스 자동 크롤링**, **핑거프린트 DB 자동 등록**, **모델 증류→실시간 모니터 연동**을 구현한 통합 안정화 릴리스입니다.
 

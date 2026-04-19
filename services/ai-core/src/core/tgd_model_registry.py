@@ -429,6 +429,82 @@ class TGDModelRegistry:
         mid = self._name_index.get(name)
         return self._registry.get(mid) if mid is not None else None
 
+    def add_model(self, name: str, family: str, organization: str,
+                  release_date: str = "", modality: str = "image",
+                  legal_category: str = "Open-Source",
+                  known_artifacts: List[str] = None) -> int:
+        """동적으로 모델을 레지스트리에 추가. 중복이면 기존 ID 반환."""
+        # Duplicate check by name
+        for mid, m in self._registry.items():
+            if m.name.lower() == name.lower():
+                return mid  # Already exists
+
+        new_id = max(self._registry.keys(), default=0) + 1
+        entry = GenerativeModelEntry(
+            id=new_id, name=name, family=family, organization=organization,
+            release_date=release_date, modality=modality,
+            legal_category=legal_category,
+            known_artifacts=known_artifacts or [],
+        )
+        self._registry[new_id] = entry
+        if family not in self._family_index:
+            self._family_index[family] = []
+        self._family_index[family].append(new_id)
+        return new_id
+
+    def ingest_from_crawl(self, crawl_items: List[Dict]) -> int:
+        """크롤링된 위협 인텔리전스 항목에서 생성 모델을 레지스트리에 추가."""
+        added = 0
+        for item in crawl_items:
+            source = item.get("source", "")
+            category = item.get("category", "")
+            title = item.get("title", "")
+            tags = item.get("tags", [])
+
+            # Only add generation/model category from HuggingFace
+            if source != "huggingface" or category not in ("generation", "model"):
+                continue
+
+            # Determine family from tags
+            if any("diffusion" in t.lower() for t in tags + [title]):
+                family = "Diffusion-UNet"
+            elif any("gan" in t.lower() for t in tags):
+                family = "GAN-StyleGAN"
+            elif any("tts" in t.lower() or "text-to-speech" in t.lower() for t in tags + [title]):
+                family = "TTS-Neural"
+            elif any("voice" in t.lower() or "audio" in t.lower() for t in tags + [title]):
+                family = "AudioGAN"
+            else:
+                family = "Hybrid"
+
+            # Determine modality
+            pipeline_tag = ""
+            for tag in tags:
+                if tag in ("text-to-image", "image-to-image"):
+                    pipeline_tag = "image"
+                elif tag in ("text-to-video", "image-to-video"):
+                    pipeline_tag = "video"
+                elif tag in ("text-to-speech", "text-to-audio"):
+                    pipeline_tag = "audio"
+
+            modality = pipeline_tag or "image"
+            org = title.split("/")[0] if "/" in title else "Community"
+
+            mid = self.add_model(
+                name=title,
+                family=family,
+                organization=org,
+                modality=modality,
+                legal_category="Open-Source",
+                known_artifacts=["crawled_from_huggingface"],
+            )
+            if mid > 500:  # New addition (IDs > 500 are new)
+                added += 1
+
+        if added > 0:
+            logger.info(f"TGD Registry: {added} models added from crawl (total: {len(self._registry)})")
+        return added
+
     def get_all_models(self) -> List[GenerativeModelEntry]:
         """전체 모델 목록 반환."""
         return sorted(self._registry.values(), key=lambda m: m.name.lower())
