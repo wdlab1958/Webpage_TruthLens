@@ -183,6 +183,8 @@ class CrewAIVerdictSystem:
                 'unable to analyze', 'image not provided', 'cannot determine',
                 'compression artifact', 'encoding artifact', 'video artifact',
                 'moderate block', 'slight',
+                'common artifact of', 'which is a common', 'could be',
+                'no visible', 'no significant', 'appears natural',
             ]
             negation_prefixes = ['no ', 'not ', 'no_', 'without ', 'none ', "doesn't ", "don't ",
                                   "isn't ", "aren't ", "free of ", "absence of ", "lack of ",
@@ -238,14 +240,28 @@ class CrewAIVerdictSystem:
             if audio_prob > 0.6:
                 evidence.append({"type": "audio", "finding": f"Audio anomaly detected (score: {audio_prob:.2f})", "severity": "MEDIUM"})
 
-        # Biological evidence
+        # Biological evidence — validity 기반 신뢰도 체크
         if bio := state.get("biological_result"):
             if not bio.get("skipped"):
                 bio_prob = bio.get("fake_probability", 0.5)
-                if bio_prob >= 0.7:
+                bio_validity = bio.get("physiological_validity", {})
+                bio_confidence = bio_validity.get("confidence", 0.5) if isinstance(bio_validity, dict) else 0.5
+                rppg_info = bio.get("rppg", {})
+                rppg_valid = rppg_info.get("is_valid", True) if isinstance(rppg_info, dict) else True
+
+                # v4.4.2: bio_confidence가 낮으면 boost를 억제
+                # rPPG 실패(짧은 영상, SNR 낮음)는 "분석 불가"이지 "FAKE 증거"가 아님
+                bio_reliable = bio_confidence >= 0.40 and (rppg_valid or bio_confidence >= 0.60)
+
+                if bio_prob >= 0.7 and bio_reliable:
                     evidence_boost += 0.12
                     evidence.append({"type": "biological", "finding": f"Biological signals indicate manipulation (score: {bio_prob:.2f})", "severity": "HIGH"})
-                elif bio_prob >= 0.5:
+                elif bio_prob >= 0.7 and not bio_reliable:
+                    # 높은 의심이지만 분석 신뢰도 낮음 → 약한 boost + LOW severity
+                    evidence_boost += 0.03
+                    evidence.append({"type": "biological", "finding": f"Biological signals suspicious but low reliability (score: {bio_prob:.2f}, validity: {bio_confidence:.0%})", "severity": "LOW"})
+                    logger.info(f"Bio evidence dampened: prob={bio_prob:.2f} but validity={bio_confidence:.2f}, rPPG_valid={rppg_valid}")
+                elif bio_prob >= 0.5 and bio_reliable:
                     evidence_boost += 0.06
                     evidence.append({"type": "biological", "finding": f"Biological signals moderately suspicious (score: {bio_prob:.2f})", "severity": "MEDIUM"})
                 if anomalies := bio.get("eye_blink", {}).get("anomalies"):

@@ -341,12 +341,30 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
         }
         validity = detector.verify_physiological_norms(all_results)
 
-        # Cap biological fake_probability at 0.75 max
-        # Rationale: biological signals alone are never conclusive —
-        # real humans can intentionally not blink, and rPPG may fail
-        # due to lighting/camera conditions, not manipulation.
-        raw_bio_prob = float(1.0 - validity["confidence"])
-        bio_fake_prob = min(raw_bio_prob, 0.75)
+        # v4.4.2: 생체 분석 신뢰도 기반 fake_probability 산출
+        # validity["confidence"]가 낮은 것은 "FAKE"가 아니라 "분석 불가"를 의미할 수 있음
+        # rPPG 실패(짧은 영상, 조명 불량, 스마트폰 촬영) + 깜빡임 표본 부족 → validity 낮음
+        # 이를 "FAKE 의심"으로 전환하면 False Positive 발생
+        bio_confidence = float(validity.get("confidence", 0.5))
+        rppg_valid = bool(rppg_result.is_valid) if rppg_result else False
+        rppg_snr = float(rppg_result.snr) if rppg_result else -100.0
+        blink_valid = blink_result.get("is_valid", True) if isinstance(blink_result, dict) else True
+
+        if bio_confidence < 0.30 and not rppg_valid:
+            # 생체 분석 신뢰도 매우 낮음 + rPPG 실패 → 분석 불가로 처리
+            # 짧은 영상, 스마트폰 촬영, 조명 불량 등 → FAKE가 아님
+            bio_fake_prob = 0.35  # 중립 이하 (분석 불가 = 의심 근거 아님)
+            logger.info(f"Bio analysis low confidence ({bio_confidence:.2f}), "
+                        f"rPPG invalid (SNR={rppg_snr:.1f}dB) → dampened to {bio_fake_prob}")
+        elif bio_confidence < 0.50:
+            # 중간 신뢰도 → 약한 의심만
+            raw_bio_prob = float(1.0 - bio_confidence)
+            bio_fake_prob = min(raw_bio_prob * 0.7 + 0.15, 0.60)  # 최대 0.60
+            logger.info(f"Bio analysis moderate confidence ({bio_confidence:.2f}) → {bio_fake_prob:.2f}")
+        else:
+            # 높은 신뢰도 → 기존 로직 (cap at 0.75)
+            raw_bio_prob = float(1.0 - bio_confidence)
+            bio_fake_prob = min(raw_bio_prob, 0.75)
 
         biological_result = {
             "eye_blink": blink_result,
@@ -355,7 +373,6 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
                 "hrv": float(rppg_result.hrv),
                 "snr": float(rppg_result.snr),
                 "is_valid": bool(rppg_result.is_valid),
-                # Include raw signal for rPPG waveform visualization in PDF report
                 "signal": rppg_result.signal if rppg_result.signal is not None else [],
             },
             "physiological_validity": validity,
