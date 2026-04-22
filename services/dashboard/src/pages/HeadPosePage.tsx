@@ -108,8 +108,9 @@ export default function HeadPosePage() {
     );
   };
 
-  const scoreColor = (s: number) => (s >= 0.7 ? 'text-green-500' : s >= 0.4 ? 'text-yellow-500' : 'text-red-500');
-  const anomalyColor = (s: number) => (s >= 0.3 ? 'text-red-500' : s >= 0.15 ? 'text-yellow-500' : 'text-green-500');
+  // 통일 기준: P(fake) 방향 — 높을수록 빨강 (0.4/0.7)
+  const scoreColor = (s: number) => (s >= 0.7 ? 'text-red-500' : s >= 0.4 ? 'text-yellow-500' : 'text-green-500');
+  const anomalyColor = scoreColor;
 
   const severityBadge = (s: string) => {
     const colors: Record<string, string> = {
@@ -225,7 +226,7 @@ export default function HeadPosePage() {
             <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="w-[22%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[22%] px-4 py-3 text-left">파일명 / Video ID</th>
                   <th className="w-[13%] px-4 py-3 text-right">관성 점수</th>
                   <th className="w-[15%] px-4 py-3 text-right">포즈-표정 상관</th>
                   <th className="w-[12%] px-4 py-3 text-right">Jerk 이상</th>

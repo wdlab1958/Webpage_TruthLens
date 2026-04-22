@@ -216,7 +216,7 @@ export default function AudioSSLPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700">
                 <tr>
-                  {['파일명', 'Wav2Vec2', 'HuBERT', 'WavLM', 'TDNN-AMFF', 'CNN-LSTM-GRU', 'Ensemble', '판정', ''].map((h) => (
+                  {['파일명 / Video ID', 'Wav2Vec2', 'HuBERT', 'WavLM', 'TDNN-AMFF', 'CNN-LSTM-GRU', 'Ensemble', '판정', ''].map((h) => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">{h}</th>
                   ))}
                 </tr>

@@ -172,7 +172,7 @@ export default function VocoderIdPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="파일명 또는 보코더 검색..."
+              placeholder="파일명 / Video ID 또는 보코더 검색..."
               className="w-full pl-10 pr-4 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-rose-500 focus:outline-none"
             />
           </div>
@@ -184,7 +184,7 @@ export default function VocoderIdPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700">
                 <tr>
-                  {['파일명', '식별 보코더', '신뢰도', 'TTS 시스템', 'Spectral Tilt', 'Harmonic Dist.', 'CM Score', '판정', ''].map((h) => (
+                  {['파일명 / Video ID', '식별 보코더', '신뢰도', 'TTS 시스템', 'Spectral Tilt', 'Harmonic Dist.', 'CM Score', '판정', ''].map((h) => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">{h}</th>
                   ))}
                 </tr>

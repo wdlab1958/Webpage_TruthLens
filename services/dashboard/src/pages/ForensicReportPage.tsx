@@ -131,7 +131,7 @@ function SummarySection({ data }: { data: Record<string, unknown> }) {
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm">
         <div>
-          <span className="text-gray-500 dark:text-gray-400">파일명</span>
+          <span className="text-gray-500 dark:text-gray-400">파일명 / Video ID</span>
           <p className="font-medium text-gray-900 dark:text-white truncate">{String(data.filename ?? '-')}</p>
         </div>
         <div>

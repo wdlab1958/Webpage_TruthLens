@@ -164,7 +164,7 @@ export default function LipForensicsPage() {
 
         {/* Tool Detection Cards */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-5 mb-6">
-          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">대응 도구별 탐지율</h2>
+          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">대응 도구별 탐지 건수</h2>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {LIP_TOOLS.map((tool) => {
               const det = toolStatsMap[tool];
@@ -189,7 +189,7 @@ export default function LipForensicsPage() {
             <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="w-[20%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[20%] px-4 py-3 text-left">파일명 / Video ID</th>
                   <th className="w-[12%] px-4 py-3 text-right">LipForensics</th>
                   <th className="w-[11%] px-4 py-3 text-right">SyncNet</th>
                   <th className="w-[12%] px-4 py-3 text-right">Transformer</th>

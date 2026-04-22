@@ -317,7 +317,7 @@ export default function ProactiveDefensePage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700">
                 <tr>
-                  {['파일명', '적용 모델', 'PSNR', 'SSIM', '교란 강도', '상태', '시간', ''].map((h) => (
+                  {['파일명 / Video ID', '적용 모델', 'PSNR', 'SSIM', '교란 강도', '상태', '시간', ''].map((h) => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">{h}</th>
                   ))}
                 </tr>

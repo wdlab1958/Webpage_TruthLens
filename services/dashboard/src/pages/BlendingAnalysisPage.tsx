@@ -84,10 +84,10 @@ export default function BlendingAnalysisPage() {
   };
 
   const intensityColor = (value: number) => {
-    if (value > 0.8) return 'bg-red-500';
-    if (value > 0.6) return 'bg-orange-400';
-    if (value > 0.4) return 'bg-yellow-400';
-    if (value > 0.2) return 'bg-sky-400';
+    if (value >= 0.7) return 'bg-red-500';
+    if (value >= 0.55) return 'bg-orange-400';
+    if (value >= 0.4) return 'bg-yellow-400';
+    if (value >= 0.2) return 'bg-sky-400';
     return 'bg-gray-200 dark:bg-gray-700';
   };
 
@@ -181,7 +181,7 @@ export default function BlendingAnalysisPage() {
               <tr>
                 <th colSpan={9} className="p-0">
                   <div className="flex items-center px-4 py-3">
-                    <div className="flex-1 text-left font-medium text-gray-600 dark:text-gray-300">파일명</div>
+                    <div className="flex-1 text-left font-medium text-gray-600 dark:text-gray-300">파일명 / Video ID</div>
                     <div className="w-24 text-center font-medium text-gray-600 dark:text-gray-300">날짜</div>
                     <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">LAA-Net</div>
                     <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">Boundary</div>

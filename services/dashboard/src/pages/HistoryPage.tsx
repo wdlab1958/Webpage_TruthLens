@@ -11,6 +11,7 @@ interface HistoryItem {
   id: string;
   job_id: string;
   media_type: string;
+  file_name?: string;
   verdict: string;
   confidence: number;
   created_at: string;
@@ -192,6 +193,7 @@ export default function HistoryPage() {
         <table className="w-full">
           <thead className="bg-gray-50">
             <tr>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">파일명 / Video ID</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('history.columns.date')}</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('history.columns.type')}</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('history.columns.verdict')}</th>
@@ -203,19 +205,22 @@ export default function HistoryPage() {
           <tbody className="divide-y divide-gray-100">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
+                <td colSpan={7} className="px-6 py-12 text-center text-gray-400">
                   {t('history.loading')}
                 </td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
+                <td colSpan={7} className="px-6 py-12 text-center text-gray-400">
                   {t('history.empty')}
                 </td>
               </tr>
             ) : (
               items.map((item) => (
                 <tr key={item.id} className="hover:bg-gray-50">
+                  <td className="px-6 py-4 text-sm font-medium text-gray-900 max-w-[200px] truncate" title={item.file_name || item.id}>
+                    {item.file_name || item.id.slice(0, 12)}
+                  </td>
                   <td
                     className="px-6 py-4 text-sm text-gray-600 cursor-pointer"
                     onClick={() => navigate(`/results/${item.job_id}`)}

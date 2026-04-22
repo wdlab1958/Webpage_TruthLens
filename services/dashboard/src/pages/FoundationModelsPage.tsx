@@ -228,7 +228,7 @@ export default function FoundationModelsPage() {
               <tr>
                 <th colSpan={8} className="p-0">
                   <div className="flex items-center px-4 py-3">
-                    <div className="flex-1 text-left font-medium text-gray-600 dark:text-gray-300">파일명</div>
+                    <div className="flex-1 text-left font-medium text-gray-600 dark:text-gray-300">파일명 / Video ID</div>
                     <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">UniFD</div>
                     <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">LNCLIP-DF</div>
                     <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">DINOv2</div>

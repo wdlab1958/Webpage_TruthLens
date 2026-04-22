@@ -64,6 +64,7 @@ const AU_DESCRIPTIONS: Record<number, string> = {
   6: '볼 올림', 7: '눈꺼풀 조임', 9: '코 주름',
   10: '윗입술 올림', 12: '입꼬리 올림', 14: '보조개',
   15: '입꼬리 내림', 17: '턱 올림', 20: '입술 늘림',
+  25: '입술 벌림', 26: '턱 벌림', 43: '눈 감기', 45: '눈 깜빡임',
 };
 
 export default function MicroExpressionPage() {
@@ -193,7 +194,7 @@ export default function MicroExpressionPage() {
             <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="w-[24%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[24%] px-4 py-3 text-left">파일명 / Video ID</th>
                   <th className="w-[13%] px-4 py-3 text-right">AU 일관성</th>
                   <th className="w-[13%] px-4 py-3 text-right">감정 전이</th>
                   <th className="w-[13%] px-4 py-3 text-right">미세표정 수</th>

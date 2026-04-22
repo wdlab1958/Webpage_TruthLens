@@ -216,7 +216,7 @@ export default function GazeAnalysisPage() {
             <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="w-[20%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[20%] px-4 py-3 text-left">파일명 / Video ID</th>
                   <th className="w-[12%] px-4 py-3 text-right">반사광 대칭</th>
                   <th className="w-[12%] px-4 py-3 text-right">시선 일관성</th>
                   <th className="w-[12%] px-4 py-3 text-right">홍채 텍스처</th>

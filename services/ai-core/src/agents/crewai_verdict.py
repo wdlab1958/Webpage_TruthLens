@@ -325,18 +325,26 @@ class CrewAIVerdictSystem:
         if active_modality_count <= 1 and evidence_boost > 0.05:
             logger.info(f"Single-modality: capping evidence_boost={evidence_boost:.3f} -> 0.05")
             evidence_boost = 0.05
+        # v4.4.3: Cap total evidence boost — prevents accumulated MEDIUM evidence
+        # from flipping UNCERTAIN fusion to FAKE. Max boost = 0.10.
+        max_boost = 0.10
+        if evidence_boost > max_boost:
+            logger.info(f"Evidence boost capped: {evidence_boost:.3f} -> {max_boost}")
+            evidence_boost = max_boost
         adjusted_prob = min(final_prob + evidence_boost, 1.0)
 
         # Evidence-aware decision boundaries
+        # v4.4.3: Calibrated thresholds for smartphone video FP reduction
+        # FAKE raised to 0.60, REAL raised to 0.40
         if active_modality_count <= 1:
-            fake_threshold = 0.62
-            real_threshold = 0.28
+            fake_threshold = 0.65
+            real_threshold = 0.30
         elif active_modality_count <= 2:
-            fake_threshold = 0.55
-            real_threshold = 0.30
+            fake_threshold = 0.60
+            real_threshold = 0.35
         else:
-            fake_threshold = 0.50
-            real_threshold = 0.30
+            fake_threshold = 0.60
+            real_threshold = 0.40
 
         # v4.4.2: Majority-REAL override — 다수 모달리티가 확실히 REAL이면
         # 단일 outlier에 의한 UNCERTAIN을 방지하고 REAL 임계값을 동적 상향

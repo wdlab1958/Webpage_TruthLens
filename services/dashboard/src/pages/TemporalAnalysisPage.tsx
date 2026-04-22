@@ -174,7 +174,7 @@ export default function TemporalAnalysisPage() {
             <table className="w-full text-sm table-fixed">
               <thead className="bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="w-[22%] px-4 py-3 text-left">파일명</th>
+                  <th className="w-[22%] px-4 py-3 text-left">파일명 / Video ID</th>
                   <th className="w-[11%] px-4 py-3 text-right">VideoMAE</th>
                   <th className="w-[11%] px-4 py-3 text-right">TALL</th>
                   <th className="w-[11%] px-4 py-3 text-right">VAST</th>

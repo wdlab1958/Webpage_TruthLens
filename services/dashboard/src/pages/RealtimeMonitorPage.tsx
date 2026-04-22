@@ -28,6 +28,122 @@ import toast from 'react-hot-toast';
 import api, { getErrorMessage } from '../services/api';
 import clsx from 'clsx';
 
+/* ── MediaPipe FaceMesh Tesselation — 468-point triangulated grid ───── */
+// Face contour connections
+const FACE_OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const LEFT_EYE = [33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246];
+const RIGHT_EYE = [362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398];
+const LEFT_EYEBROW = [70,63,105,66,107,55,65,52,53,46];
+const RIGHT_EYEBROW = [300,293,334,296,336,285,295,282,283,276];
+const LIPS_OUTER = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+const LIPS_INNER = [78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
+const NOSE_BRIDGE = [168,6,197,195,5,4,1,19];
+const NOSE_TIP = [1,2,98,327,168];
+const NOSE_BOTTOM = [98,60,75,59,166,219,218,237,44,1,274,457,438,439,399,327];
+// Triangulated mesh edges — MediaPipe canonical tesselation (key subset for performance)
+const MESH_EDGES: [number,number][] = [
+  // Forehead horizontal
+  [10,109],[109,67],[67,103],[103,54],[54,21],[21,162],[162,127],
+  [10,338],[338,297],[297,332],[332,284],[284,251],[251,389],
+  // Forehead to eyes
+  [109,69],[69,104],[104,68],[68,71],[71,21],
+  [338,299],[299,333],[333,298],[298,301],[301,251],
+  // Left eye area
+  [33,246],[246,161],[161,160],[160,159],[159,158],[158,157],[157,173],[173,133],
+  [33,130],[130,25],[25,110],[110,24],[24,23],[23,22],[22,26],[26,112],
+  [130,247],[247,30],[30,29],[29,27],[27,28],[28,56],[56,190],
+  // Right eye area
+  [362,398],[398,384],[384,385],[385,386],[386,387],[387,388],[388,466],[466,263],
+  [362,359],[359,255],[255,339],[339,254],[254,253],[253,252],[252,256],[256,341],
+  [359,467],[467,260],[260,259],[259,257],[257,258],[258,286],[286,414],
+  // Nose structure
+  [168,6],[6,197],[197,195],[195,5],[5,4],[4,1],
+  [6,122],[122,196],[196,3],[3,51],[51,45],[45,44],[44,1],
+  [6,351],[351,419],[419,248],[248,281],[281,275],[275,274],[274,1],
+  // Nose sides
+  [45,220],[220,115],[115,48],[48,64],[64,98],
+  [275,440],[440,344],[344,278],[278,294],[294,327],
+  // Mouth area
+  [61,185],[185,40],[40,39],[39,37],[37,0],[0,267],[267,269],[269,270],[270,409],[409,291],
+  [61,146],[146,91],[91,181],[181,84],[84,17],[17,314],[314,405],[405,321],[321,375],[375,291],
+  [78,191],[191,80],[80,81],[81,82],[82,13],[13,312],[312,311],[311,310],[310,415],[415,308],
+  [78,95],[95,88],[88,178],[178,87],[87,14],[14,317],[317,402],[402,318],[318,324],[324,308],
+  // Cheeks
+  [234,227],[227,116],[116,111],[111,117],[117,118],[118,119],[119,120],[120,121],[121,128],
+  [454,447],[447,345],[345,340],[340,346],[346,347],[347,348],[348,349],[349,350],[350,357],
+  // Jaw
+  [234,93],[93,132],[132,58],[58,172],[172,136],[136,150],[150,149],[149,176],[176,148],[148,152],
+  [454,323],[323,361],[361,288],[288,397],[397,365],[365,379],[379,378],[378,400],[400,377],[377,152],
+  // Vertical connections
+  [70,156],[156,143],[143,111],[111,117],
+  [300,383],[383,372],[372,340],[340,346],
+  [168,8],[8,9],[9,151],[151,10],
+];
+
+function drawLandmarkMesh(ctx: CanvasRenderingContext2D, landmarks: {x:number;y:number}[], w: number, h: number) {
+  const px = (lm: {x:number;y:number}) => [lm.x * w, lm.y * h] as const;
+
+  // 1) Triangulated mesh edges — fine grid mapped to face contour
+  ctx.strokeStyle = 'rgba(0, 220, 255, 0.25)';
+  ctx.lineWidth = 0.5;
+  for (const [a, b] of MESH_EDGES) {
+    if (!landmarks[a] || !landmarks[b]) continue;
+    const [ax, ay] = px(landmarks[a]);
+    const [bx, by] = px(landmarks[b]);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+  }
+
+  // 2) Key contours — thicker lines for face oval, eyes, brows, lips, nose
+  ctx.lineWidth = 1.2;
+  const drawPoly = (indices: number[], color: string, close = true) => {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    let started = false;
+    for (const idx of indices) {
+      const lm = landmarks[idx];
+      if (!lm) continue;
+      const [x, y] = px(lm);
+      if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+    }
+    if (close) ctx.closePath();
+    ctx.stroke();
+  };
+
+  drawPoly(FACE_OVAL, 'rgba(0, 255, 128, 0.6)');
+  drawPoly(LEFT_EYE, 'rgba(0, 255, 200, 0.7)');
+  drawPoly(RIGHT_EYE, 'rgba(0, 255, 200, 0.7)');
+  drawPoly(LEFT_EYEBROW, 'rgba(200, 255, 0, 0.5)', false);
+  drawPoly(RIGHT_EYEBROW, 'rgba(200, 255, 0, 0.5)', false);
+  drawPoly(LIPS_OUTER, 'rgba(255, 100, 100, 0.6)');
+  drawPoly(LIPS_INNER, 'rgba(255, 150, 150, 0.5)');
+  drawPoly(NOSE_BRIDGE, 'rgba(0, 200, 255, 0.5)', false);
+  drawPoly(NOSE_BOTTOM, 'rgba(0, 200, 255, 0.4)');
+
+  // 3) Landmark points — key points only (every 3rd for density)
+  ctx.fillStyle = 'rgba(0, 255, 100, 0.5)';
+  for (let i = 0; i < landmarks.length; i += 3) {
+    const lm = landmarks[i];
+    if (!lm) continue;
+    const [x, y] = px(lm);
+    ctx.beginPath();
+    ctx.arc(x, y, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Key feature points — larger dots
+  ctx.fillStyle = 'rgba(0, 255, 0, 0.8)';
+  for (const idx of [1, 4, 5, 6, 10, 33, 133, 152, 168, 234, 263, 362, 454]) {
+    const lm = landmarks[idx];
+    if (!lm) continue;
+    const [x, y] = px(lm);
+    ctx.beginPath();
+    ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /* ── Interfaces ──────────────────────────────────────────── */
 interface StreamStatus {
   connected: boolean;
@@ -154,9 +270,13 @@ export default function RealtimeMonitorPage() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const analyzeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const landmarkLoopRef = useRef<number | null>(null);
+  const [lockedFaceCount, setLockedFaceCount] = useState<number | null>(null);
+  const [showMesh, setShowMesh] = useState(true);
 
   // ★ FIX: Refs to hold latest filter state — avoids stale closure in setInterval
   const selectedFilterRef = useRef<FilterKey>(selectedFilter);
@@ -241,6 +361,64 @@ export default function RealtimeMonitorPage() {
       // 4) 상태 폴링 (5초마다 — 프레임 분석과 시간 간격 분리)
       pollIntervalRef.current = setInterval(() => pollStatus(), 5000);
 
+      // 5) 랜드마크 오버레이 루프 (500ms마다)
+      setLockedFaceCount(null);
+      const landmarkLoop = async () => {
+        if (!videoRef.current || !overlayCanvasRef.current || !canvasRef.current) {
+          landmarkLoopRef.current = window.setTimeout(landmarkLoop, 500);
+          return;
+        }
+        const video = videoRef.current;
+        const overlay = overlayCanvasRef.current;
+        const captureCanvas = canvasRef.current;
+        if (video.readyState < 2) {
+          landmarkLoopRef.current = window.setTimeout(landmarkLoop, 500);
+          return;
+        }
+        // Capture frame
+        captureCanvas.width = video.videoWidth;
+        captureCanvas.height = video.videoHeight;
+        captureCanvas.getContext('2d')?.drawImage(video, 0, 0);
+        const blob = await new Promise<Blob|null>(r => captureCanvas.toBlob(r, 'image/jpeg', 0.5));
+        if (!blob) { landmarkLoopRef.current = window.setTimeout(landmarkLoop, 500); return; }
+        try {
+          const form = new FormData();
+          form.append('file', blob, 'frame.jpg');
+          const res = await api.post('/realtime/landmarks', form, { timeout: 3000 });
+          const { landmarks, num_faces, filter_artifacts } = res.data;
+
+          // Lock face count on first detection
+          setLockedFaceCount(prev => {
+            if (prev === null && num_faces > 0) return num_faces;
+            return prev;
+          });
+
+          // Draw overlay
+          overlay.width = video.videoWidth;
+          overlay.height = video.videoHeight;
+          const ctx = overlay.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, overlay.width, overlay.height);
+            if (landmarks && showMesh) {
+              drawLandmarkMesh(ctx, landmarks, overlay.width, overlay.height);
+            }
+          }
+
+          // Beauty filter alert
+          if (filter_artifacts?.beauty_filter_suspected) {
+            setAlerts(prev => [{
+              id: Date.now().toString(),
+              timestamp: new Date().toISOString(),
+              severity: 'high' as const,
+              message: `뷰티필터 감지 (blur=${filter_artifacts.blur_score}, skin=${filter_artifacts.skin_uniformity})`,
+              score: Math.max(filter_artifacts.blur_score, filter_artifacts.skin_uniformity),
+            }, ...prev].slice(0, 100));
+          }
+        } catch { /* silent */ }
+        landmarkLoopRef.current = window.setTimeout(landmarkLoop, 500);
+      };
+      landmarkLoop();
+
       toast.success('실시간 모니터링 시작');
     } catch (err: any) {
       if (err.name === 'NotAllowedError') {
@@ -267,6 +445,11 @@ export default function RealtimeMonitorPage() {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
     }
+    if (landmarkLoopRef.current) {
+      clearTimeout(landmarkLoopRef.current);
+      landmarkLoopRef.current = null;
+    }
+    setLockedFaceCount(null);
 
     // 미디어 스트림 정리
     if (streamRef.current) {
@@ -331,10 +514,26 @@ export default function RealtimeMonitorPage() {
       formData.append('filter_intensity', currentIntensity.toString());
 
       const res = await api.post('/realtime/analyze-frame', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 10000,
       });
       setLastResult(res.data);
+
+      // 경보 이력에 분석 결과 반영
+      const score = res.data.score ?? 0;
+      const label = res.data.label ?? 'unknown';
+      const faces = res.data.metrics?.num_faces ?? 0;
+      const filterType = res.data.filter_type ?? 'none';
+      if (score >= 0.3) { // 모든 의미 있는 분석 결과 기록
+        const severity = score >= 0.7 ? 'high' : score >= 0.4 ? 'medium' : 'low';
+        const filterMsg = filterType !== 'none' ? ` [필터: ${filterType}]` : '';
+        setAlerts(prev => [{
+          id: `local-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          severity: severity as 'high' | 'medium' | 'low',
+          message: `${label.toUpperCase()} (${(score*100).toFixed(0)}%)${filterMsg} · 얼굴 ${faces}명`,
+          score,
+        }, ...prev].slice(0, 100));
+      }
 
       if (res.data.filtered_frame) {
         setFilteredFrameSrc(`data:image/jpeg;base64,${res.data.filtered_frame}`);
@@ -354,7 +553,15 @@ export default function RealtimeMonitorPage() {
       const res = await api.get('/realtime/status');
       setStatus(res.data.status);
       setTimeline(res.data.timeline ?? []);
-      setAlerts(res.data.alerts ?? []);
+      // 백엔드 alerts와 프론트엔드 로컬 alerts 병합 (중복 제거)
+      const serverAlerts: AlertRecord[] = res.data.alerts ?? [];
+      setAlerts(prev => {
+        const existingIds = new Set(serverAlerts.map(a => a.id));
+        const localOnly = prev.filter(a => !existingIds.has(a.id) && a.id.length > 8); // 로컬 alert은 긴 id
+        return [...localOnly, ...serverAlerts]
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+          .slice(0, 100);
+      });
     } catch { /* ignore */ }
   };
 
@@ -439,6 +646,17 @@ export default function RealtimeMonitorPage() {
             >
               <Square className="w-4 h-4" />
               중지
+            </button>
+            <button
+              onClick={() => setShowMesh(v => !v)}
+              className={clsx(
+                'flex items-center gap-2 px-3 py-2 rounded-lg transition text-sm',
+                showMesh ? 'bg-cyan-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-500'
+              )}
+              title="468 랜드마크 메쉬 표시 토글"
+            >
+              <Grid3X3 className="w-4 h-4" />
+              메쉬
             </button>
           </div>
         </div>
@@ -656,6 +874,7 @@ export default function RealtimeMonitorPage() {
               {/* Original camera feed */}
               <div className="bg-black relative" style={{ aspectRatio: '4/3' }}>
                 <video ref={videoRef} muted playsInline autoPlay className="w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} />
+                <canvas ref={overlayCanvasRef} className="absolute inset-0 w-full h-full pointer-events-none" style={{ transform: 'scaleX(-1)' }} />
                 <canvas ref={canvasRef} className="hidden" />
 
                 {/* Label */}
@@ -684,7 +903,7 @@ export default function RealtimeMonitorPage() {
                     </div>
                     <div className="mt-1">{labelBadge(lastResult.label)}</div>
                     <div className="text-xs text-gray-400 mt-1">
-                      얼굴: {lastResult.metrics.num_faces}명 · {lastResult.latency_ms}ms
+                      얼굴: {lockedFaceCount ?? lastResult.metrics.num_faces}명{lockedFaceCount !== null ? ' (고정)' : ''} · {lastResult.latency_ms}ms
                     </div>
                   </div>
                 )}
@@ -724,7 +943,7 @@ export default function RealtimeMonitorPage() {
                       </div>
                       <div className="mt-1">{labelBadge(lastResult.label)}</div>
                       <div className="text-xs text-gray-400 mt-1">
-                        얼굴: {lastResult.metrics.num_faces}명 · {lastResult.latency_ms}ms
+                        얼굴: {lockedFaceCount ?? lastResult.metrics.num_faces}명{lockedFaceCount !== null ? ' (고정)' : ''} · {lastResult.latency_ms}ms
                       </div>
                       {lastResult.filter_applied ? (
                         <div className="text-[10px] text-green-400 mt-1">필터 적용됨</div>

@@ -350,10 +350,25 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
         rppg_snr = float(rppg_result.snr) if rppg_result else -100.0
         blink_valid = blink_result.get("is_valid", True) if isinstance(blink_result, dict) else True
 
-        if bio_confidence < 0.30 and not rppg_valid:
-            # 생체 분석 신뢰도 매우 낮음 + rPPG 실패 → 분석 불가로 처리
-            # 짧은 영상, 스마트폰 촬영, 조명 불량 등 → FAKE가 아님
-            bio_fake_prob = 0.35  # 중립 이하 (분석 불가 = 의심 근거 아님)
+        # rPPG 실패 원인 구분
+        rppg_signal = rppg_result.signal if rppg_result else None
+        rppg_not_sustained = (rppg_signal is not None and len(rppg_signal) > 0
+                              and rppg_snr > -50 and not rppg_valid)
+        rppg_insufficient = (rppg_snr <= -50)  # SNR=-100 = 프레임 부족
+
+        if bio_confidence < 0.30 and rppg_not_sustained:
+            # rPPG 신호 추출됐으나 지속 안 됨 → AI 생성 영상 의심 (FAKE 증거)
+            bio_fake_prob = 0.65
+            logger.info(f"Bio: rPPG not sustained (SNR={rppg_snr:.1f}dB) — "
+                        f"possible AI-generated → bio_fake_prob={bio_fake_prob}")
+        elif bio_confidence < 0.30 and rppg_insufficient:
+            # 프레임 부족으로 rPPG 분석 불가 → 중립 (판단 불가)
+            bio_fake_prob = 0.35
+            logger.info(f"Bio analysis low confidence ({bio_confidence:.2f}), "
+                        f"rPPG insufficient frames (SNR={rppg_snr:.1f}dB) → dampened to {bio_fake_prob}")
+        elif bio_confidence < 0.30 and not rppg_valid:
+            # 기타 rPPG 실패 → 중립
+            bio_fake_prob = 0.40
             logger.info(f"Bio analysis low confidence ({bio_confidence:.2f}), "
                         f"rPPG invalid (SNR={rppg_snr:.1f}dB) → dampened to {bio_fake_prob}")
         elif bio_confidence < 0.50:
@@ -416,6 +431,17 @@ async def av_sync_analysis_node(state: DetectionState) -> Dict:
     try:
         analyzer = AVSyncAnalyzer()
         result = analyzer.analyze(state["frames"], state["audio_data"], state["fps"])
+
+        # Calibration: delay > 500ms is unreliable for smartphone videos
+        # Real lip-sync delay is < 200ms; > 500ms indicates cross-correlation failure
+        lip_delay = abs(result.get("lip_sync", result).get("delay_ms", 0))
+        if lip_delay > 500:
+            raw_prob = result.get("fake_probability", 0.5)
+            dampened = raw_prob * 0.5 + 0.25  # Pull toward neutral (0.5)
+            logger.warning(f"A/V sync delay={lip_delay:.0f}ms > 500ms — unreliable, "
+                          f"dampening fake_prob {raw_prob:.3f} -> {dampened:.3f}")
+            result["fake_probability"] = dampened
+            result["_delay_unreliable"] = True
 
         duration = time.time() - start_time
         logger.info(f"A/V sync analysis complete: fake_prob={result.get('fake_probability', 0.5):.3f}")
@@ -1079,6 +1105,24 @@ async def fusion_node(state: DetectionState) -> Dict:
 
     # 동적 가중치 (ADAG DER 기반 조정)
     weights = _get_dynamic_fusion_weights(state)
+
+    # v4.4.3: VLM 판별력 검증 — llama3.2-vision(10B Q4)는 AI 생성 콘텐츠에 대해
+    # 일관되게 낮은 점수(0~2/10)를 반환하는 경향이 있음. VLM이 모든 프레임에
+    # 비슷한 점수를 줬다면 판별력이 없으므로 가중치를 줄이고 다른 모달리티에 재분배.
+    visual_result = state.get("visual_result", {})
+    if visual_result and not visual_result.get("skipped"):
+        vlm_prob = visual_result.get("fake_probability", 0.5)
+        # VLM이 매우 낮은 점수(< 0.35)를 주면 → 판별력 없음 (llama3.2-vision 한계)
+        # 모든 영상에 대해 0.2~0.3을 반환하므로 판별 근거로 사용할 수 없음
+        if vlm_prob < 0.35:
+            old_vis_w = weights["visual"]
+            weights["visual"] = old_vis_w * 0.3
+            freed = old_vis_w * 0.7
+            weights["biological"] += freed * 0.6
+            weights["audio"] += freed * 0.4
+            logger.warning(f"VLM low discriminability (prob={vlm_prob:.3f}) "
+                          f"→ visual weight {old_vis_w:.3f} → {weights['visual']:.3f}, "
+                          f"redistributed {freed:.3f} to bio/audio")
 
     fusion_scores = {}
     total_weight = 0

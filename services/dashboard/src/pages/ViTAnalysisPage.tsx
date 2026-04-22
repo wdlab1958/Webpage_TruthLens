@@ -56,6 +56,8 @@ export default function ViTAnalysisPage() {
   const [data, setData] = useState<ViTData | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [threshold, setThreshold] = useState(0.5);
+  const [verdictFilter, setVerdictFilter] = useState<'all' | 'REAL' | 'FAKE' | 'UNCERTAIN'>('all');
+  const [dateFilter, setDateFilter] = useState('');
 
   useEffect(() => {
     fetchData();
@@ -106,7 +108,12 @@ export default function ViTAnalysisPage() {
     </div>
   );
 
-  const filteredResults = data?.results.filter((r) => r.ensemble_score >= threshold) ?? [];
+  const filteredResults = data?.results.filter((r) => {
+    if (r.ensemble_score < threshold) return false;
+    if (verdictFilter !== 'all' && r.verdict.toUpperCase() !== verdictFilter) return false;
+    if (dateFilter && !r.timestamp.startsWith(dateFilter)) return false;
+    return true;
+  }) ?? [];
 
   if (loading) {
     return (
@@ -176,6 +183,40 @@ export default function ViTAnalysisPage() {
         </div>
       </div>
 
+      {/* Date & Verdict Filters */}
+      <div className="flex items-center gap-4 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-600 dark:text-gray-400">날짜:</span>
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+          />
+          {dateFilter && (
+            <button onClick={() => setDateFilter('')} className="text-xs text-gray-400 hover:text-gray-600">초기화</button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-600 dark:text-gray-400">판정:</span>
+          {(['all', 'REAL', 'FAKE', 'UNCERTAIN'] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => setVerdictFilter(v)}
+              className={clsx(
+                'px-3 py-1 rounded-full text-xs font-medium transition',
+                verdictFilter === v
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300'
+              )}
+            >
+              {v === 'all' ? '전체' : v}
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-gray-400">{filteredResults.length}건</span>
+      </div>
+
       {/* Results Table */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
         <div className="overflow-x-auto">
@@ -184,7 +225,7 @@ export default function ViTAnalysisPage() {
               <tr>
                 <th colSpan={8} className="p-0">
                   <div className="flex items-center px-4 py-3">
-                    <div className="flex-1 text-left font-medium text-gray-600 dark:text-gray-300">파일명</div>
+                    <div className="flex-1 text-left font-medium text-gray-600 dark:text-gray-300">파일명 / Video ID</div>
                     <div className="w-28 text-center font-medium text-gray-600 dark:text-gray-300">날짜</div>
                     <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">Swin V2</div>
                     <div className="w-20 text-center font-medium text-gray-600 dark:text-gray-300">Cross-ViT</div>

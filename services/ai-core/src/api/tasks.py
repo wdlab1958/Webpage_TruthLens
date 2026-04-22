@@ -42,6 +42,7 @@ class Task:
     priority: TaskPriority
     enable_vlm: bool = True
     enable_av_sync: bool = True
+    file_name: Optional[str] = None  # Display name (Video ID for URL downloads)
 
     # Status tracking
     status: TaskStatus = TaskStatus.QUEUED
@@ -96,7 +97,8 @@ class TaskQueue:
         callback_url: Optional[str] = None,
         priority: str = "normal",
         enable_vlm: bool = True,
-        enable_av_sync: bool = True
+        enable_av_sync: bool = True,
+        file_name: Optional[str] = None,
     ) -> str:
         """
         Add a new task to the queue
@@ -133,7 +135,8 @@ class TaskQueue:
             callback_url=callback_url,
             priority=task_priority,
             enable_vlm=enable_vlm,
-            enable_av_sync=enable_av_sync
+            enable_av_sync=enable_av_sync,
+            file_name=file_name,
         )
 
         # Store task
@@ -286,9 +289,12 @@ class TaskQueue:
             await estimator
             task.progress = 90.0
 
-            # Store result with original file name
+            # Store result with original file name (prefer task.file_name for URL downloads)
             if "file_name" not in result:
-                result["file_name"] = Path(task.file_path).name.split("_", 1)[-1] if "_" in Path(task.file_path).name else Path(task.file_path).name
+                if task.file_name:
+                    result["file_name"] = task.file_name
+                else:
+                    result["file_name"] = Path(task.file_path).name.split("_", 1)[-1] if "_" in Path(task.file_path).name else Path(task.file_path).name
             task.result = result
             task.status = TaskStatus.COMPLETED
             task.completed_at = datetime.now()
@@ -300,6 +306,12 @@ class TaskQueue:
                 f"Task {task.task_id} completed: verdict={result.get('verdict')}, "
                 f"confidence={result.get('confidence', 0):.2%}"
             )
+
+            # Auto-generate PDF report on completion
+            try:
+                await self._auto_generate_report(task)
+            except Exception as report_err:
+                logger.warning(f"Auto report generation failed for {task.task_id}: {report_err}")
 
             # Send callback if configured
             if task.callback_url:
@@ -313,6 +325,62 @@ class TaskQueue:
             task.completed_at = datetime.now()
 
             self.total_failed += 1
+
+    async def _auto_generate_report(self, task: Task):
+        """Auto-generate PDF report when analysis completes."""
+        import asyncio
+        loop = asyncio.get_event_loop()
+
+        def _generate():
+            from reporters.report_generator import ReportGenerator
+
+            result_data = task.result or {}
+            job_id = task.task_id
+
+            # Find the URL job_id that maps to this task
+            # (imported lazily to avoid circular dependency)
+            try:
+                from api.server import _url_job_task_map, UPLOAD_DIR, PDF_REPORT_DIR
+                url_job_id = next((jid for jid, tid in _url_job_task_map.items() if tid == task.task_id), task.task_id)
+            except Exception:
+                url_job_id = task.task_id
+                UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
+                PDF_REPORT_DIR = Path(__file__).resolve().parent.parent.parent.parent / "PDF-Report"
+
+            class _AutoJobProxy:
+                def __init__(self, jid, data):
+                    self.id = jid
+                    self.verdict = data.get("verdict", "UNCERTAIN")
+                    self.confidence_score = data.get("confidence", 0.0)
+                    self.file_name = data.get("file_name", "unknown")
+                    self.created_at = datetime.now()
+                    self.evidence = data.get("evidence", [])
+                    self.explanation = data.get("explanation", "")
+                    self.fusion_scores = data.get("fusion_scores", {})
+                    self.details = data.get("details", {})
+                    forensic = data.get("forensic_result", {})
+                    self.file_hash = data.get("file_hash", forensic.get("hash_signatures", {}).get("sha256", "N/A"))
+
+            generator = ReportGenerator()
+            job_proxy = _AutoJobProxy(url_job_id, result_data)
+            report_bytes = generator._generate_pdf(job_proxy, "ko")
+
+            # Save to uploads/reports/
+            report_dir = UPLOAD_DIR / "reports"
+            report_dir.mkdir(exist_ok=True)
+            (report_dir / f"{url_job_id}.pdf").write_bytes(report_bytes)
+
+            # Save to PDF-Report/ with human-readable filename
+            file_name = result_data.get("file_name", url_job_id[:12])
+            safe_name = "".join(c if c.isalnum() or c in ".-_ " else "_" for c in file_name)
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            pdf_path = PDF_REPORT_DIR / f"truthlens_{safe_name}_{timestamp}.pdf"
+            PDF_REPORT_DIR.mkdir(exist_ok=True)
+            pdf_path.write_bytes(report_bytes)
+
+            logger.info(f"Auto-generated PDF report: {pdf_path}")
+
+        await loop.run_in_executor(None, _generate)
 
     async def _send_callback(self, task: Task):
         """

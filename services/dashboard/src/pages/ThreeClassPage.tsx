@@ -252,7 +252,7 @@ export default function ThreeClassPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700">
                 <tr>
-                  {['파일명', 'Real', 'Fake', 'Anti-Forensic', '분류', 'ADAG 공격', '판정', ''].map((h) => (
+                  {['파일명 / Video ID', 'Real', 'Fake', 'Anti-Forensic', '분류', 'ADAG 공격', '판정', ''].map((h) => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">{h}</th>
                   ))}
                 </tr>
