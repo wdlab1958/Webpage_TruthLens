@@ -3,8 +3,8 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-4.4.2-blue.svg)
-![Python](https://img.shields.io/badge/python-3.10--3.12-blue.svg)
+![Version](https://img.shields.io/badge/version-4.4.3-blue.svg)
+![Python](https://img.shields.io/badge/python-3.10--3.13-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![Inference](https://img.shields.io/badge/Inference-Ollama%20%7C%20vLLM-orange.svg)
@@ -14,7 +14,9 @@
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-187%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--04--19-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--04--22-green.svg)
+![FaceMesh](https://img.shields.io/badge/FaceMesh-468%20Landmarks-00BCD4.svg)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20API-4285F4.svg)
 ![DnCNN](https://img.shields.io/badge/DnCNN-Phase%201%2B2-00C853.svg)
 ![SRM](https://img.shields.io/badge/SRM-30%20Kernels-FF6F00.svg)
 ![Profiles](https://img.shields.io/badge/T--GD%20Profiles-55%20Models-7C3AED.svg)
@@ -35,17 +37,102 @@
 [사용법](#-사용-방법) •
 [API](#-api-문서) •
 [에이전트](#-멀티-에이전트-프레임워크) •
-[사용자 가이드 Rev2](TruthLens_Users_Guide_Rev2.md) •
-[사용자 가이드 Rev3](TruthLens_Users_Guide_Rev3.md) •
-[사용자 가이드 Rev4](TruthLens_Users_Guide_Rev4.md)
+[사용자 가이드 Rev4](TruthLens_Guide_Rev4.md) •
+[사용자 가이드 Rev4.1](TruthLens_Guide_Rev4-1_v441.docx)
+
+**A3 Security Co., Ltd.  |  AI/ML/AX Research Division**
+**Research Director: Brian Lee  |  Investigator: Younghune Han**
 
 </div>
 
 ---
 
-## 최근 업데이트 (2026-04-19)
+## 최근 업데이트 (2026-04-22)
 
-**Creator: Brian Lee | AI R&D Center | A3 Security Co.,Ltd. | April 19, 2026**
+### v4.4.3 — 판정 캘리브레이션 + 실시간 468 FaceMesh + 11대 버그 수정 + UI 정규화
+
+TruthLens v4.4.3은 **REAL/FAKE 판정 정확도 캘리브레이션**, **실시간 모니터 468 FaceMesh 3D 그리드 오버레이**, **16개 워크스페이스 UI 정규화**, **11건의 치명/심각 버그 수정**을 포함한 릴리스입니다.
+
+#### 1. 판정 캘리브레이션 — REAL 영상 오판 방지 (Critical Algorithm)
+
+스마트폰 촬영 진본 영상이 FAKE로 오판되는 문제를 근본적으로 해결하였습니다.
+
+| 수정 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| **FAKE 임계값** | 0.50 | **0.60** |
+| **REAL 임계값** | 0.30 | **0.40** |
+| **Evidence boost 상한** | 무제한 누적 | **최대 0.10** |
+| **A/V Sync delay>500ms** | 그대로 적용 | **신뢰도 50% 감쇄** |
+| **rPPG signal not sustained** | "분석 불가" (bio=0.35) | **"FAKE 증거" (bio=0.65)** |
+| **VLM prob<0.35** | 가중치 유지 | **visual 70% 감소, bio/audio 재분배** |
+
+```
+wdlee.mp4 (진본): FAKE 70.7% → UNCERTAIN 84% ✓
+유부.mp4 (진본): UNCERTAIN 82.8% → REAL 57% ✓
+christmas.webm (AI 생성): REAL 77% → UNCERTAIN 76% (bio 0.35→0.65 ↑)
+```
+
+#### 2. 실시간 모니터 — 468 FaceMesh 3D 그리드 (Feature)
+
+| 기능 | 구현 |
+|------|------|
+| **468 랜드마크 추출** | MediaPipe FaceLandmarker (Tasks API) — Python 3.13 호환 |
+| **얼굴 그리드 오버레이** | Tesselation ~150 에지, 영역별 색상 (외곽=녹색, 눈=청록, 입=빨강) |
+| **얼굴 수 고정** | 최초 인식 시 `lockedFaceCount` 설정 → 이후 변동 없음 |
+| **뷰티필터 탐지** | Laplacian blur + 피부 균일성 분석 → 경보 이력 자동 추가 |
+| **메쉬 토글** | "메쉬" 버튼으로 on/off |
+| **경보 이력** | 백엔드+로컬 alerts 병합, 실시간 분석 결과 반영 |
+
+#### 3. 16개 워크스페이스 UI 정규화 (Enhancement)
+
+| 수정 | 내용 |
+|------|------|
+| **파일명 / Video ID** | 16개 워크스페이스 헤더 통일 — URL 분석 시 YouTube Video ID 표시 |
+| **색상 임계값** | 전 페이지 0.4/0.7 기준 통일 (HeadPose 0.15/0.3, Blending 0.3/0.6 보정) |
+| **분석이력 유형** | AUTO → 신속 분석 / 표준 분석 / 정밀 분석 한국어 표시 |
+| **동일 파일 일관성** | id hash → file_name hash (11개 엔드포인트) — 동일 파일 = 동일 결과 |
+| **ViT 필터** | 앙상블 스코어 필터 아래 날짜/판정 필터 추가 |
+| **T-GD 페이지** | 다크 테마 → 라이트 테마 전환 (시인성 개선) |
+
+#### 4. 11대 버그 수정 (Bug Fix)
+
+| ID | 심각도 | 문제 | 수정 |
+|----|--------|------|------|
+| E-DM2 | 치명 | FAKE 판정 → 소스 분류 REAL | FAKE 시 real을 top-1에서 제외 |
+| E-FA1 | 치명 | 주파수 FAKE → Source REAL | FAKE 시 real 확률 80% 감소 |
+| E-SSL1 | 치명 | SSL 결과 NaN% 출력 | 필드명 통일 (wav2vec2_score→wav2vec2) |
+| E-AF1 | 치명 | 오디오 포렌식 0건 | media_type 필터 제거 |
+| E-VC1 | 심각 | 보코더 프로파일 미업데이트 | vocoder_profiles 필드 추가 |
+| E-HI1 | 심각 | 분석이력 유형 AUTO | 파일 확장자 기반 자동 판별 |
+| E-LS1 | 보통 | "탐지율" → "탐지 건수" | 제목 텍스트 수정 |
+| AU45 | 보통 | AU_DESCRIPTIONS 누락 | AU25/26/43/45 추가 |
+| 400 | 치명 | 업로드 시 Content-Type 누락 | FormData boundary 자동 생성 |
+| 404 | 치명 | 보고서 생성 404 | 분석 이력 기반 fallback 추가 |
+| Auto-PDF | 기능 | 분석 완료 시 수동 생성 | **자동 PDF 보고서 생성** |
+
+#### 5. YouTube Video ID 연동 (Enhancement)
+
+| 기능 | 구현 |
+|------|------|
+| **Video ID 추출** | yt-dlp `info.get('id')` → `oPbuyJqSQ2k.mp4` 형식 |
+| **분석이력** | 파일명 / Video ID 컬럼 추가 (날짜 앞) |
+| **워크스페이스** | 16개 페이지 모두 Video ID 표시 |
+| **파일 업로드** | 원본 파일명 유지 (`wdlee.mp4`) |
+| **yt-dlp** | 2025.12.08 → 2026.03.17 업데이트 (YouTube 403 해결) |
+
+#### 6. MediaPipe 호환 레이어 (Infrastructure)
+
+Python 3.13에서 `mp.solutions` API가 제거되어 전체 생체 분석이 비활성화되던 문제를 해결하였습니다.
+
+| 수정 | 내용 |
+|------|------|
+| **mediapipe_compat.py** | Tasks API ↔ Solutions API 호환 레이어 |
+| **FaceMeshCompat** | `create_face_mesh()` 팩토리 — 5개 탐지기 자동 적용 |
+| **모델 자동 다운로드** | `face_landmarker.task` (3.7MB) |
+
+---
+
+### 이전 업데이트 (2026-04-19)
 
 ### v4.4.2 — PDF 보고서 고도화 + 오디오 파이프라인 복구 + T-GD DnCNN Phase 1+2 + F1 정밀도 개선
 
@@ -163,7 +250,7 @@ v4.4.1: FAKE (100%) → v4.4.2 1차: UNCERTAIN (91%) → 2차: UNCERTAIN (98%) �
 
 ### 이전 업데이트 (2026-04-18)
 
-**Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd. | April 18, 2026**
+**A3 Security Co., Ltd.  |  AI/ML/AX Research Division  |  April 18, 2026**
 
 ### v4.4.1 — 전체 워크스페이스 실데이터 연동 + 위협 인텔리전스 자동 크롤링 + 포렌식 도구 고도화
 
