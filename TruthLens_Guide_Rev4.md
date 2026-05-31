@@ -5,7 +5,7 @@
 > **문서 버전**: Rev 4.1  
 > **대상 시스템**: TruthLens v4.4.1  
 > **작성일**: 2026년 4월 19일  
-> **Creator**: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd.
+> **Creator**: Brian Lee | Test Research: Younghyun Han | AI R&D Center | WDLAB@2023-2026 Co.,Ltd.
 
 ---
 
@@ -1093,4 +1093,4 @@ TruthLens는 단순한 기술 도구가 아닌, **사회 안전망의 핵심 인
 **문서 끝**
 
 *본 가이드는 TruthLens v4.4.1 기준으로 작성되었습니다.*
-*Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd. | April 19, 2026*
+*Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | WDLAB@2023-2026 Co.,Ltd. | April 19, 2026*

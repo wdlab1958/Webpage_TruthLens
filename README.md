@@ -40,7 +40,7 @@
 [사용자 가이드 Rev4](TruthLens_Guide_Rev4.md) •
 [사용자 가이드 Rev4.1](TruthLens_Guide_Rev4-1_v441.docx)
 
-**A3 Security Co., Ltd.  |  AI/ML/AX Research Division**
+**WDLAB@2023-2026 Co., Ltd.  |  AI/ML/AX Research Division**
 **Research Director: Brian Lee  |  Investigator: Younghune Han**
 
 </div>
@@ -250,7 +250,7 @@ v4.4.1: FAKE (100%) → v4.4.2 1차: UNCERTAIN (91%) → 2차: UNCERTAIN (98%) �
 
 ### 이전 업데이트 (2026-04-18)
 
-**A3 Security Co., Ltd.  |  AI/ML/AX Research Division  |  April 18, 2026**
+**WDLAB@2023-2026 Co., Ltd.  |  AI/ML/AX Research Division  |  April 18, 2026**
 
 ### v4.4.1 — 전체 워크스페이스 실데이터 연동 + 위협 인텔리전스 자동 크롤링 + 포렌식 도구 고도화
 
@@ -400,7 +400,7 @@ TruthLens v4.4.1은 **42개 대시보드 워크스페이스 전체의 실데이�
 
 ### 이전 업데이트 (2026-04-14)
 
-**Editor: Brian Lee | AI R&D Center | A3 Security Co.,Ltd. | April 14, 2026**
+**Editor: Brian Lee | AI R&D Center | WDLAB@2023-2026 Co.,Ltd. | April 14, 2026**
 
 ### v4.4.0 — OWL Ontology 기반 환각 최소화 + 파이프라인 구조 교정 + VLM 탐지 정확도 개선
 
@@ -507,7 +507,7 @@ StateGraph의 14개 노드와 40개 탐지 모듈의 구조를 OWL(Web Ontology 
 
 ### 이전 업데이트 (2026-04-08)
 
-**Editor: Brian Lee - A3 Security AITF Working Group | Date: April 08, 2026**
+**Editor: Brian Lee - WDLAB@2023-2026 WDLAB@2023-2026 Working Group | Date: April 08, 2026**
 
 ### v4.3.0 — Module #40: T-GD (Transfer Learning for Generative Detection) + 전체 기능 완성
 
@@ -999,7 +999,7 @@ TruthLens v2.9.0은 MC Fusion Simulation(4가지 최적화 방법 + Decision Eng
 
 ### 이전 업데이트 (2026-03-06)
 
-**Editor: Brian Lee - A3 Security AITF Working Group | Date: March 6, 2026**
+**Editor: Brian Lee - WDLAB@2023-2026 WDLAB@2023-2026 Working Group | Date: March 6, 2026**
 
 ### v2.8.0 — React Dashboard + 실시간 BI + 분석 이력 + 사용자 가이드
 
@@ -1015,7 +1015,7 @@ TruthLens v2.8.0은 React/Vite 기반 프로덕션 대시보드를 완성하고,
 
 ### 이전 업데이트 (2026-02-19)
 
-**Editor: Brian Lee - A3 Security AITF Working Group | Date: February 19, 2026**
+**Editor: Brian Lee - WDLAB@2023-2026 WDLAB@2023-2026 Working Group | Date: February 19, 2026**
 
 ### Multi-Agentic AI 프레임워크 통합 및 전체 시스템 검증 완료
 
@@ -1483,8 +1483,9 @@ TruthLens v2.8.0은 React/Vite 기반 프로덕션 대시보드를 제공합니�
 
 ```bash
 # 1. AI Core 백엔드 실행 (포트 7000)
+#    api/core 패키지가 src/ 아래에 있으므로 src 를 PYTHONPATH 에 추가해야 함
 cd services/ai-core
-python3 -m uvicorn api.server:app --host 0.0.0.0 --port 7000
+PYTHONPATH=src python3 -m uvicorn api.server:app --host 0.0.0.0 --port 7000
 
 # 2. Dashboard 프론트엔드 실행 (포트 7001)
 cd services/dashboard
@@ -2468,7 +2469,7 @@ SOFTWARE.
 
 <div align="center">
 
-Made with care by TruthLens Team | A3 Security AITF Working Group
+Made with care by TruthLens Team | WDLAB@2023-2026 WDLAB@2023-2026 Working Group
 
 [맨 위로](#truthlens-deepfake-detection-system)
 

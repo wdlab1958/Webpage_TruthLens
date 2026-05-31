@@ -1,0 +1,1 @@
+Rev3_Plan_TruthLens.md 문서에 정의된 TruthLens Rev 3.0 — 거대 규모 업그레이드 계획안에 따라 Phase 단계와 목차에 따라 업그레이드를 진행하시오.

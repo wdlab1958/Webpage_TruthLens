@@ -608,4 +608,4 @@ final_prob가 0.5(완전 불확실)에서 멀어질수록 confidence가 높아�
 ---
 
 *본 문서는 TruthLens Dashboard v2.8.0 기준으로 작성되었다.*
-*A3 Security AITF Working Group | Editor: Brian Lee | March 6, 2026*
+*WDLAB@2023-2026 WDLAB@2023-2026 Working Group | Editor: Brian Lee | March 6, 2026*

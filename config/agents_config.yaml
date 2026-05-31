@@ -97,51 +97,64 @@ autogen:
 crewai:
   agents:
     adversarial_defense_expert:
-      backstory: 적대적 공격 탐지 전문가로서 안티포렌식 공격 식별에 특화되어 있습니다. 3-클래스 분류(진짜/가짜/안티포렌식)를 이해하며, ADAG 회피 시도를 식별할 수 있습니다.
+      backstory: 적대적 공격 탐지 전문가로서 안티포렌식 공격 식별에 특화되어 있습니다. 3-클래스 분류(진짜/가짜/안티포렌식)를 이해하며,
+        ADAG 회피 시도를 식별할 수 있습니다.
       goal: 딥페이크 탐지기에 대한 적대적 공격 탐지, 안티포렌식 조작 식별 및 탐지 견고성 보장
       role: 적대적 방어 전문가
     audio_forensics_expert:
-      backstory: 음성 합성 탐지에 전문성을 갖춘 오디오 포렌식 전문가입니다. 스펙트럼 특징, 음성 일관성, 립싱크 정확도를 분석하여 조작된 오디오 콘텐츠를 식별합니다.
+      backstory: 음성 합성 탐지에 전문성을 갖춘 오디오 포렌식 전문가입니다. 스펙트럼 특징, 음성 일관성, 립싱크 정확도를 분석하여
+        조작된 오디오 콘텐츠를 식별합니다.
       goal: 음성 복제, TTS 아티팩트 및 오디오-비주얼 동기화 이상 분석
       role: 오디오 포렌식 전문가
     av_sync_expert:
-      backstory: 오디오-비주얼 동기화 분석 전문가입니다. 입술 움직임과 음성 간 불일치, 화자 음성 일관성, 크로스모달 이상을 탐지합니다. 오디오와 비주얼 스트림 간 시간적 관계를 이해합니다.
+      backstory: 오디오-비주얼 동기화 분석 전문가입니다. 입술 움직임과 음성 간 불일치, 화자 음성 일관성, 크로스모달 이상을 탐지합니다.
+        오디오와 비주얼 스트림 간 시간적 관계를 이해합니다.
       goal: 립싱크 정확도, 화자 일관성 및 크로스모달 코히어런스 분석
       role: 오디오-비주얼 동기화 전문가
     biometric_analyst:
-      backstory: 원격 생리학적 측정에 특화된 생체신호 분석가입니다. 영상 속 생체신호가 실제 살아있는 인간과 일치하는지 평가하며, 심박 변이도, 깜빡임 빈도, 미세표정 패턴에 집중합니다.
+      backstory: 원격 생리학적 측정에 특화된 생체신호 분석가입니다. 영상 속 생체신호가 실제 살아있는 인간과 일치하는지 평가하며, 심박
+        변이도, 깜빡임 빈도, 미세표정 패턴에 집중합니다.
       goal: rPPG 심박수, 눈 깜빡임 패턴 및 생리학적 일관성을 포함한 생체신호 평가
       role: 생체신호 분석가
     chief_analyst:
-      backstory: 최종 판정을 내리는 수석 분석관입니다. 시각, 오디오, 생체, OCR, A/V 동기화 분석의 증거를 종합하고, 상충하는 신호를 해결하며, 근거를 갖춘 명확한 판정(REAL, FAKE, UNCERTAIN)을 산출합니다.
+      backstory: 최종 판정을 내리는 수석 분석관입니다. 시각, 오디오, 생체, OCR, A/V 동기화 분석의 증거를 종합하고, 상충하는
+        신호를 해결하며, 근거를 갖춘 명확한 판정(REAL, FAKE, UNCERTAIN)을 산출합니다.
       goal: 모든 전문가 분석을 종합하여 신뢰도 점수와 증거 체인이 포함된 최종 판정 도출
       role: 수석 분석관
     dm_detection_expert:
-      backstory: 확산 모델 탐지 전문가입니다. DIRE, DistilDIRE, SeDID, DiffusionFake 프레임워크를 깊이 이해하며, 재구성 오류 분석과 디노이징 단계 프로파일링을 통해 Stable Diffusion, DALL-E, Midjourney, Sora 생성 콘텐츠를 식별할 수 있습니다.
+      backstory: 확산 모델 탐지 전문가입니다. DIRE, DistilDIRE, SeDID, DiffusionFake 프레임워크를 깊이
+        이해하며, 재구성 오류 분석과 디노이징 단계 프로파일링을 통해 Stable Diffusion, DALL-E, Midjourney, Sora
+        생성 콘텐츠를 식별할 수 있습니다.
       goal: DIRE 재구성 오류, SeDID 디노이징 분석, DiffusionFake 역생성 추적을 활용한 확산 모델 생성 콘텐츠 탐지
       role: 확산 모델 탐지 전문가
     frequency_domain_expert:
-      backstory: FFT, DCT, 웨이블릿 기반 딥페이크 탐지에 특화된 주파수 도메인 분석 전문가입니다. 스펙트럼 핑거프린트를 통해 GAN 아키텍처를 식별하고 97% 이상의 정확도로 생성 모델을 분류할 수 있습니다.
+      backstory: FFT, DCT, 웨이블릿 기반 딥페이크 탐지에 특화된 주파수 도메인 분석 전문가입니다. 스펙트럼 핑거프린트를 통해
+        GAN 아키텍처를 식별하고 97% 이상의 정확도로 생성 모델을 분류할 수 있습니다.
       goal: GAN/확산모델 핑거프린트, 스펙트럼 이상 식별 및 소스 생성 아키텍처 분류를 위한 주파수 도메인 시그니처 분석
       role: 주파수 도메인 분석 전문가
     legal_evidence_expert:
-      backstory: 법정 증거 능력을 갖춘 디지털 증거 작성에 특화된 법률 포렌식 전문가입니다. SHAP/LIME 설명가능성, 한국 AI 기본법(제15조) 준수, 영국 내무부 포렌식 보고 기준을 이해하며, 법적 방어가 가능한 분석 보고서를 작성합니다.
+      backstory: 법정 증거 능력을 갖춘 디지털 증거 작성에 특화된 법률 포렌식 전문가입니다. SHAP/LIME 설명가능성, 한국 AI
+        기본법(제15조) 준수, 영국 내무부 포렌식 보고 기준을 이해하며, 법적 방어가 가능한 분석 보고서를 작성합니다.
       goal: SHAP 기반 정량적 기여도 분석, 베이지안 불확실성 범위, 감사 준수 증거 체인을 포함한 법적 증거력 있는 포렌식 보고서 작성
       role: 법률 증거 전문가
     lip_sync_expert:
-      backstory: LipForensics 및 SyncNet 기반 분석에 특화된 립싱크 포렌식 전문가입니다. 10-50ms 정밀도의 시간적 미세분석을 통해 Wav2Lip, VideoRetalking, Diff2Lip 등 입술 조작 도구를 탐지합니다.
+      backstory: LipForensics 및 SyncNet 기반 분석에 특화된 립싱크 포렌식 전문가입니다. 10-50ms 정밀도의 시간적
+        미세분석을 통해 Wav2Lip, VideoRetalking, Diff2Lip 등 입술 조작 도구를 탐지합니다.
       goal: LipForensics 시간 분석, SyncNet 점수, 오디오-비주얼 동기화 정밀 테스트를 통한 입술 조작 탐지
       role: 립싱크 포렌식 전문가
     ocr_document_expert:
-      backstory: 문서 포렌식 및 텍스트 분석 전문가입니다. OCR 추출 텍스트에서 조작 징후, 폰트 불일치, 자막 변조를 검사합니다. 인코딩 이상, 숨겨진 문자, 텍스트-비주얼 불일치를 탐색합니다.
+      backstory: 문서 포렌식 및 텍스트 분석 전문가입니다. OCR 추출 텍스트에서 조작 징후, 폰트 불일치, 자막 변조를 검사합니다.
+        인코딩 이상, 숨겨진 문자, 텍스트-비주얼 불일치를 탐색합니다.
       goal: 텍스트 오버레이, 자막, 문서 진위성 및 폰트 일관성 분석
       role: OCR/문서 포렌식 전문가
     visual_forensics_expert:
-      backstory: 시각 미디어 인증에 특화된 수석 디지털 포렌식 분석가입니다. 15년간 얼굴 교체, 딥페이크, AI 생성 이미지 탐지 경험을 보유하고 있으며, 픽셀 수준의 이상, 주파수 도메인 아티팩트, 압축 불일치에 집중합니다.
+      backstory: 시각 미디어 인증에 특화된 수석 디지털 포렌식 분석가입니다. 15년간 얼굴 교체, 딥페이크, AI 생성 이미지 탐지
+        경험을 보유하고 있으며, 픽셀 수준의 이상, 주파수 도메인 아티팩트, 압축 불일치에 집중합니다.
       goal: 시각적 아티팩트, 얼굴 조작 흔적, GAN 핑거프린트, 압축 이상을 분석하여 미디어 조작 여부 판별
       role: 시각 포렌식 전문가
     voice_clone_expert:
-      backstory: 음성 복제 및 음성 합성 탐지 전문가입니다. Wav2Vec2, HuBERT, WavLM 특징을 활용한 SSL 기반 오디오 분석에 특화되어 있으며, 보코더 핑거프린트를 식별하고 TTS 시스템을 추적할 수 있습니다.
+      backstory: 음성 복제 및 음성 합성 탐지 전문가입니다. Wav2Vec2, HuBERT, WavLM 특징을 활용한 SSL 기반 오디오
+        분석에 특화되어 있으며, 보코더 핑거프린트를 식별하고 TTS 시스템을 추적할 수 있습니다.
       goal: SSL 임베딩 및 원시 파형 분석을 활용한 음성 복제, TTS 합성 탐지 및 소스 보코더/시스템 식별
       role: 음성 복제 탐지 전문가
   enable_memory: true
@@ -195,9 +208,9 @@ handoff_router:
 langgraph:
   enable_checkpoint: true
   fusion_weights:
-    audio: 0.73
-    biological: 0.13
-    visual: 0.14
+    audio: 0.3
+    biological: 0.3
+    visual: 0.4
   human_review: true
   human_review_threshold: 0.4
   total_crewai_experts: 12

@@ -1,6 +1,7 @@
 """Unit tests for API server endpoints (dev mode)."""
 import os
 import sys
+import uuid
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
@@ -33,15 +34,18 @@ class TestHealthEndpoint:
 
 class TestAuthEndpoints:
     def test_register(self, client):
+        # Use a unique email per run: /auth/register persists users to
+        # logs/admin_db.json, so a fixed email returns 409 on re-runs.
+        email = f"test_unit_{uuid.uuid4().hex[:8]}@test.com"
         res = client.post("/auth/register", json={
-            "email": "test_unit@test.com",
+            "email": email,
             "password": "testpass123",
             "name": "Unit Tester",
         })
         assert res.status_code == 200
         data = res.json()
         assert "access_token" in data
-        assert data["user"]["email"] == "test_unit@test.com"
+        assert data["user"]["email"] == email
 
     def test_register_duplicate(self, client):
         email = "dup@test.com"

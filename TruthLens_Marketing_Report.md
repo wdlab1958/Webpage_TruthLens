@@ -13,7 +13,7 @@
 | **문서명** | TruthLens 상용 런칭 전략적 사업기획 보고서 |
 | **버전** | v2.11.0 |
 | **작성일** | 2026년 3월 16일 |
-| **작성자** | Brian Lee — A3 Security AITF Working Group |
+| **작성자** | Brian Lee — WDLAB@2023-2026 WDLAB@2023-2026 Working Group |
 | **기밀등급** | CONFIDENTIAL |
 | **라이선스** | WDLAB License |
 
@@ -1291,7 +1291,7 @@ Q2          Q3          Q4          Q1          Q2
 [Traction] v2.11.0 제품 완성, 67/67 테스트 PASS
            파일럿 고객 N곳 진행 중
 
-[Team]     A3 Security AITF, 보안·AI·영업 전문가 팀
+[Team]     WDLAB@2023-2026 WDLAB@2023-2026, 보안·AI·영업 전문가 팀
 
 [Ask]      Seed ₩10억 → 런칭 + 초기 고객 20곳 확보
            → 18개월 내 BEP 근접
@@ -1627,7 +1627,7 @@ Objective 3: 제품을 엔터프라이즈 수준으로 안정화한다
 **TruthLens DeepFake Detection Platform**
 **Commercial Launching Strategic Business Plan**
 
-**Prepared by:** Brian Lee — A3 Security AITF Working Group
+**Prepared by:** Brian Lee — WDLAB@2023-2026 WDLAB@2023-2026 Working Group
 **Date:** March 16, 2026
 **Version:** v2.11.0
 **Classification:** CONFIDENTIAL

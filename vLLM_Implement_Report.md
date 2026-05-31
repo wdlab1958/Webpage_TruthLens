@@ -11,8 +11,8 @@
 | **문서명** | TruthLens Ollama → vLLM 전환 구현 보고서 |
 | **버전** | v1.0 |
 | **작성일** | 2026년 3월 16일 |
-| **작성자** | Brian Lee — A3 Security AITF Working Group |
-| **참조 문서** | `ollama_vs_vllm_비교분석.docx` (A3 Security AI Working Group, 2026.03.16) |
+| **작성자** | Brian Lee — WDLAB@2023-2026 WDLAB@2023-2026 Working Group |
+| **참조 문서** | `ollama_vs_vllm_비교분석.docx` (WDLAB@2023-2026 AI Working Group, 2026.03.16) |
 | **적용 대상** | TruthLens DeepFake Detection Platform v2.11.0 |
 
 </div>
@@ -1631,7 +1631,7 @@ Week 6     Week 7     Week 8     Week 9     Week 10
 
 | 문서 | 설명 |
 |------|------|
-| `ollama_vs_vllm_비교분석.docx` | Ollama vs vLLM 기술 비교 보고서 (A3 Security) |
+| `ollama_vs_vllm_비교분석.docx` | Ollama vs vLLM 기술 비교 보고서 (WDLAB@2023-2026) |
 | [vLLM 공식 문서](https://docs.vllm.ai/) | 설치, 설정, API 레퍼런스 |
 | [vLLM GitHub](https://github.com/vllm-project/vllm) | 소스코드, 이슈 트래커 |
 | [LangChain OpenAI](https://python.langchain.com/docs/integrations/chat/openai/) | ChatOpenAI 통합 가이드 |
@@ -1647,7 +1647,7 @@ Week 6     Week 7     Week 8     Week 9     Week 10
 **TruthLens DeepFake Detection Platform**
 **Ollama → vLLM Migration Implementation Report**
 
-**Prepared by:** Brian Lee — A3 Security AITF Working Group
+**Prepared by:** Brian Lee — WDLAB@2023-2026 WDLAB@2023-2026 Working Group
 **Date:** March 16, 2026
 **Version:** v1.0
 **Classification:** INTERNAL

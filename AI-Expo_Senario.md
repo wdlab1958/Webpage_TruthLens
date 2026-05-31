@@ -8,7 +8,7 @@
 > **개최규모**: 약 350개사 600부스 / 참관 50,000명(목표)  
 > **주최/주관**: (사)한국인공지능협회, (주)서울메쎄, 인공지능신문  
 >  
-> **출품사**: A3 Security Co.,Ltd. | AI/AX 연구소  
+> **출품사**: WDLAB@2023-2026 Co.,Ltd. | AI/AX 연구소  
 > **담당자**: 한영현 연구원  
 > **작성일**: 2026년 4월 17일  
 
@@ -48,7 +48,7 @@
 
 ### 영어 버전
 
-"Hi, we're A3 Security. **TruthLens** is a next-generation deepfake detection platform with **40 AI detection modules** that analyze video, audio, and images simultaneously. Would you like to see a live demo?"
+"Hi, we're WDLAB@2023-2026. **TruthLens** is a next-generation deepfake detection platform with **40 AI detection modules** that analyze video, audio, and images simultaneously. Would you like to see a live demo?"
 
 ### 관람객 유형별 후속 멘트
 
@@ -631,4 +631,4 @@ Docker Compose 기반으로 1일 이내 설치가 가능합니다. 맞춤 설정
 
 ---
 
-*A3 Security Co.,Ltd. | AI/AX 연구소 | 2026년 4월 17일*
+*WDLAB@2023-2026 Co.,Ltd. | AI/AX 연구소 | 2026년 4월 17일*

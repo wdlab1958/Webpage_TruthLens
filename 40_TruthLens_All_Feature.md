@@ -3,7 +3,7 @@
 > **Version**: v4.4.1 기준 (전체 워크스페이스 실데이터 연동 + 위협 인텔리전스 자동 크롤링)
 > **분석일**: 2026-04-18
 > **총 기능 수**: 187개 (11개 섹션, 13개 하위 분류)
-> **Creator**: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd.
+> **Creator**: Brian Lee | Test Research: Younghyun Han | AI R&D Center | WDLAB@2023-2026 Co.,Ltd.
 
 ---
 
@@ -439,4 +439,4 @@
 > *핑거프린트 DB: 중복 방지 적용, FAKE 자동 등록*
 > *위협 인텔리전스: arXiv 32건 + HuggingFace 75건 자동 수집*
 > *분석 기준: v4.4.1 (2026-04-18)*
-> *Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | A3 Security Co.,Ltd.*
+> *Creator: Brian Lee | Test Research: Younghyun Han | AI R&D Center | WDLAB@2023-2026 Co.,Ltd.*

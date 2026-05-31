@@ -1,0 +1,121 @@
+{
+  "users": {
+    "9ba7bd5e-a855-4d08-bca5-63ea56b360c0": {
+      "id": "9ba7bd5e-a855-4d08-bca5-63ea56b360c0",
+      "email": "admin@a3.co.kr",
+      "password": "admin1234",
+      "name": "Brian Lee",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-04-19T17:55:55.190039"
+    },
+    "e93c35d4-d6cb-4ca1-8c3d-766eb2ffcede": {
+      "id": "e93c35d4-d6cb-4ca1-8c3d-766eb2ffcede",
+      "email": "analyst@a3.co.kr",
+      "name": "분석관1",
+      "password": "analyst1234",
+      "role": "ANALYST",
+      "isActive": true,
+      "createdAt": "2026-04-19T17:55:55.275103"
+    },
+    "d7b486bd-e387-43d3-9dfa-0486d614d5b8": {
+      "id": "d7b486bd-e387-43d3-9dfa-0486d614d5b8",
+      "email": "dup@test.com",
+      "password": "testpass123",
+      "name": "Dup",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-05-31T13:52:13.264249"
+    },
+    "a2d7355d-d9ba-4c5c-a10d-21309476d9ea": {
+      "id": "a2d7355d-d9ba-4c5c-a10d-21309476d9ea",
+      "email": "login_test@test.com",
+      "password": "loginpass1",
+      "name": "Login Test",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-05-31T13:52:13.265854"
+    }
+  },
+  "orgs": {
+    "00000000-0000-0000-0000-000000000001": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "name": "Default Organization",
+      "description": "Default dev organization",
+      "plan": "PROFESSIONAL",
+      "monthlyQuota": 10000,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-04-19T17:55:36.488319"
+    },
+    "c260b00d-57c5-4e5a-95f4-94d48ab223d8": {
+      "id": "c260b00d-57c5-4e5a-95f4-94d48ab223d8",
+      "name": "WDLAB@2023-2026",
+      "description": "AI Security Company",
+      "plan": "ENTERPRISE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-04-19T17:55:55.353917"
+    },
+    "68e650e5-51d0-46dd-b130-d632254fdccc": {
+      "id": "68e650e5-51d0-46dd-b130-d632254fdccc",
+      "name": "Test Org 129668251424896",
+      "description": "Unit test org",
+      "plan": "FREE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-05-31T13:52:13.271000"
+    },
+    "6980a362-d470-4902-be01-50d96d86442a": {
+      "id": "6980a362-d470-4902-be01-50d96d86442a",
+      "name": "Test Org 129817597565824",
+      "description": "Unit test org",
+      "plan": "FREE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-05-31T13:53:03.168029"
+    },
+    "965c817b-2e3b-4b31-b83f-e28cda364659": {
+      "id": "965c817b-2e3b-4b31-b83f-e28cda364659",
+      "name": "Test Org 140523506622128",
+      "description": "Unit test org",
+      "plan": "FREE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-05-31T13:53:47.194187"
+    },
+    "4c1f4aeb-b6df-4c90-8eef-4f32ecb80be2": {
+      "id": "4c1f4aeb-b6df-4c90-8eef-4f32ecb80be2",
+      "name": "Test Org 137002321497264",
+      "description": "Unit test org",
+      "plan": "FREE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-05-31T13:55:18.010640"
+    },
+    "aa687ea8-8d29-4502-b9de-1516fbe09dfa": {
+      "id": "aa687ea8-8d29-4502-b9de-1516fbe09dfa",
+      "name": "Test Org 129909005836096",
+      "description": "Unit test org",
+      "plan": "FREE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-05-31T13:57:35.875214"
+    }
+  },
+  "api_keys": {},
+  "updated_at": "2026-05-31T13:57:35.875231"
+}

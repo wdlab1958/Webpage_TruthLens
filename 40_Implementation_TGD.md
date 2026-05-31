@@ -610,4 +610,4 @@ config/
 ---
 
 > *본 문서 끝*
-> *작성: AI/ML Research Division, A3 Security Co., Ltd.*
+> *작성: AI/ML Research Division, WDLAB@2023-2026 Co., Ltd.*
