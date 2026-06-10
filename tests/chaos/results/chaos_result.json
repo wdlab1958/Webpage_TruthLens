@@ -1,0 +1,56 @@
+{
+  "passed": 10,
+  "total": 10,
+  "scenarios": [
+    {
+      "name": "1. Missing file in upload",
+      "graceful": true,
+      "detail": "status 422 (expected 400/422)"
+    },
+    {
+      "name": "2. Disallowed MIME type",
+      "graceful": true,
+      "detail": "status 415 (expected 4xx)"
+    },
+    {
+      "name": "3. Corrupt image bytes",
+      "graceful": true,
+      "detail": "status 200"
+    },
+    {
+      "name": "4. Zero-byte file",
+      "graceful": true,
+      "detail": "status 200"
+    },
+    {
+      "name": "5. Invalid JSON body",
+      "graceful": true,
+      "detail": "status 422 (expected 400/422)"
+    },
+    {
+      "name": "6. Nonexistent job id",
+      "graceful": true,
+      "detail": "status 200 (expected 404 or controlled 200)"
+    },
+    {
+      "name": "7. Injection in query params",
+      "graceful": true,
+      "detail": "status 422 (handled, no crash)"
+    },
+    {
+      "name": "8. Unknown endpoint",
+      "graceful": true,
+      "detail": "status 404 (expected 404)"
+    },
+    {
+      "name": "9. Concurrency flood (50x)",
+      "graceful": true,
+      "detail": "50/50 OK, 0 5xx, 0 conn-fail"
+    },
+    {
+      "name": "10. Post-storm health",
+      "graceful": true,
+      "detail": "status 200 health=healthy"
+    }
+  ]
+}

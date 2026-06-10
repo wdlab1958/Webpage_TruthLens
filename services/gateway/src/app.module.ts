@@ -9,6 +9,7 @@ import { UsageModule } from './usage/usage.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { OllamaModule } from './ollama/ollama.module';
 import { HistoryModule } from './history/history.module';
+import { HealthController } from './health/health.controller';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { HistoryModule } from './history/history.module';
     OllamaModule,
     HistoryModule,
   ],
+  controllers: [HealthController],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],

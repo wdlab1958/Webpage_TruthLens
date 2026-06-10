@@ -162,8 +162,24 @@ class ActionUnitEstimator:
 
             self.face_encoder.to(self.device).eval()
             self.au_classifier.to(self.device).eval()
-            self.model = True
-            logger.debug("Action Unit estimator initialized")
+            # G-6 fix: random-weight AU classifier must not produce AU intensities.
+            # Enable the NN path only when real trained weights are present;
+            # otherwise the texture-based _fallback_au_estimation is primary.
+            import os as _os
+            ckpt = _os.getenv("MICROEXPR_CKPT", "models/micro_expression_au.pt")
+            if _os.path.exists(ckpt):
+                try:
+                    state = torch.load(ckpt, map_location=self.device)
+                    self.face_encoder.load_state_dict(state["encoder"])
+                    self.au_classifier.load_state_dict(state["classifier"])
+                    self.model = True
+                    logger.info(f"AU estimator weights loaded from {ckpt}")
+                except Exception as e:
+                    logger.warning(f"AU checkpoint load failed ({e}) — using texture-based AU estimation")
+                    self.model = None
+            else:
+                logger.info("AU estimator has no trained checkpoint — using texture-based AU estimation (NN disabled)")
+                self.model = None
         except Exception as e:
             logger.warning(f"AU estimator init failed: {e}")
             self.model = None

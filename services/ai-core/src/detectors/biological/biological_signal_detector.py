@@ -125,13 +125,18 @@ class BiologicalSignalDetector:
                 ear_values.append(np.nan)
         
         # 깜빡임 이벤트 탐지
+        # G-9 fix: ear_array is sampled every `frame_sample_rate` frames, so one
+        # array index spans `frame_sample_rate` real frames. Use the effective
+        # (down-sampled) fps for all index→time conversions, otherwise blink
+        # durations/intervals are understated by ~frame_sample_rate×.
+        effective_fps = fps / frame_sample_rate if fps else fps
         ear_array = np.array(ear_values)
-        blink_events = self._detect_blinks(ear_array, fps)
-        
+        blink_events = self._detect_blinks(ear_array, effective_fps)
+
         # 통계 분석
         video_duration_min = len(frames) / fps / 60
         blink_rate = len(blink_events) / video_duration_min if video_duration_min > 0 else 0
-        intervals = self._calculate_blink_intervals(blink_events, fps)
+        intervals = self._calculate_blink_intervals(blink_events, effective_fps)
         durations = [e.duration_ms for e in blink_events]
         
         # 정상 범위 검증

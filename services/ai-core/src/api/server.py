@@ -90,27 +90,37 @@ async def lifespan(app: FastAPI):
 
     logger.info("Starting TruthLens AI Core Rev2.0...")
 
-    # Initialize Redis
+    # Initialize Redis (report degraded state truthfully — G-59)
     try:
         from core.redis_client import get_redis_client
         redis_client = await get_redis_client()
-        logger.info("Redis connected")
+        if redis_client.is_real_backend():
+            logger.info("Redis connected (live backend)")
+        else:
+            logger.warning("Redis NOT connected — running on in-memory fallback store")
     except Exception as e:
         logger.warning(f"Redis not available: {e}")
 
     # Initialize Database
     try:
         from core.database import init_db
-        await init_db()
-        logger.info("Database initialized")
+        ok = await init_db()
+        if ok is False:
+            logger.warning("Database NOT available — persistence disabled (in-memory/JSONL only)")
+        else:
+            logger.info("Database initialized")
     except Exception as e:
         logger.warning(f"Database not available: {e}")
 
-    # Initialize MinIO
+    # Initialize MinIO (report whether object storage is real or local-disk — G-67)
     try:
         from core.minio_client import get_storage_client
-        get_storage_client()
-        logger.info("Storage client initialized")
+        sc = get_storage_client()
+        is_real = getattr(sc, "is_real_backend", lambda: True)()
+        if is_real:
+            logger.info("Storage client initialized (MinIO object storage)")
+        else:
+            logger.warning("Storage client initialized on LOCAL-DISK fallback (NOT object storage)")
     except Exception as e:
         logger.warning(f"Storage not available: {e}")
 
@@ -329,8 +339,29 @@ async def dev_get_api_key():
 
 @app.put("/users/me/password")
 async def dev_change_password(req: dict):
-    """Dev mode password change."""
-    return {"success": True}
+    """Change a user's password (G-54: previously a no-op that always returned
+    success without changing anything). Verifies the current password and
+    persists the new one."""
+    email = req.get("email")
+    current = req.get("currentPassword") or req.get("current_password")
+    new = req.get("newPassword") or req.get("new_password")
+    if not new:
+        raise HTTPException(400, "newPassword is required")
+    if len(str(new)) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
+    if email:
+        user = _find_user_by_email(email)
+    else:
+        # No auth token in dev mode: identify the account by the supplied
+        # current password (still verifies ownership, not a blind success).
+        user = next((u for u in _dev_users.values() if u.get("password") == current), None)
+    if not user:
+        raise HTTPException(404, "User not found")
+    if user.get("password") != current:
+        raise HTTPException(401, "Current password is incorrect")
+    user["password"] = new
+    _save_admin_db()
+    return {"success": True, "message": "Password updated"}
 
 @app.put("/users/{user_id}/role")
 async def dev_update_role(user_id: str, req: dict):
@@ -2246,6 +2277,26 @@ async def detect_upload_file(
     if not detector:
         raise HTTPException(status_code=503, detail="Detector not available")
 
+    # G-45 fix: validate MIME type AND extension before accepting the upload.
+    # Previously any file (e.g. .exe as application/x-msdownload) was accepted.
+    _ALLOWED_EXT = {
+        ".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v",
+        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff",
+        ".mp3", ".wav", ".ogg", ".flac", ".m4a",
+    }
+    ext = Path(file.filename or "").suffix.lower()
+    ct = (file.content_type or "").lower()
+    if ct not in ALLOWED_MIME_TYPES and not ct.startswith(("video/", "image/", "audio/")):
+        raise HTTPException(status_code=415,
+                            detail=f"Unsupported content type: {ct or 'unknown'}")
+    # When the browser sends a generic/octet-stream type, fall back to extension.
+    if ct in ("", "application/octet-stream") and ext not in _ALLOWED_EXT:
+        raise HTTPException(status_code=415,
+                            detail=f"Unsupported file extension: {ext or 'none'}")
+    if ext and ext not in _ALLOWED_EXT:
+        raise HTTPException(status_code=415,
+                            detail=f"Unsupported file extension: {ext}")
+
     task_id = str(uuid.uuid4())
 
     try:
@@ -2291,6 +2342,25 @@ async def detect_upload_file(
             final=raw_scores.get('final', 0.5)
         )
 
+        # Write a tamper-evident audit record (Korean AI Basic Law 제15조).
+        # Previously dormant — the detector never created records, so the hash
+        # chain and compliance reports had nothing to verify (G-61/G-62).
+        audit_record_id = result.get('audit_record_id')
+        try:
+            if audit_logger:
+                _ar = audit_logger.create_record(
+                    session_id=task_id,
+                    input_file_path=str(file_path),
+                    result=result,
+                    processing_time=processing_time,
+                    model_versions=result.get('model_versions', {}),
+                    user_id=user_id,
+                )
+                audit_logger.log_record(_ar)
+                audit_record_id = _ar.record_id
+        except Exception as _ae:
+            logger.warning(f"Audit record write failed: {_ae}")
+
         # Create response
         response = DetectionResponse(
             task_id=task_id,
@@ -2304,7 +2374,7 @@ async def detect_upload_file(
             processing_time=processing_time,
             created_at=start_time,
             completed_at=end_time,
-            audit_record_id=result.get('audit_record_id')
+            audit_record_id=audit_record_id
         )
 
         # Record to analysis history
@@ -2779,10 +2849,11 @@ async def generate_report(
     # Synchronous fallback: build job-like object from task_queue result
     internal_id = _url_job_task_map.get(job_id, job_id)
     result_data = None
+    job_status = None
     if task_queue:
-        status = await task_queue.get_task_status(internal_id)
-        if status and status.get("status") == "completed" and status.get("result"):
-            result_data = status["result"]
+        job_status = await task_queue.get_task_status(internal_id)
+        if job_status and job_status.get("status") == "completed" and job_status.get("result"):
+            result_data = job_status["result"]
 
     if not result_data:
         # Fallback: check if a report was already generated and saved to disk
@@ -2805,6 +2876,17 @@ async def generate_report(
             }
             logger.info(f"Building report from history entry for job {job_id}")
         else:
+            # Job exists but analysis is still running → report is not ready yet (not a 404)
+            pending_states = {"pending", "queued", "processing", "running", "started"}
+            if job_status and str(job_status.get("status", "")).lower() in pending_states:
+                return JSONResponse(
+                    status_code=202,
+                    content={
+                        "status": "pending",
+                        "job_id": job_id,
+                        "detail": "Analysis not completed yet — report will be available once the job finishes",
+                    },
+                )
             raise HTTPException(404, "Analysis result not found for this job")
 
     class _JobProxy:
@@ -2936,33 +3018,41 @@ async def verify_audit_chain(
     start_date: str = Query(default=None),
     end_date: str = Query(default=None),
 ):
-    """Verify audit log hash chain integrity."""
+    """Verify audit log hash chain integrity.
+
+    G-62 fix: the DB is the secondary (often-unavailable) store; the authoritative
+    audit trail is the JSONL files. Verify the real chain there, recomputing each
+    record hash and checking linkage via AuditLogger.verify_chain().
+    """
     try:
-        from core.database import async_session, AuditLog
-        from sqlalchemy import select
-
-        async with async_session() as session:
-            query = select(AuditLog).order_by(AuditLog.created_at)
-            result = await session.execute(query)
-            logs = result.scalars().all()
-
-            verified = 0
-            broken_at = None
-            prev_hash = None
-
-            for log in logs:
-                if prev_hash and log.previous_hash != prev_hash:
-                    broken_at = str(log.id)
-                    break
-                prev_hash = log.record_hash
-                verified += 1
-
-            return {
-                "total_records": len(logs),
-                "verified": verified,
-                "chain_intact": broken_at is None,
-                "broken_at": broken_at,
-            }
+        import json as _json
+        from pathlib import Path as _Path
+        al = get_audit_logger()
+        records = []
+        files = sorted(_Path(al.log_dir).glob("audit_*.jsonl"))
+        for fp in files:
+            day = fp.stem.replace("audit_", "")
+            if start_date and day < start_date:
+                continue
+            if end_date and day > end_date:
+                continue
+            with open(fp, "r", encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line:
+                        try:
+                            records.append(_json.loads(line))
+                        except _json.JSONDecodeError:
+                            return {"total_records": len(records), "verified": 0,
+                                    "chain_intact": False, "broken_at": "malformed_record"}
+        chain = al.verify_chain(records)
+        verified = chain["break_at"] if chain["break_at"] is not None else len(records)
+        return {
+            "total_records": len(records),
+            "verified": verified,
+            "chain_intact": chain["intact"],
+            "broken_at": chain["break_at"],
+        }
     except Exception as e:
         raise HTTPException(500, f"Chain verification failed: {e}")
 
@@ -3657,6 +3747,9 @@ async def get_realtime_landmarks(file: UploadFile = File(...)):
 @app.get("/ai/fingerprinter/status")
 async def get_fingerprinter_status():
     """Module #39 시스템 상태 + 프로파일 자동 학습 현황."""
+    # G-51 fix: fallback_mode must reflect whether real profiles loaded, not be
+    # hardcoded True.
+    fallback_mode = False
     try:
         from detectors.fingerprinter.model_profiles import get_all_profiles, get_stats
         profiles = get_all_profiles()
@@ -3664,6 +3757,9 @@ async def get_fingerprinter_status():
     except Exception:
         profiles = {}
         stats = {}
+        fallback_mode = True
+    if not profiles:
+        fallback_mode = True
 
     return {
         "module_id": 39,
@@ -3679,7 +3775,7 @@ async def get_fingerprinter_status():
             "TemporalConsistencyAnalyzer", "ModelAttributionClassifier", "ForgeryRiskAssessor",
             "ProfileAutoExpansion (v4.4)",
         ],
-        "fallback_mode": True,
+        "fallback_mode": fallback_mode,
     }
 
 
@@ -3875,14 +3971,37 @@ async def get_threat_intel_matrix():
 
 @app.get("/ai/threat-intel/tools/{tool_id}")
 async def get_threat_intel_tool(tool_id: str):
-    """생성 도구 상세"""
-    return {"tool_id": tool_id, "name": tool_id, "detectors": ["vit", "blending", "frequency"], "samples_tested": 150}
+    """생성 도구 상세 (G-42: 실제 매트릭스에서 조회, 입력 무시 제거)."""
+    matrix = await get_threat_intel_matrix()
+    tool = next((t for t in matrix["tools"] if t["id"] == tool_id), None)
+    if not tool:
+        raise HTTPException(404, f"Unknown tool: {tool_id}")
+    return {
+        "tool_id": tool["id"],
+        "name": tool["name"],
+        "category": tool.get("category"),
+        "status": tool.get("status"),
+        "detection_rate": tool.get("detection_rate"),
+        "last_seen": tool.get("last_seen"),
+    }
 
 
 @app.get("/ai/threat-intel/coverage")
 async def get_threat_intel_coverage():
-    """탐지 커버리지 현황"""
-    return {"total": 52, "covered": 45, "partial": 7, "uncovered": 0, "coverage_percent": 89.2}
+    """탐지 커버리지 현황 (G-41: 매트릭스에서 동적 산출, 정적 리터럴 제거)."""
+    matrix = await get_threat_intel_matrix()
+    s = matrix["summary"]
+    total = s["total_tools"]
+    covered = s["covered"]
+    partial = s["partial"]
+    uncovered = total - covered - partial
+    return {
+        "total": total,
+        "covered": covered,
+        "partial": partial,
+        "uncovered": uncovered,
+        "coverage_percent": round((covered + 0.5 * partial) / total * 100, 1) if total else 0.0,
+    }
 
 
 # ── Threat Intelligence Crawler API ────────────────────────────────────
@@ -4131,19 +4250,49 @@ async def export_forensic_report(data: dict):
             )
     except Exception as exc:
         logger.warning(f"ReportGenerator fallback: {exc}")
-    # Fallback: text stub
-    pdf_content = f"TruthLens Forensic Report\nTemplate: {template_id}\nAnalysis: {analysis_id}\nGenerated: {datetime.now().isoformat()}"
+    # G-56 fix: do NOT serve a plaintext stub with media_type application/pdf
+    # (a corrupt download). Serve it as text/plain, or 404 if no entry exists.
+    if not analysis_id or not next((e for e in _load_history() if e.get("id") == analysis_id), None):
+        raise HTTPException(404, f"No analysis found for id '{analysis_id}'")
+    txt_content = (f"TruthLens Forensic Report (text fallback — PDF renderer unavailable)\n"
+                   f"Template: {template_id}\nAnalysis: {analysis_id}\n"
+                   f"Generated: {datetime.now().isoformat()}\n")
     return StreamingResponse(
-        iter([pdf_content.encode()]),
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=forensic_report_{analysis_id}.pdf"},
+        iter([txt_content.encode()]),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename=forensic_report_{analysis_id}.txt"},
     )
 
 
 @app.get("/ai/forensic-report/verify/{job_id}")
 async def verify_forensic_hash_chain(job_id: str):
-    """해시 체인 무결성 검증"""
-    return {"job_id": job_id, "chain_intact": True, "verified_records": 100, "status": "verified"}
+    """해시 체인 무결성 검증 (G-46: 실제 감사 체인을 재계산해 검증).
+
+    Previously always returned chain_intact=True / 100 records regardless of
+    state. Now recomputes the real audit hash chain from the JSONL store.
+    """
+    import json as _json
+    from pathlib import Path as _Path
+    al = get_audit_logger()
+    records = []
+    for fp in sorted(_Path(al.log_dir).glob("audit_*.jsonl")):
+        with open(fp, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line:
+                    try:
+                        records.append(_json.loads(line))
+                    except _json.JSONDecodeError:
+                        pass
+    chain = al.verify_chain(records)
+    return {
+        "job_id": job_id,
+        "chain_intact": chain["intact"],
+        "verified_records": chain["break_at"] if chain["break_at"] is not None else len(records),
+        "total_records": len(records),
+        "broken_at": chain["break_at"],
+        "status": "verified" if chain["intact"] else "tampered",
+    }
 
 
 # ── Fingerprint DB (ContentFingerprintDB 실제 연동) ────────────────────
@@ -4728,11 +4877,13 @@ async def start_distillation(config: dict = None):
     alpha = config.get("alpha", 0.7)
     epochs = config.get("epochs", 50)
 
-    # Simulate distillation result
+    # G-48: This is a PROJECTION, not a real training run (no KD/ONNX/TensorRT
+    # executed). Numbers are analytic estimates and are labelled as such so the
+    # dashboard does not present them as measured results.
     teacher_info = next((t for t in _TEACHER_MODELS if t["name"] == teacher), _TEACHER_MODELS[0])
-    student_accuracy = round(teacher_info["accuracy"] * 0.94, 3)  # ~6% accuracy drop
-    student_size = round(teacher_info["size_mb"] * 0.15, 1)  # ~85% size reduction
-    student_latency = round(teacher_info["latency_ms"] * 0.08, 1)  # ~92% latency reduction
+    student_accuracy = round(teacher_info["accuracy"] * 0.94, 3)  # ~6% accuracy drop (estimate)
+    student_size = round(teacher_info["size_mb"] * 0.15, 1)  # ~85% size reduction (estimate)
+    student_latency = round(teacher_info["latency_ms"] * 0.08, 1)  # ~92% latency reduction (estimate)
 
     record = {
         "id": task_id[:12],
@@ -4760,10 +4911,14 @@ async def start_distillation(config: dict = None):
 
     return {
         "status": "completed",
+        "mode": "projection",
+        "note": "Projected estimates — no real KD training/ONNX/TensorRT export was performed.",
         "task_id": task_id,
         "report": {
             "task_id": task_id,
             "status": "completed",
+            "mode": "projection",
+            "simulated": True,
             "started_at": datetime.now().isoformat(),
             "completed_at": datetime.now().isoformat(),
             "config": record["config"],

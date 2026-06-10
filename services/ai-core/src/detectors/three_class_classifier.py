@@ -1039,7 +1039,10 @@ class ThreeClassClassifier:
         self.sample_db = AdversarialSampleDB() if enable_sample_db else None
 
         # 분류 모델 (실 배포 시 학습된 모델 로딩)
+        # G-4 fix: a randomly-initialized MLP must NOT be used as the primary
+        # classifier. _model_trained is True only when real weights load.
         self._classifier_model = None
+        self._model_trained = False
         if TORCH_AVAILABLE:
             self._build_classifier()
 
@@ -1065,7 +1068,18 @@ class ThreeClassClassifier:
                 nn.Linear(256, 3),  # 3 classes
             )
             self._classifier_model.eval()
-            logger.debug("3-Class classifier model built")
+            # Attempt to load trained weights; only then is the NN trustworthy.
+            import os as _os
+            ckpt = _os.getenv("THREECLASS_CKPT", "models/three_class_classifier.pt")
+            if _os.path.exists(ckpt):
+                try:
+                    self._classifier_model.load_state_dict(torch.load(ckpt, map_location=self.device))
+                    self._model_trained = True
+                    logger.info(f"3-Class classifier weights loaded from {ckpt}")
+                except Exception as e:
+                    logger.warning(f"3-Class checkpoint load failed ({e}) — using heuristic classifier")
+            else:
+                logger.info("3-Class classifier has no trained checkpoint — using heuristic classifier (NN disabled)")
         except Exception as e:
             logger.warning(f"Failed to build classifier model: {e}")
             self._classifier_model = None
@@ -1184,8 +1198,10 @@ class ThreeClassClassifier:
         ])
 
         # 모델 분류 시도 → 실패 시 휴리스틱 폴백
+        # G-4: only trust the NN when real weights were loaded; otherwise the
+        # hand-tuned heuristic is the primary (and only honest) classifier.
         class_probs = None
-        if self._classifier_model is not None:
+        if self._classifier_model is not None and self._model_trained:
             class_probs = self._classify_with_model(combined)
 
         if class_probs is None:

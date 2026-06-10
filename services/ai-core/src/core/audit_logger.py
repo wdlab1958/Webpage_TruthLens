@@ -91,7 +91,28 @@ class AuditLogger:
         self.current_date = datetime.now().strftime("%Y%m%d")
         self.current_log_file = self.log_dir / f"audit_{self.current_date}.jsonl"
 
+        # G-61 fix: restore the chain head from the most recent record so the
+        # hash chain survives process restarts instead of silently re-starting.
+        self._last_hash = self._load_last_hash()
+
         logger.info(f"Audit Logger initialized: {self.current_log_file}")
+
+    def _load_last_hash(self) -> str:
+        """Read the record_hash of the last record across existing audit logs."""
+        try:
+            files = sorted(self.log_dir.glob("audit_*.jsonl"))
+            for f in reversed(files):
+                last = None
+                with open(f, "r", encoding="utf-8") as fh:
+                    for line in fh:
+                        line = line.strip()
+                        if line:
+                            last = line
+                if last:
+                    return json.loads(last).get("record_hash", "") or ""
+        except Exception as e:
+            logger.warning(f"Could not restore audit hash chain head: {e}")
+        return ""
 
     def create_record(
         self,
@@ -182,7 +203,10 @@ class AuditLogger:
             retention = datetime.now() + timedelta(days=365 * 5)
             record.data_retention_until = retention.isoformat()
 
-        # Hash chain: compute this record's hash including previous hash
+        # Hash chain: link THIS record to the previous one before hashing, so the
+        # chain is tamper-evident (deleting/altering any middle record breaks it).
+        # G-61 fix: previous_hash was never populated, leaving the chain cosmetic.
+        record.previous_hash = self._last_hash or ""
         record_data = json.dumps(asdict(record), sort_keys=True, ensure_ascii=False)
         record.record_hash = hashlib.sha256(record_data.encode()).hexdigest()
 
@@ -371,6 +395,19 @@ class AuditLogger:
         if total > 0:
             avg_processing_time /= total
 
+        # G-71 fix: compliance_status must reflect actual chain integrity +
+        # mandatory-field presence, not a hardcoded 'COMPLIANT'.
+        chain = self.verify_chain(records)
+        required_fields = ('record_id', 'timestamp', 'input_media_hash', 'verdict',
+                           'ai_generated_notice', 'record_hash')
+        missing = sum(1 for r in records if any(not r.get(k) for k in required_fields))
+        if not chain['intact']:
+            compliance_status = 'NON_COMPLIANT_CHAIN_BROKEN'
+        elif missing > 0:
+            compliance_status = 'NON_COMPLIANT_MISSING_FIELDS'
+        else:
+            compliance_status = 'COMPLIANT'
+
         report = {
             'date': date,
             'total_records': total,
@@ -379,14 +416,41 @@ class AuditLogger:
             'human_review_required_count': human_review_count,
             'human_review_rate': human_review_count / total if total > 0 else 0,
             'average_processing_time': avg_processing_time,
-            'compliance_status': 'COMPLIANT',
+            'compliance_status': compliance_status,
+            'chain_intact': chain['intact'],
+            'chain_break_at': chain['break_at'],
+            'records_missing_fields': missing,
             'ai_system_name': self.system_name,
             'ai_system_version': self.system_version,
             'generated_at': datetime.now().isoformat()
         }
 
-        logger.info(f"Generated compliance report for {date}: {total} records")
+        logger.info(f"Generated compliance report for {date}: {total} records, status={compliance_status}")
         return report
+
+    def verify_chain(self, records: list) -> dict:
+        """Recompute the hash chain over records and detect any break.
+
+        Returns {'intact': bool, 'break_at': int|None, 'total': int}.
+        Recomputes each record_hash from its content (with previous_hash) and
+        compares to the stored hash, then checks linkage to the prior record.
+        """
+        prev = ""
+        for idx, r in enumerate(records):
+            stored_hash = r.get('record_hash', '')
+            # Linkage check: this record's previous_hash must equal prior hash.
+            if r.get('previous_hash', '') != prev:
+                return {'intact': False, 'break_at': idx, 'total': len(records)}
+            # Integrity check: recompute hash from content.
+            tmp = dict(r)
+            tmp['record_hash'] = ''
+            recomputed = hashlib.sha256(
+                json.dumps(tmp, sort_keys=True, ensure_ascii=False).encode()
+            ).hexdigest()
+            if recomputed != stored_hash:
+                return {'intact': False, 'break_at': idx, 'total': len(records)}
+            prev = stored_hash
+        return {'intact': True, 'break_at': None, 'total': len(records)}
 
     def _calculate_file_hash(self, file_path: str) -> str:
         """
@@ -400,7 +464,10 @@ class AuditLogger:
         """
         if not Path(file_path).exists():
             logger.warning(f"File not found for hashing: {file_path}")
-            return hashlib.sha256(file_path.encode()).hexdigest()
+            # G-70 fix: do NOT pass off a hash of the path string as a content
+            # hash. Return a clearly-marked sentinel so the evidentiary record
+            # cannot be mistaken for a real media hash.
+            return "UNAVAILABLE_" + hashlib.sha256(file_path.encode()).hexdigest()[:48]
 
         sha256_hash = hashlib.sha256()
 
@@ -414,7 +481,10 @@ class AuditLogger:
 
         except Exception as e:
             logger.error(f"Failed to calculate file hash: {e}")
-            return hashlib.sha256(file_path.encode()).hexdigest()
+            # G-70 fix: do NOT pass off a hash of the path string as a content
+            # hash. Return a clearly-marked sentinel so the evidentiary record
+            # cannot be mistaken for a real media hash.
+            return "UNAVAILABLE_" + hashlib.sha256(file_path.encode()).hexdigest()[:48]
 
     def _should_require_human_review(
         self,

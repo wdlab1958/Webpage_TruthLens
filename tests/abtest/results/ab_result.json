@@ -1,0 +1,36 @@
+{
+  "variant_a": {
+    "methods": [
+      "grid_search"
+    ],
+    "weights": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "accuracy": 0.9025
+  },
+  "variant_b": {
+    "methods": [
+      "grid_search",
+      "monte_carlo"
+    ],
+    "weights": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "accuracy": 0.9025
+  },
+  "mcnemar": {
+    "chi2": 0.0,
+    "p_value": 1.0,
+    "discordant_a_only": 0,
+    "discordant_b_only": 0
+  },
+  "significant": false,
+  "winner": "tie",
+  "verdict": "No statistically significant difference (variants equivalent)",
+  "n_samples": 400,
+  "elapsed_s": 3.69
+}

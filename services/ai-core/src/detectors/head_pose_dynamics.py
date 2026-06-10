@@ -135,10 +135,24 @@ class HeadPoseEstimator:
                 nn.Linear(128, 6),  # yaw, pitch, roll, tx, ty, tz
             )
             self.model.to(self.device).eval()
-            logger.debug("Head pose CNN estimator initialized")
+            # G-5 fix: random-weight CNN must not drive 6DoF angles. Load real
+            # weights or disable the CNN path (geometric estimator is primary).
+            import os as _os
+            ckpt = _os.getenv("HEADPOSE_CKPT", "models/head_pose_cnn.pt")
+            self._model_trained = False
+            if _os.path.exists(ckpt):
+                try:
+                    self.model.load_state_dict(torch.load(ckpt, map_location=self.device))
+                    self._model_trained = True
+                    logger.info(f"Head pose CNN weights loaded from {ckpt}")
+                except Exception as e:
+                    logger.warning(f"Head pose checkpoint load failed ({e}) — using geometric estimator")
+            else:
+                logger.info("Head pose CNN has no trained checkpoint — using geometric estimator (CNN disabled)")
         except Exception as e:
             logger.warning(f"Head pose model init failed: {e}")
             self.model = None
+            self._model_trained = False
 
     def estimate_pose(self, frame: np.ndarray) -> Optional[Dict[str, float]]:
         """
@@ -150,13 +164,13 @@ class HeadPoseEstimator:
         if not CV2_AVAILABLE:
             return None
 
-        # CNN 기반 추정 시도
-        if self.model is not None:
+        # CNN 기반 추정 시도 (G-5: 학습 가중치가 있을 때만)
+        if self.model is not None and getattr(self, "_model_trained", False):
             cnn_result = self._estimate_pose_cnn(frame)
             if cnn_result is not None:
                 return cnn_result
 
-        # 폴백: 기하학 기반 추정
+        # 폴백(기본): 기하학 기반 추정
         return self._estimate_pose_geometric(frame)
 
     def _estimate_pose_cnn(self, frame: np.ndarray) -> Optional[Dict[str, float]]:

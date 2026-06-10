@@ -222,8 +222,28 @@ def db_backup_task():
 
 @app.task(name="api.celery_tasks.cleanup_expired_files_task")
 def cleanup_expired_files_task():
-    """Clean up expired upload files."""
-    logger.info("Cleaning up expired files")
+    """Clean up expired upload files (G-55: was a no-op log line).
+
+    Deletes files under UPLOAD_DIR older than UPLOAD_RETENTION_HOURS (default 72h).
+    """
+    from pathlib import Path
+    upload_dir = Path(os.getenv("UPLOAD_DIR",
+                                str(Path.home() / "ai_project/TruthLens/uploads")))
+    retention_h = float(os.getenv("UPLOAD_RETENTION_HOURS", "72"))
+    cutoff = time.time() - retention_h * 3600
+    removed = 0
+    freed = 0
+    if upload_dir.exists():
+        for f in upload_dir.iterdir():
+            try:
+                if f.is_file() and f.stat().st_mtime < cutoff:
+                    freed += f.stat().st_size
+                    f.unlink()
+                    removed += 1
+            except Exception as e:
+                logger.warning(f"Cleanup skip {f}: {e}")
+    logger.info(f"Cleaned up {removed} expired files ({freed/1e6:.1f} MB freed) from {upload_dir}")
+    return {"removed": removed, "freed_bytes": freed}
 
 
 @app.task(name="api.celery_tasks.reset_monthly_quotas_task")

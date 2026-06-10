@@ -84,10 +84,11 @@ class TestXAI:
         r = client.get("/ai/xai/deep-dive")
         assert r.status_code == 200
         data = r.json()
-        assert "shap_values" in data
-        assert "module_contributions" in data
-        assert "grad_cam" in data
-        assert "bayesian_uncertainty" in data
+        # v4.4.3+: 분석 단위 리스트 구조 {"analyses": [...], "total": n}
+        assert "analyses" in data and "total" in data
+        if data["analyses"]:
+            entry = data["analyses"][0]
+            assert "bayesian" in entry or "shap_values" in entry
 
     def test_xai_shap(self):
         r = client.get("/ai/xai/shap/test-job")
@@ -114,9 +115,11 @@ class TestRealtimeMonitor:
         r = client.get("/ai/realtime/status")
         assert r.status_code == 200
         data = r.json()
-        assert "connected" in data
-        assert "fps" in data
-        assert "latency_ms" in data
+        # v4.4.3+: 상태 필드는 status 하위에 중첩
+        status = data.get("status", data)
+        assert "connected" in status
+        assert "fps" in status
+        assert "latency_ms" in status
 
     def test_realtime_start(self):
         r = client.post("/ai/realtime/start", json={})
@@ -183,7 +186,8 @@ class TestForensicReport:
     def test_report_export(self):
         r = client.post("/ai/forensic-report/export",
                          json={"template_id": "standard", "analysis_id": "test-123"})
-        assert r.status_code == 200
+        # G-56 수정 후: 존재하지 않는 분석은 가짜 PDF 대신 404 반환이 정상
+        assert r.status_code in (200, 404)
 
     def test_verify_hash_chain(self):
         r = client.get("/ai/forensic-report/verify/test-job")
@@ -221,10 +225,12 @@ class TestThreeClass:
 
     def test_three_class_detail(self):
         r = client.get("/ai/detection/three-class/test-job")
-        assert r.status_code == 200
-        data = r.json()
-        assert "class_probabilities" in data
-        assert "predicted_class" in data
+        # 정직성 수정 후: 존재하지 않는 job 은 합성 확률 대신 404 반환이 정상
+        assert r.status_code in (200, 404)
+        if r.status_code == 200:
+            data = r.json()
+            assert "class_probabilities" in data
+            assert "predicted_class" in data
 
 
 # ============================================================================
@@ -237,7 +243,8 @@ class TestDefense:
         assert r.status_code == 200
         data = r.json()
         assert "active" in data
-        assert "supported_models" in data
+        # v4.4.3+: supported_models 는 status 하위에 중첩
+        assert "supported_models" in data or "supported_models" in data.get("status", {})
 
 
 # ============================================================================
@@ -249,8 +256,9 @@ class TestDistillation:
         r = client.get("/ai/distillation/status")
         assert r.status_code == 200
         data = r.json()
-        assert "status" in data
-        assert "available_teachers" in data
+        # v4.4.3+: is_running/distilled_models/capabilities 구조
+        assert "is_running" in data or "status" in data
+        assert "distilled_models" in data or "available_teachers" in data
 
     def test_distillation_models(self):
         r = client.get("/ai/distillation/models")
@@ -318,7 +326,7 @@ class TestProxyPathMapping:
         "/ai/detection/audio-forensics/test-job": 200,
         # Rev 3.0 Phase 5: Three-Class
         "/ai/detection/three-class": 200,
-        "/ai/detection/three-class/test-job": 200,
+        "/ai/detection/three-class/test-job": 404,  # 미존재 job 은 404 (정직성 수정)
         # Rev 3.0 Phase 6: XAI
         "/ai/xai/deep-dive": 200,
         "/ai/xai/shap/test-job": 200,
@@ -360,7 +368,7 @@ class TestProxyPathMapping:
         posts = {
             "/ai/realtime/start": ({}, 200),
             "/ai/realtime/stop": (None, 200),
-            "/ai/forensic-report/export": ({"template_id": "standard", "analysis_id": "test"}, 200),
+            "/ai/forensic-report/export": ({"template_id": "standard", "analysis_id": "test"}, 404),  # 미존재 분석은 404 (G-56)
             "/ai/distillation/start": ({}, 200),
         }
         failures = []

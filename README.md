@@ -3,18 +3,18 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-4.4.3-blue.svg)
+![Version](https://img.shields.io/badge/version-4.4.4-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.13-blue.svg)
 ![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![Inference](https://img.shields.io/badge/Inference-Ollama%20%7C%20vLLM-orange.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
 ![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
-![Test](https://img.shields.io/badge/tests-157%2F157%20PASS-brightgreen.svg)
+![Test](https://img.shields.io/badge/tests-E2E%2056%2F56%20%C2%B7%20Unit%20103%2F103%20%C2%B7%20Chaos%2010%2F10-brightgreen.svg)
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-187%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--04--22-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--06--10-green.svg)
 ![FaceMesh](https://img.shields.io/badge/FaceMesh-468%20Landmarks-00BCD4.svg)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20API-4285F4.svg)
 ![DnCNN](https://img.shields.io/badge/DnCNN-Phase%201%2B2-00C853.svg)
@@ -47,7 +47,48 @@
 
 ---
 
-## 최근 업데이트 (2026-04-22)
+## 최근 업데이트 (2026-06-10)
+
+### v4.4.4 — 전수 테스트 그린 + 실인프라 연결 + 게이트웨이 보안 수정 + 정직성 감사 완료
+
+2026-06-06 전면 감사(66건 Gap, `AUDIT_GAP_REPORT_20260606.md`)와 2026-06-10 재검증(`AUDIT_GAP_REPORT_20260610.md`)을 거친 품질·보안·정직성 릴리스입니다.
+
+#### 1. 테스트 전수 통과 (2026-06-10 기준)
+
+| 스위트 | 결과 |
+|------|------|
+| **E2E** (full-platform, 56케이스) | **56/56 PASS** (0 FAIL, 0 SKIP) |
+| **단위 테스트** (ai-core pytest) | **103/103 PASS** |
+| **Chaos/Resilience** (10 시나리오) | **10/10 PASS** — MIME 415 거부, 50동시요청 5xx 0건 |
+| **A/B** (mc-fusion 변형, McNemar) | 정상 실행 — 변형 통계적 동치 (p=1.0) |
+| **API 전수 스모크** | 146 라우트, 무파라미터 GET 76개 → **5xx 0건** |
+
+#### 2. 실인프라 연결 (G-88 부분 해소)
+
+- **PostgreSQL 16 실연결**: `truthlens-postgres` 컨테이너(:15432) — 감사 로그·분석 작업·사용자 실DB 영속화
+- **Redis 7 실연결**: 인증코드/사용량/진행률이 실제 Redis에 저장 (`redis`·`asyncpg` 패키지 설치)
+- 부팅 로그가 실연결/폴백 상태를 정직하게 구분 표기 (MinIO만 로컬디스크 폴백 잔존)
+
+#### 3. 게이트웨이(NestJS) 보안·기능 수정 (신규 Gap G-89~G-92)
+
+| Gap | 심각도 | 수정 |
+|------|---------|------|
+| **G-91 인증 우회** | CRIT | history/analytics/usage 프록시가 JWT 검증 없이 통과 → `requireJwt` 미들웨어 삽입 (무토큰 401) |
+| **G-89 스키마 불일치** | CRIT | TypeORM 엔티티 ↔ 마이그레이션 컬럼 불일치로 가입/로그인 500 → `002_gateway_schema_alignment.sql` |
+| **G-90 health 부재** | HIGH | `/health` 엔드포인트 신설 (compose healthcheck 대응) |
+| **G-92 포트 충돌** | HIGH | DB 기본 포트(5433)가 타 프로젝트 PG와 충돌 → :15432 전용 컨테이너로 이전 |
+
+게이트웨이 인증 풀체인 검증: 가입(bcrypt) → 로그인 → JWT 발급 → 보호 라우트 접근까지 실DB에서 동작 확인.
+
+#### 4. 기타 수정 (G-58, G-93, G-94)
+
+- `/report/generate`: 진행 중 작업에 404 대신 **202 Accepted** 반환 (G-58 근본 수정)
+- E2E 스위트 결함 교정: 게이트웨이 register 경로, WebSocket URL 하드코딩 (G-93)
+- 정직성 수정 이전 기대값을 쓰던 단위 테스트 8건 현행화 (G-94)
+
+> 미해결 잔여(모델/인프라 필요): 딥러닝 검출기 학습 체크포인트(G-87), `/ai/detection/*` 쇼케이스 hash 기반 수치(G-31~40), C2PA/SynthID 실검증(G-65/66), i18n 30페이지(G-77), MinIO. 상세는 `AUDIT_GAP_REPORT_20260610.md` §5.
+
+---
 
 ### v4.4.3 — 판정 캘리브레이션 + 실시간 468 FaceMesh + 11대 버그 수정 + UI 정규화
 

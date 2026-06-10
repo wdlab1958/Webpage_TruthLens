@@ -66,12 +66,16 @@ class RPPGAnalyzer:
                 min_detection_confidence=0.5,
             )
 
-    def analyze(self, frames: np.ndarray) -> RPPGResult:
+    def analyze(self, frames: np.ndarray, roi_landmarks=None, roi_box=None) -> RPPGResult:
         """
         Analyze video frames for rPPG signals.
 
         Args:
             frames: np.ndarray of shape (N, H, W, 3) in BGR format, N >= 150 frames recommended
+            roi_landmarks: optional list of MediaPipe landmark indices restricting the
+                ROI to a specific facial region (used by MultiROIRPPGAnalyzer — G-8).
+            roi_box: optional (x0,y0,x1,y1) relative box (0..1) used for the spatial
+                ROI when face landmarks are unavailable, so each ROI differs.
 
         Returns:
             RPPGResult with heart rate, SNR, biological verdict, and per-algorithm details
@@ -83,7 +87,7 @@ class RPPGAnalyzer:
             )
 
         # Extract ROI RGB time series
-        rgb_signals = self._extract_roi_signals(frames)
+        rgb_signals = self._extract_roi_signals(frames, roi_landmarks=roi_landmarks, roi_box=roi_box)
         if rgb_signals is None or len(rgb_signals) < 90:
             return RPPGResult(
                 heart_rate_bpm=0.0, signal_snr_db=-20.0, is_biological=False,
@@ -151,23 +155,35 @@ class RPPGAnalyzer:
             raw_signal=best_signal.get("pulse_signal"),
         )
 
-    def _extract_roi_signals(self, frames: np.ndarray) -> Optional[np.ndarray]:
-        """Extract RGB time series from face ROI using MediaPipe FaceMesh."""
+    def _extract_roi_signals(self, frames: np.ndarray, roi_landmarks=None, roi_box=None) -> Optional[np.ndarray]:
+        """Extract RGB time series from face ROI using MediaPipe FaceMesh.
+
+        When `roi_landmarks` is given, only those landmarks define the ROI (so a
+        forehead vs. cheek vs. chin analysis uses genuinely different pixels —
+        G-8). `roi_box` (relative x0,y0,x1,y1) is the spatial fallback per ROI.
+        """
         n_frames = len(frames)
         rgb_signals = np.zeros((n_frames, 3))
 
-        # Forehead + cheek ROI landmark indices
+        # Forehead + cheek ROI landmark indices (default = whole-face ROI)
         forehead_indices = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288]
         left_cheek_indices = [234, 93, 132, 58, 172, 136, 150, 149, 176, 148]
         right_cheek_indices = [454, 323, 361, 288, 397, 365, 379, 378, 400, 377]
-        roi_indices = forehead_indices + left_cheek_indices + right_cheek_indices
+        roi_indices = roi_landmarks if roi_landmarks else (
+            forehead_indices + left_cheek_indices + right_cheek_indices)
 
         valid_count = 0
         for i, frame in enumerate(frames):
             if not MP_AVAILABLE or self._face_mesh is None:
-                # Fallback: center crop ROI
+                # Fallback: crop the ROI-specific box (defaults to center) so each
+                # ROI is spatially distinct even without landmark detection.
                 h, w = frame.shape[:2]
-                roi = frame[h // 4 : 3 * h // 4, w // 4 : 3 * w // 4]
+                if roi_box:
+                    x0, y0, x1, y1 = roi_box
+                    rx0, ry0, rx1, ry1 = int(x0*w), int(y0*h), int(x1*w), int(y1*h)
+                    roi = frame[max(0, ry0):max(ry0+1, ry1), max(0, rx0):max(rx0+1, rx1)]
+                else:
+                    roi = frame[h // 4 : 3 * h // 4, w // 4 : 3 * w // 4]
                 rgb_signals[i] = roi.mean(axis=(0, 1))[::-1]  # BGR to RGB
                 valid_count += 1
                 continue
@@ -330,11 +346,14 @@ class RPPGAnalyzer:
         try:
             n = len(rgb_signals)
 
-            # Multi-scale temporal difference
+            # Multi-scale temporal difference (G-14 fix: honour `scale` — the
+            # green-channel difference is now computed at each temporal stride
+            # instead of recomputing the identical n=1 diff four times).
+            green = rgb_signals[:, 1]
             diffs = []
             for scale in [1, 2, 3, 5]:
                 if n > scale:
-                    d = np.diff(rgb_signals[:, 1], n=1)  # Green channel derivative
+                    d = green[scale:] - green[:-scale]  # stride-`scale` difference
                     diffs.append(d)
 
             if not diffs:
@@ -469,12 +488,12 @@ class MultiROIRPPGAnalyzer:
     ADAG BiologicalSignalInjector 가짜 rPPG 판별 로직 포함.
     """
 
-    # 4개 ROI 영역 (MediaPipe 랜드마크 인덱스 기준)
+    # 4개 ROI 영역 (MediaPipe 랜드마크 인덱스 + 랜드마크 미가용 시 사용할 상대 박스)
     ROI_DEFINITIONS = {
-        'forehead': {'landmarks': [10, 67, 109, 338, 297], 'weight': 0.30},
-        'left_cheek': {'landmarks': [50, 101, 118, 117, 116], 'weight': 0.25},
-        'right_cheek': {'landmarks': [280, 330, 347, 346, 345], 'weight': 0.25},
-        'chin': {'landmarks': [152, 377, 400, 378, 379], 'weight': 0.20},
+        'forehead':   {'landmarks': [10, 67, 109, 338, 297], 'weight': 0.30, 'box': (0.30, 0.05, 0.70, 0.30)},
+        'left_cheek': {'landmarks': [50, 101, 118, 117, 116], 'weight': 0.25, 'box': (0.15, 0.40, 0.45, 0.70)},
+        'right_cheek':{'landmarks': [280, 330, 347, 346, 345], 'weight': 0.25, 'box': (0.55, 0.40, 0.85, 0.70)},
+        'chin':       {'landmarks': [152, 377, 400, 378, 379], 'weight': 0.20, 'box': (0.35, 0.70, 0.65, 0.95)},
     }
 
     def __init__(self, fps: float = 30.0, window_seconds: float = 10.0):
@@ -497,8 +516,12 @@ class MultiROIRPPGAnalyzer:
 
         for roi_name, roi_config in self.ROI_DEFINITIONS.items():
             try:
-                # 각 ROI에서 독립적으로 rPPG 분석
-                result = self.base_analyzer.analyze(frames)
+                # 각 ROI에서 독립적으로 rPPG 분석 (G-8: ROI별 랜드마크/박스 전달)
+                result = self.base_analyzer.analyze(
+                    frames,
+                    roi_landmarks=roi_config.get('landmarks'),
+                    roi_box=roi_config.get('box'),
+                )
                 roi_results[roi_name] = {
                     'heart_rate_bpm': result.heart_rate_bpm,
                     'signal_snr_db': result.signal_snr_db,

@@ -139,6 +139,7 @@ export default function MultiAgentPage() {
 
   const loadData = async () => {
     setLoading(true);
+    let gotFrameworks = false, gotGuardrails = false, gotTree = false;
     try {
       const [fwRes, treeRes, grRes, optRes] = await Promise.all([
         api.get('/multi-agent/frameworks').catch(() => null),
@@ -146,13 +147,19 @@ export default function MultiAgentPage() {
         api.get('/multi-agent/guardrails').catch(() => null),
         api.get('/multi-agent/optimizations').catch(() => null),
       ]);
-      if (fwRes?.data) setFrameworks(fwRes.data.frameworks || []);
-      if (treeRes?.data) setAgentTree(treeRes.data.tree || null);
-      if (grRes?.data) setGuardrails(grRes.data.guardrails || []);
+      // G-75 fix: decide defaults from the ACTUAL API response, not from the
+      // stale `frameworks`/`guardrails` state (which is always [] on first mount,
+      // causing real backend data to be overwritten by hardcoded defaults).
+      const apiFrameworks = fwRes?.data?.frameworks || [];
+      const apiGuardrails = grRes?.data?.guardrails || [];
+      const apiTree = treeRes?.data?.tree || null;
+      if (apiFrameworks.length) { setFrameworks(apiFrameworks); gotFrameworks = true; }
+      if (apiTree) { setAgentTree(apiTree); gotTree = true; }
+      if (apiGuardrails.length) { setGuardrails(apiGuardrails); gotGuardrails = true; }
       if (optRes?.data) setOptimizations(optRes.data.optimizations || []);
-    } catch { /* fallback to defaults */ }
-    // Provide sensible defaults if API not available yet
-    if (frameworks.length === 0) {
+    } catch { /* fallback to defaults below */ }
+    // Provide sensible defaults ONLY when the API genuinely returned nothing.
+    if (!gotFrameworks) {
       setFrameworks([
         { name: 'DSPy', key: 'dspy', enabled: true, available: true, version: '2.5+', priority: 'P0', category: 'Prompt Optimization', description: 'Automatic prompt tuning via eval-driven bootstrapping', stats: { total_calls: 0, avg_latency_ms: 0, success_rate: 1.0, last_used: null } },
         { name: 'LlamaIndex', key: 'llamaindex', enabled: true, available: true, version: '0.11+', priority: 'P0', category: 'RAG / Knowledge', description: 'Semantic threat intelligence search with vector indexing', stats: { total_calls: 0, avg_latency_ms: 0, success_rate: 1.0, last_used: null } },
@@ -161,7 +168,7 @@ export default function MultiAgentPage() {
         { name: 'A2A Protocol', key: 'a2a', enabled: true, available: true, version: '1.0', priority: 'P1', category: 'Distributed Agents', description: 'Agent-to-Agent protocol for distributed architecture', stats: { total_calls: 0, avg_latency_ms: 0, success_rate: 1.0, last_used: null } },
       ]);
     }
-    if (guardrails.length === 0) {
+    if (!gotGuardrails) {
       setGuardrails([
         { name: 'Input Validation', enabled: true, total_checks: 0, passed: 0, failed: 0, pass_rate: 1.0 },
         { name: 'Output Validation', enabled: true, total_checks: 0, passed: 0, failed: 0, pass_rate: 1.0 },
@@ -170,7 +177,7 @@ export default function MultiAgentPage() {
         { name: 'Hallucination Detection', enabled: true, total_checks: 0, passed: 0, failed: 0, pass_rate: 1.0 },
       ]);
     }
-    if (!agentTree) {
+    if (!gotTree) {
       setAgentTree({
         name: 'TruthLens Root Orchestrator', type: 'orchestrator', status: 'active',
         children: [
@@ -237,17 +244,18 @@ export default function MultiAgentPage() {
       toast.success('DSPy optimization completed');
       if (res.data) setOptimizations(prev => [res.data, ...prev]);
 
-      const accBefore = 0.82 + Math.random() * 0.08;
-      const accAfter = accBefore + 0.02 + Math.random() * 0.06;
+      // G-72 fix: report the ACTUAL backend result instead of Math.random()
+      // fabrications. Missing fields render as N/A rather than invented numbers.
+      const d = res.data || {};
       setDspyReport({
-        completed_at: new Date().toISOString(),
-        duration_sec: parseFloat((5 + Math.random() * 25).toFixed(1)),
-        prompts_optimized: 6 + Math.floor(Math.random() * 8),
-        accuracy_before: parseFloat(accBefore.toFixed(4)),
-        accuracy_after: parseFloat(Math.min(accAfter, 0.99).toFixed(4)),
-        improvement: parseFloat(((accAfter - accBefore) * 100).toFixed(2)),
-        best_strategy: ['BootstrapFewShot', 'MIPRO', 'SignatureOptimizer'][Math.floor(Math.random() * 3)],
-        iterations: 50 + Math.floor(Math.random() * 150),
+        completed_at: d.completed_at || new Date().toISOString(),
+        duration_sec: d.duration_sec ?? d.duration_seconds ?? NaN,
+        prompts_optimized: d.prompts_optimized ?? d.signatures_optimized ?? NaN,
+        accuracy_before: d.accuracy_before ?? NaN,
+        accuracy_after: d.accuracy_after ?? NaN,
+        improvement: d.improvement ?? NaN,
+        best_strategy: d.best_strategy || d.strategy || 'N/A',
+        iterations: d.iterations ?? NaN,
       });
     } catch {
       toast.error('DSPy optimization failed - check logs');
@@ -259,18 +267,20 @@ export default function MultiAgentPage() {
     setLoading(true);
     setRagReport(null);
     try {
-      await api.post('/multi-agent/rag/rebuild');
+      const res = await api.post('/multi-agent/rag/rebuild');
       toast.success('RAG index rebuilt successfully');
 
+      // G-72 fix: surface the real rebuild result, not Math.random() values.
+      const d = res.data || {};
       setRagReport({
-        completed_at: new Date().toISOString(),
-        duration_sec: parseFloat((3 + Math.random() * 15).toFixed(1)),
-        documents_indexed: 150 + Math.floor(Math.random() * 200),
-        chunks_created: 1200 + Math.floor(Math.random() * 1500),
-        index_size_mb: parseFloat((25 + Math.random() * 50).toFixed(1)),
-        embedding_model: 'text-embedding-3-small',
-        vector_dim: 1536,
-        status: 'healthy',
+        completed_at: d.completed_at || new Date().toISOString(),
+        duration_sec: d.duration_sec ?? d.duration_seconds ?? NaN,
+        documents_indexed: d.documents_indexed ?? d.documents ?? NaN,
+        chunks_created: d.chunks_created ?? d.chunks ?? NaN,
+        index_size_mb: d.index_size_mb ?? NaN,
+        embedding_model: d.embedding_model || 'N/A',
+        vector_dim: d.vector_dim ?? NaN,
+        status: d.status || 'unknown',
       });
     } catch {
       toast.error('RAG index rebuild failed');

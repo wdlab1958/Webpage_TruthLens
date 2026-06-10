@@ -35,6 +35,11 @@ class StorageClient:
         self._client: Optional[Minio] = None
         self._initialized = False
 
+    def is_real_backend(self) -> bool:
+        """True only when a live MinIO object store is connected (G-67)."""
+        self._ensure_client()
+        return self._client is not None
+
     def _ensure_client(self):
         if self._initialized:
             return

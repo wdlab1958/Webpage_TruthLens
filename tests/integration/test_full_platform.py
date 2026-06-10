@@ -457,7 +457,8 @@ def test_report_generate():
     # 503 is expected if Celery not running
     if r.status_code in (503, 500):
         return "SKIP"
-    assert r.status_code == 200, f"Status {r.status_code}"
+    # 202 = job exists but analysis still in progress (report not ready yet)
+    assert r.status_code in (200, 202), f"Status {r.status_code}"
 
 
 # ============================================================
@@ -573,8 +574,9 @@ def test_proxy_api_key():
 def test_websocket_endpoint():
     try:
         import websocket
+        ws_base = AI_CORE_URL.replace("http://", "ws://").replace("https://", "wss://")
         ws = websocket.create_connection(
-            f"ws://localhost:7000/ws/task/test-ping",
+            f"{ws_base}/ws/task/test-ping",
             timeout=5,
         )
         ws.send("ping")
@@ -603,7 +605,7 @@ def test_gateway_health_check():
 @test("Gateway: Auth register")
 def test_gateway_register():
     gw_email = f"gw_{uuid.uuid4().hex[:6]}@test.com"
-    r = requests.post(f"{GATEWAY_URL}/auth/register", json={
+    r = requests.post(f"{GATEWAY_URL}/api/v1/auth/register", json={
         "email": gw_email,
         "password": "GwTest123!",
         "name": "GW Tester",

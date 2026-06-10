@@ -21,3 +21,9 @@ logs/errors/
 *.jsonl
 TruthLens_V4.4.pdf
 TruthLens_V4.4.pptx
+
+# Analysis report artifacts (large binaries)
+PDF-Report/
+
+# Gateway build output
+services/gateway/dist/

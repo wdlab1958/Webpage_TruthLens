@@ -185,8 +185,14 @@ async def get_db() -> AsyncSession:
             await session.close()
 
 
-async def init_db():
-    """Initialize database tables."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database tables initialized")
+async def init_db() -> bool:
+    """Initialize database tables. Returns True on success, False if the DB
+    backend is unavailable (driver missing / connection refused) — G-68."""
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("Database tables initialized")
+        return True
+    except Exception as e:
+        logger.warning(f"Database backend unavailable: {e}")
+        return False

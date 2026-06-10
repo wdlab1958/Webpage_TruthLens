@@ -141,56 +141,50 @@ export default function ModelDistillationPage() {
         epochs,
         student_architecture: studentArch,
       });
-      toast.success('증류 완료');
-
-      // 시뮬레이션 리포트 생성 (백엔드 응답 + 시뮬레이션 데이터 결합)
-      const taskId = res.data?.task_id || 'distill-' + Date.now();
-      const now = new Date().toISOString();
-      const teacherAcc = 0.94;
-      const studentAcc = 0.89 + Math.random() * 0.04;
-      const teacherSize = 340;
-      const studentSize = 12 + Math.random() * 20;
-      const teacherLatency = 85;
-      const studentLatency = 8 + Math.random() * 12;
-
+      // G-74 fix: render the ACTUAL backend report (a labelled projection),
+      // not Math.random() fabrications. The backend marks mode='projection'.
+      const rep = res.data?.report || {};
+      const rr = rep.results || {};
+      toast.success(res.data?.mode === 'projection' ? '증류 추정 완료 (시뮬레이션)' : '증류 완료');
+      const retention = rr.accuracy_retention ?? NaN;
       const distReport: DistillationReport = {
-        task_id: taskId,
-        status: 'completed',
-        started_at: new Date(Date.now() - (epochs * 400 + 5000)).toISOString(),
-        completed_at: now,
-        config: { temperature, alpha, epochs, student_architecture: studentArch },
+        task_id: rep.task_id || res.data?.task_id || 'distill-' + Date.now(),
+        status: (res.data?.mode === 'projection' ? 'completed (projection)' : (rep.status || 'completed')) as any,
+        started_at: rep.started_at || new Date().toISOString(),
+        completed_at: rep.completed_at || new Date().toISOString(),
+        config: rep.config || { temperature, alpha, epochs, student_architecture: studentArch },
         results: {
-          teacher_model: 'ensemble_v3 (Swin+ViT+CNN)',
+          teacher_model: rr.teacher_model || 'N/A',
           student_model: STUDENT_ARCHITECTURES.find(a => a.id === studentArch)?.label || studentArch,
-          teacher_accuracy: teacherAcc,
-          student_accuracy: parseFloat(studentAcc.toFixed(4)),
-          accuracy_retention: parseFloat(((studentAcc / teacherAcc) * 100).toFixed(1)),
-          size_reduction: parseFloat(((1 - studentSize / teacherSize) * 100).toFixed(1)),
-          speedup: parseFloat((teacherLatency / studentLatency).toFixed(1)),
-          teacher_size_mb: teacherSize,
-          student_size_mb: parseFloat(studentSize.toFixed(1)),
-          teacher_latency_ms: teacherLatency,
-          student_latency_ms: parseFloat(studentLatency.toFixed(1)),
-          onnx_exported: true,
-          onnx_size_mb: parseFloat((studentSize * 1.05).toFixed(1)),
-          onnx_latency_ms: parseFloat((studentLatency * 0.85).toFixed(1)),
-          tensorrt_converted: true,
-          tensorrt_size_mb: parseFloat((studentSize * 0.6).toFixed(1)),
-          tensorrt_latency_ms: parseFloat((studentLatency * 0.45).toFixed(1)),
-          quantized: true,
-          quantized_precision: 'INT8',
-          quantized_size_mb: parseFloat((studentSize * 0.28).toFixed(1)),
-          quantized_latency_ms: parseFloat((studentLatency * 0.35).toFixed(1)),
-          training_loss_final: parseFloat((0.02 + Math.random() * 0.03).toFixed(4)),
-          distillation_loss_final: parseFloat((0.01 + Math.random() * 0.02).toFixed(4)),
-          epochs_completed: epochs,
-          total_training_time_sec: parseFloat(((epochs * 0.4 + 5) + Math.random() * 3).toFixed(1)),
+          teacher_accuracy: rr.teacher_accuracy ?? NaN,
+          student_accuracy: rr.student_accuracy ?? NaN,
+          accuracy_retention: retention,
+          size_reduction: rr.size_reduction ?? NaN,
+          speedup: rr.speedup ?? NaN,
+          teacher_size_mb: rr.teacher_size_mb ?? NaN,
+          student_size_mb: rr.student_size_mb ?? NaN,
+          teacher_latency_ms: rr.teacher_latency_ms ?? NaN,
+          student_latency_ms: rr.student_latency_ms ?? NaN,
+          // The projection endpoint does not actually export ONNX/TensorRT/INT8.
+          onnx_exported: rr.onnx_exported ?? false,
+          onnx_size_mb: rr.onnx_size_mb ?? NaN,
+          onnx_latency_ms: rr.onnx_latency_ms ?? NaN,
+          tensorrt_converted: rr.tensorrt_converted ?? false,
+          tensorrt_size_mb: rr.tensorrt_size_mb ?? NaN,
+          tensorrt_latency_ms: rr.tensorrt_latency_ms ?? NaN,
+          quantized: rr.quantized ?? false,
+          quantized_precision: rr.quantized_precision ?? 'N/A',
+          quantized_size_mb: rr.quantized_size_mb ?? NaN,
+          quantized_latency_ms: rr.quantized_latency_ms ?? NaN,
+          training_loss_final: rr.training_loss_final ?? NaN,
+          distillation_loss_final: rr.distillation_loss_final ?? NaN,
+          epochs_completed: rr.epochs_completed ?? epochs,
+          total_training_time_sec: rr.total_training_time_sec ?? NaN,
         },
-        recommendation: studentAcc / teacherAcc > 0.95
-          ? 'Student 모델이 Teacher 대비 95% 이상 정확도를 유지합니다. TensorRT INT8 양자화 모델을 프로덕션 엣지 배포에 권장합니다.'
-          : studentAcc / teacherAcc > 0.90
-          ? 'Student 모델이 양호한 정확도를 유지합니다. ONNX FP16 모델을 범용 배포에 권장합니다.'
-          : '정확도 손실이 크므로 Temperature를 높이거나 Epochs를 늘려 재시도를 권장합니다.',
+        recommendation: res.data?.note ||
+          (Number.isFinite(retention) && retention > 95
+            ? 'Student 모델이 Teacher 대비 95% 이상 정확도를 유지할 것으로 추정됩니다 (시뮬레이션).'
+            : '추정치입니다. 실제 KD 학습/ONNX/TensorRT 내보내기는 수행되지 않았습니다.'),
       };
       setReport(distReport);
       fetchData();

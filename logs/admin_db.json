@@ -5,7 +5,7 @@
       "email": "admin@a3.co.kr",
       "password": "admin1234",
       "name": "Brian Lee",
-      "role": "ADMIN",
+      "role": "ANALYST",
       "isActive": true,
       "createdAt": "2026-04-19T17:55:55.190039"
     },
@@ -35,6 +35,132 @@
       "role": "ADMIN",
       "isActive": true,
       "createdAt": "2026-05-31T13:52:13.265854"
+    },
+    "2090e2b0-13ee-46fe-a386-69b7edf315fe": {
+      "id": "2090e2b0-13ee-46fe-a386-69b7edf315fe",
+      "email": "test_a2c740cb@test.com",
+      "password": "NewPass456!",
+      "name": "Integration Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-06T15:32:46.231608"
+    },
+    "3d3cef04-4521-4efb-89a3-165beee97f59": {
+      "id": "3d3cef04-4521-4efb-89a3-165beee97f59",
+      "email": "proxy_e509a1@test.com",
+      "password": "ProxyTest123",
+      "name": "Proxy Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-06T15:32:57.863861"
+    },
+    "79c03247-0046-478f-8794-33b67560d171": {
+      "id": "79c03247-0046-478f-8794-33b67560d171",
+      "email": "gw_de2d50@test.com",
+      "password": "GwTest123!",
+      "name": "GW Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-06T15:32:57.882918"
+    },
+    "1a2a6825-3508-410d-9f21-eb69770a095c": {
+      "id": "1a2a6825-3508-410d-9f21-eb69770a095c",
+      "email": "test_1851cef3@test.com",
+      "password": "NewPass456!",
+      "name": "Integration Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-06T16:45:42.821535"
+    },
+    "06fb4955-c3e2-4fe7-89da-8068ed043236": {
+      "id": "06fb4955-c3e2-4fe7-89da-8068ed043236",
+      "email": "proxy_da31bd@test.com",
+      "password": "ProxyTest123",
+      "name": "Proxy Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-06T16:45:50.346928"
+    },
+    "7d67f713-147f-42b2-871f-20a1c3953507": {
+      "id": "7d67f713-147f-42b2-871f-20a1c3953507",
+      "email": "gw_af7543@test.com",
+      "password": "GwTest123!",
+      "name": "GW Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-06T16:45:50.355083"
+    },
+    "5eb3e58e-1714-445d-ab63-e1a9f1dfc0e9": {
+      "id": "5eb3e58e-1714-445d-ab63-e1a9f1dfc0e9",
+      "email": "test_4d046a2e@test.com",
+      "password": "NewPass456!",
+      "name": "Integration Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:42:13.672596"
+    },
+    "a9567539-44c7-4fa5-ab90-deda2485ebf3": {
+      "id": "a9567539-44c7-4fa5-ab90-deda2485ebf3",
+      "email": "proxy_d04145@test.com",
+      "password": "ProxyTest123",
+      "name": "Proxy Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:42:39.272893"
+    },
+    "dda18a65-a331-4318-b393-9c384bcfefe5": {
+      "id": "dda18a65-a331-4318-b393-9c384bcfefe5",
+      "email": "test_67b586a6@test.com",
+      "password": "NewPass456!",
+      "name": "Integration Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:54:35.146763"
+    },
+    "3cf82dcc-ce40-4cd7-b854-c7e7cfb52243": {
+      "id": "3cf82dcc-ce40-4cd7-b854-c7e7cfb52243",
+      "email": "proxy_40d6e1@test.com",
+      "password": "ProxyTest123",
+      "name": "Proxy Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:54:48.605650"
+    },
+    "9d15ed46-9d1a-42c4-9f09-606515420e6a": {
+      "id": "9d15ed46-9d1a-42c4-9f09-606515420e6a",
+      "email": "test_8996fb95@test.com",
+      "password": "TestPass123!",
+      "name": "Integration Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:55:16.767122"
+    },
+    "9eb1c5f9-8324-4fa4-947d-3da05157fc88": {
+      "id": "9eb1c5f9-8324-4fa4-947d-3da05157fc88",
+      "email": "proxy_f2ff74@test.com",
+      "password": "ProxyTest123",
+      "name": "Proxy Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:55:25.648164"
+    },
+    "069f81a1-65d1-42dc-979f-0db41755ae35": {
+      "id": "069f81a1-65d1-42dc-979f-0db41755ae35",
+      "email": "test_unit_a819affa@test.com",
+      "password": "testpass123",
+      "name": "Unit Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:56:45.341102"
+    },
+    "bc9d88d9-fc09-485b-abee-bb2802909e4f": {
+      "id": "bc9d88d9-fc09-485b-abee-bb2802909e4f",
+      "email": "test_unit_2d8d583b@test.com",
+      "password": "testpass123",
+      "name": "Unit Tester",
+      "role": "ADMIN",
+      "isActive": true,
+      "createdAt": "2026-06-10T15:59:47.062988"
     }
   },
   "orgs": {
@@ -114,8 +240,91 @@
       "quotaResetDay": 1,
       "isActive": true,
       "createdAt": "2026-05-31T13:57:35.875214"
+    },
+    "b55718b5-958a-48bd-8110-7965f3bb67f1": {
+      "id": "b55718b5-958a-48bd-8110-7965f3bb67f1",
+      "name": "Test Org 229eb0",
+      "description": "Integration test organization",
+      "plan": "PROFESSIONAL",
+      "monthlyQuota": 5000,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-06-06T15:32:46.244177"
+    },
+    "e8c2e862-4714-4e9c-b441-97405ec27768": {
+      "id": "e8c2e862-4714-4e9c-b441-97405ec27768",
+      "name": "Test Org 094ce0",
+      "description": "Integration test organization",
+      "plan": "PROFESSIONAL",
+      "monthlyQuota": 5000,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-06-06T16:45:42.836208"
+    },
+    "fa2628a5-9b18-466d-8f58-1f63b5888ecb": {
+      "id": "fa2628a5-9b18-466d-8f58-1f63b5888ecb",
+      "name": "Test Org 740b71",
+      "description": "Integration test organization",
+      "plan": "PROFESSIONAL",
+      "monthlyQuota": 5000,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-06-10T15:42:13.688379"
+    },
+    "304c1b41-0b26-4af6-83a2-a7e1d8ca8bf7": {
+      "id": "304c1b41-0b26-4af6-83a2-a7e1d8ca8bf7",
+      "name": "Test Org 3a2f71",
+      "description": "Integration test organization",
+      "plan": "PROFESSIONAL",
+      "monthlyQuota": 5000,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-06-10T15:54:35.158948"
+    },
+    "450dad46-a924-483a-a6bd-d4150f88c183": {
+      "id": "450dad46-a924-483a-a6bd-d4150f88c183",
+      "name": "Test Org 925741",
+      "description": "Integration test organization",
+      "plan": "PROFESSIONAL",
+      "monthlyQuota": 5000,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-06-10T15:55:16.778284"
+    },
+    "4f4f3d13-7962-4ed1-bb44-ad2849ee6b10": {
+      "id": "4f4f3d13-7962-4ed1-bb44-ad2849ee6b10",
+      "name": "Test Org 139151365194336",
+      "description": "Unit test org",
+      "plan": "FREE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-06-10T15:56:45.350720"
+    },
+    "ed5fe6bb-c2be-4f48-972c-4172240480bc": {
+      "id": "ed5fe6bb-c2be-4f48-972c-4172240480bc",
+      "name": "Test Org 129681948145328",
+      "description": "Unit test org",
+      "plan": "FREE",
+      "monthlyQuota": 100,
+      "monthlyUsed": 0,
+      "quotaResetDay": 1,
+      "isActive": true,
+      "createdAt": "2026-06-10T15:59:47.071252"
     }
   },
-  "api_keys": {},
-  "updated_at": "2026-05-31T13:57:35.875231"
+  "api_keys": {
+    "9ba7bd5e-a855-4d08-bca5-63ea56b360c0": {
+      "key": "tl_f54478b6ac174bdfa51e0893da72896d",
+      "created_at": "2026-06-10T15:55:25.650247",
+      "expires_at": "2027-06-10T15:55:25.650250"
+    }
+  },
+  "updated_at": "2026-06-10T15:59:47.071272"
 }

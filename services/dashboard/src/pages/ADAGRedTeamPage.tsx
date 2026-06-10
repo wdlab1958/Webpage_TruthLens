@@ -147,21 +147,25 @@ export default function ADAGRedTeamPage() {
       });
       toast.success(`Red team test completed: ${res.data.test_id}`);
 
-      // Build test result report
-      const confBefore = 0.7 + Math.random() * 0.25;
-      const confAfter = 0.15 + Math.random() * 0.5;
-      const evasion = confAfter < 0.5;
+      // G-73 fix: use the ACTUAL backend red-team result. Previously the
+      // verdict/confidence/evasion outcome were fabricated with Math.random(),
+      // making a security tool report random pass/fail. Missing fields → NaN/N-A.
+      const d = res.data || {};
+      const confBefore = d.confidence_before ?? NaN;
+      const confAfter = d.confidence_after ?? NaN;
+      const evasion = d.evasion_success ?? (Number.isFinite(confAfter) ? confAfter < 0.5 : false);
       setLastTestReport({
-        test_id: res.data.test_id || `adag-${Date.now()}`,
+        test_id: d.test_id || `adag-${Date.now()}`,
         attack_type: selectedAttack,
-        started_at: new Date(Date.now() - 3000).toISOString(),
-        completed_at: new Date().toISOString(),
-        original_verdict: 'FAKE',
-        post_attack_verdict: evasion ? 'REAL' : 'FAKE',
+        started_at: d.started_at || new Date(Date.now() - 3000).toISOString(),
+        completed_at: d.completed_at || new Date().toISOString(),
+        original_verdict: d.original_verdict || 'N/A',
+        post_attack_verdict: d.post_attack_verdict || (evasion ? 'REAL' : 'FAKE'),
         evasion_success: evasion,
-        confidence_before: parseFloat(confBefore.toFixed(3)),
-        confidence_after: parseFloat(confAfter.toFixed(3)),
-        confidence_delta: parseFloat((confAfter - confBefore).toFixed(3)),
+        confidence_before: confBefore,
+        confidence_after: confAfter,
+        confidence_delta: (Number.isFinite(confAfter) && Number.isFinite(confBefore))
+          ? parseFloat((confAfter - confBefore).toFixed(3)) : NaN,
         attack_params: modules[selectedAttack]?.params || {},
         affected_modalities: selectedAttack === 'BiologicalSignalInjector' ? ['biosignal', 'rppg'] :
           selectedAttack === 'GANFingerprintDisruptor' ? ['visual', 'frequency', 'vit'] :
