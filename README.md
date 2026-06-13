@@ -14,7 +14,7 @@
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-187%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--06--10-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--06--13-green.svg)
 ![FaceMesh](https://img.shields.io/badge/FaceMesh-468%20Landmarks-00BCD4.svg)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20API-4285F4.svg)
 ![DnCNN](https://img.shields.io/badge/DnCNN-Phase%201%2B2-00C853.svg)
@@ -42,6 +42,8 @@
 
 **WDLAB@2023-2026 Co., Ltd.  |  AI/ML/AX Research Division**
 **Research Director: Brian Lee  |  Investigator: Younghune Han**
+
+**2026-06-13 | Brian Lee@WDLAB2023-2026**
 
 </div>
 
@@ -2511,6 +2513,8 @@ SOFTWARE.
 <div align="center">
 
 Made with care by TruthLens Team | WDLAB@2023-2026 WDLAB@2023-2026 Working Group
+
+**2026-06-13 | Brian Lee@WDLAB2023-2026**
 
 [맨 위로](#truthlens-deepfake-detection-system)
 
