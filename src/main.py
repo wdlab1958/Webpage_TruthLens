@@ -37,6 +37,29 @@ from error_tracker import get_error_tracker, safe_track_error
 from crewai_verdict import get_crewai_verdict_system, CREWAI_AVAILABLE
 from autogen_debate import get_autogen_debate_system, AUTOGEN_AVAILABLE
 import time
+import os as _os
+
+# ── WDLAB-LLMOps tracking ──────────────────────────────────────
+# CLI 실행(python main.py <media>)도 LLMOps 로 자동 트레이싱한다.
+try:
+    import wdlab_llmops as wdlab
+
+    wdlab.init(
+        api_key=_os.environ.get("WDLAB_API_KEY_ADMIN", "wdlab_admin_change_me"),
+        project_name=_os.environ.get("WDLAB_PROJECT_NAME", "truthlens"),
+        base_url=_os.environ.get("WDLAB_BACKEND_URL", "http://127.0.0.1:28080"),
+    )
+    wdlab_track = wdlab.track
+except Exception as _wdlab_exc:  # noqa: BLE001 — LLMOps 장애가 탐지를 막으면 안 됨
+    import warnings as _warnings
+
+    _warnings.warn(f"WDLAB-LLMOps tracing disabled: {_wdlab_exc!r}", stacklevel=1)
+    wdlab = None
+
+    def _noop_track(fn=None, **kw):
+        return fn if fn else lambda f: f
+
+    wdlab_track = _noop_track
 
 # 프레임 제한: 30fps 기준 10초 = 생체신호 분석 최소 요구량
 MAX_FRAMES = 300
@@ -1270,6 +1293,7 @@ class TruthLensDeepfakeDetector:
                 f"이미지: {', '.join(image_exts)}"
             )
     
+    @wdlab_track
     async def detect(
         self,
         media_path: str,

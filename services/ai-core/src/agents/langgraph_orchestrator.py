@@ -22,6 +22,19 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langchain_core.messages import HumanMessage
 
+# ── WDLAB-LLMOps tracking ──────────────────────────────────────
+try:
+    import wdlab_llmops as wdlab
+
+    wdlab_track = wdlab.track
+except ImportError:
+    wdlab = None
+
+    def _noop_track(fn=None, **kw):
+        return fn if fn else lambda f: f
+
+    wdlab_track = _noop_track
+
 
 class _NumpyJsonPlusSerializer(JsonPlusSerializer):
     """numpy 타입을 처리하는 확장 직렬화기 (LangGraph checkpoint용)
@@ -1966,6 +1979,7 @@ class TruthLensDeepfakeDetector:
                 f"이미지: {', '.join(image_exts)}"
             )
     
+    @wdlab_track
     async def detect(
         self,
         media_path: str,

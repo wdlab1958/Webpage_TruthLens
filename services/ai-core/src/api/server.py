@@ -15,6 +15,23 @@ if not hasattr(_langchain_mod, 'verbose'):
     _langchain_mod.verbose = False
 # ─────────────────────────────────────────────────────────────────────
 
+# ── WDLAB-LLMOps tracing ─────────────────────────────────────────────
+# SDK 미설치 또는 LLMOps 백엔드 다운 시에도 TruthLens 는 정상 기동해야 한다.
+import os as _os
+try:
+    import wdlab_llmops as _wdlab
+
+    _wdlab.init(
+        api_key=_os.environ.get("WDLAB_API_KEY_ADMIN", "wdlab_admin_change_me"),
+        project_name=_os.environ.get("WDLAB_PROJECT_NAME", "truthlens"),
+        base_url=_os.environ.get("WDLAB_BACKEND_URL", "http://127.0.0.1:28080"),
+    )
+except Exception as _wdlab_exc:  # noqa: BLE001
+    import warnings as _warnings
+
+    _warnings.warn(f"WDLAB-LLMOps tracing disabled: {_wdlab_exc!r}", stacklevel=1)
+# ─────────────────────────────────────────────────────────────────────
+
 import asyncio
 import os
 import uuid

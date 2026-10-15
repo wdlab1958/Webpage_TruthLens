@@ -20,6 +20,19 @@ from loguru import logger
 
 from core.model_registry import resolve_model_name, MODEL_MAP
 
+# ─── WDLAB-LLMOps tracking ─────────────────────────────────────────
+try:
+    import wdlab_llmops as wdlab
+
+    wdlab_track = wdlab.track
+except ImportError:
+    wdlab = None
+
+    def _noop_track(fn=None, **kw):
+        return fn if fn else lambda f: f
+
+    wdlab_track = _noop_track
+
 
 # ─── 환경변수 기반 엔진 선택 ────────────────────────────────────────
 INFERENCE_ENGINE = os.getenv("INFERENCE_ENGINE", "ollama").lower()
@@ -110,6 +123,7 @@ class OllamaProvider(BaseLLMProvider):
             timeout=kwargs.get("timeout", 300),
         )
 
+    @wdlab_track
     async def chat(self, model: str, messages: List[Dict[str, str]],
                    temperature: float = 0.1, max_tokens: int = 2048,
                    **kwargs) -> Dict[str, Any]:
@@ -255,6 +269,7 @@ class VLLMProvider(BaseLLMProvider):
             timeout=kwargs.get("timeout", 300),
         )
 
+    @wdlab_track
     async def chat(self, model: str, messages: List[Dict[str, str]],
                    temperature: float = 0.1, max_tokens: int = 2048,
                    **kwargs) -> Dict[str, Any]:
