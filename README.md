@@ -72,7 +72,7 @@
 `start_truthlens.sh`(v4.1.0) 를 대체하는 프로덕션형 런처입니다.
 
 ```bash
-./Run-truthlens.sh            # 전체 시작 + 39개 엔드포인트 라우팅 검증 + Chrome 열기
+./Run-truthlens.sh            # 전체 시작 + 38개 엔드포인트 라우팅 검증 + Chrome 열기
 ./Run-truthlens.sh --stop     # 포트 기준 전체 종료
 ./Run-truthlens.sh --status   # 8000/8002/8003/7001/7002/7003 포트 점유 현황
 ```
@@ -81,13 +81,13 @@
 - **포트 자동 선택**: 백엔드 8000→8005, 프론트 7001→7005 후보 중 첫 빈 포트 사용 (`BACKEND_PORT` / `FRONTEND_PORT` 환경변수로 하위 프로세스에 전달)
 - **LAN IP 자동 감지**: 외부 접속용 Frontend URL 을 사설망 IP 로 구성 (없으면 localhost)
 - 대시보드는 `npx vite build` 후 `serve.mjs` 로 서빙 (Vite dev 서버 미사용), 로그는 `logs/ai-core.log` / `logs/dashboard.log`
-- `/health` 확인 후 **39개 API 엔드포인트**(Auth·Detection·Agent·Multi-Agent·Inference·Rev3.0 XAI/Realtime/Threat-Intel/Forensic·ADAG/MC-Fusion/Ontology·T-GD/Fingerprinter/Usage) 의 Frontend→Backend 프록시 라우팅을 HTTP 상태코드로 검증
+- `/health` 확인 후 **38개 API 엔드포인트**(Auth·Detection·Agent·Multi-Agent·Inference·Rev3.0 XAI/Realtime/Threat-Intel/Forensic·ADAG/MC-Fusion/Ontology·T-GD/Fingerprinter/Usage) 의 Frontend→Backend 프록시 라우팅을 HTTP 상태코드로 검증
 - `Ctrl+C` 트랩으로 두 프로세스 일괄 종료
 
 #### 3. 프로덕션 정적 서버 + API 프록시 `services/dashboard/serve.mjs` (신규)
 
 - Node `http` 만 사용(의존성 0)하는 `dist/` 정적 서버 + SPA fallback
-- **30개 프록시 규칙 테이블**로 `/api/v1/*` → AI Core 경로 재작성 (예: `/api/v1/detect/history` → `/ai/detect/history`, `/api/v1/ontology` → `/ai/ontology`, 나머지는 `/api/v1` 접두사 제거) — Vite dev 프록시를 프로덕션에서 대체
+- **31개 프록시 규칙 테이블**로 `/api/v1/*` → AI Core 경로 재작성 (예: `/api/v1/detect/history` → `/ai/detect/history`, `/api/v1/ontology` → `/ai/ontology`, 나머지는 `/api/v1` 접두사 제거) — Vite dev 프록시를 프로덕션에서 대체
 - `/ws/*` 업그레이드 요청 패스스루, 백엔드 장애 시 502 응답
 - `FRONTEND_PORT`(기본 7001) / `BACKEND_PORT`(기본 8000) 환경변수로 포트 지정
 
@@ -1589,7 +1589,7 @@ npm run dev
 #### 원클릭 풀스택 실행 (`Run-truthlens.sh`, 2026-10-15 추가 — 워킹트리 변경, 미커밋)
 
 ```bash
-./Run-truthlens.sh            # AI Core(8000~) + 빌드된 대시보드(serve.mjs, 7001~) 기동, 39개 엔드포인트 라우팅 검증, Chrome 열기
+./Run-truthlens.sh            # AI Core(8000~) + 빌드된 대시보드(serve.mjs, 7001~) 기동, 38개 엔드포인트 라우팅 검증, Chrome 열기
 ./Run-truthlens.sh --status   # 포트 점유 현황
 ./Run-truthlens.sh --stop     # 전체 종료
 ```
@@ -2324,8 +2324,8 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 - `server.py` / `src/main.py`: `wdlab_llmops.init()` 부트스트랩 (SDK 미설치 시 경고 후 정상 기동)
 - `langgraph_orchestrator.py`, `src/main.py`: `TruthLensDeepfakeDetector.detect()` 에 `@wdlab_track`
 - `inference_client.py`: `OllamaProvider.chat()` / `VLLMProvider.chat()` 에 `@wdlab_track`
-- 신규 `Run-truthlens.sh`: 포트 자동 선택·LAN IP 감지·39개 엔드포인트 라우팅 검증·`--stop`/`--status`
-- 신규 `services/dashboard/serve.mjs`: `dist/` 정적 서빙 + 30규칙 `/api/v1/*` 프록시 + `/ws` 패스스루
+- 신규 `Run-truthlens.sh`: 포트 자동 선택·LAN IP 감지·38개 엔드포인트 라우팅 검증·`--stop`/`--status`
+- 신규 `services/dashboard/serve.mjs`: `dist/` 정적 서빙 + 31규칙 `/api/v1/*` 프록시 + `/ws` 패스스루
 - `config/agents_config.yaml`: `fusion_weights` audio 0.73 / biological 0.13 / visual 0.14 로 갱신
 
 ---
