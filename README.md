@@ -14,7 +14,7 @@
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-187%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--06--13-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--10--15-green.svg)
 ![FaceMesh](https://img.shields.io/badge/FaceMesh-468%20Landmarks-00BCD4.svg)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20API-4285F4.svg)
 ![DnCNN](https://img.shields.io/badge/DnCNN-Phase%201%2B2-00C853.svg)
@@ -43,13 +43,61 @@
 **WDLAB@2023-2026 Co., Ltd.  |  AI/ML/AX Research Division**
 **Research Director: Brian Lee  |  Investigator: Younghune Han**
 
-**2026-06-13 | Brian Lee@WDLAB2023-2026**
+**2026-10-15 | Brian Lee@WDLAB2023-2026**
 
 </div>
 
 ---
 
-## 최근 업데이트 (2026-06-10)
+## 최근 업데이트 (2026-10-15 기준)
+
+### 2026-10-15 — WDLAB-LLMOps 트레이싱 연동 + 풀스택 런처 `Run-truthlens.sh` + 프로덕션 정적 서버 `serve.mjs` (워킹트리 변경, 미커밋)
+
+2026-08-05 작업분으로, 아래 항목은 **워킹트리에만 존재하며 아직 커밋되지 않은 변경**입니다 (+86 / -7, 코드 6파일 + 신규 스크립트 2개).
+
+#### 1. WDLAB-LLMOps 자동 트레이싱 (Observability)
+
+| 파일 | 변경 |
+|------|------|
+| `services/ai-core/src/api/server.py` | 모듈 로드 시 `wdlab_llmops.init()` 호출 — 프로젝트명 `truthlens`, `WDLAB_BACKEND_URL` / `WDLAB_API_KEY_ADMIN` / `WDLAB_PROJECT_NAME` 환경변수로 설정. SDK 미설치·백엔드 다운 시 `warnings.warn` 후 정상 기동 |
+| `src/main.py` | CLI 실행(`python main.py <media>`)도 동일하게 `init()` 후 `TruthLensDeepfakeDetector.detect()` 에 `@wdlab_track` 부착 |
+| `services/ai-core/src/agents/langgraph_orchestrator.py` | LangGraph 파이프라인 진입점 `TruthLensDeepfakeDetector.detect()` 에 `@wdlab_track` 부착 |
+| `services/ai-core/src/core/inference_client.py` | `OllamaProvider.chat()` / `VLLMProvider.chat()` 에 `@wdlab_track` 부착 — 모든 LLM 호출이 span 으로 기록 |
+
+- 4개 모듈 모두 `try: import wdlab_llmops` 실패 시 **no-op 데코레이터**로 대체되므로, SDK 가 없어도 탐지 동작은 그대로입니다.
+- 환경변수 기본값: `WDLAB_BACKEND_URL=http://127.0.0.1:28080`, `WDLAB_PROJECT_NAME=truthlens`, `WDLAB_API_KEY_ADMIN` 은 생성된 플레이스홀더 (실사용 전 교체 필요).
+
+#### 2. 풀스택 런처 `Run-truthlens.sh` (DevOps, 신규)
+
+`start_truthlens.sh`(v4.1.0) 를 대체하는 프로덕션형 런처입니다.
+
+```bash
+./Run-truthlens.sh            # 전체 시작 + 39개 엔드포인트 라우팅 검증 + Chrome 열기
+./Run-truthlens.sh --stop     # 포트 기준 전체 종료
+./Run-truthlens.sh --status   # 8000/8002/8003/7001/7002/7003 포트 점유 현황
+```
+
+- `venv/bin/python3` 존재 검사 후 AI Core(`services/ai-core/src/api/server.py`) 를 `PYTHONPATH=src` 로 기동
+- **포트 자동 선택**: 백엔드 8000→8005, 프론트 7001→7005 후보 중 첫 빈 포트 사용 (`BACKEND_PORT` / `FRONTEND_PORT` 환경변수로 하위 프로세스에 전달)
+- **LAN IP 자동 감지**: 외부 접속용 Frontend URL 을 사설망 IP 로 구성 (없으면 localhost)
+- 대시보드는 `npx vite build` 후 `serve.mjs` 로 서빙 (Vite dev 서버 미사용), 로그는 `logs/ai-core.log` / `logs/dashboard.log`
+- `/health` 확인 후 **39개 API 엔드포인트**(Auth·Detection·Agent·Multi-Agent·Inference·Rev3.0 XAI/Realtime/Threat-Intel/Forensic·ADAG/MC-Fusion/Ontology·T-GD/Fingerprinter/Usage) 의 Frontend→Backend 프록시 라우팅을 HTTP 상태코드로 검증
+- `Ctrl+C` 트랩으로 두 프로세스 일괄 종료
+
+#### 3. 프로덕션 정적 서버 + API 프록시 `services/dashboard/serve.mjs` (신규)
+
+- Node `http` 만 사용(의존성 0)하는 `dist/` 정적 서버 + SPA fallback
+- **30개 프록시 규칙 테이블**로 `/api/v1/*` → AI Core 경로 재작성 (예: `/api/v1/detect/history` → `/ai/detect/history`, `/api/v1/ontology` → `/ai/ontology`, 나머지는 `/api/v1` 접두사 제거) — Vite dev 프록시를 프로덕션에서 대체
+- `/ws/*` 업그레이드 요청 패스스루, 백엔드 장애 시 502 응답
+- `FRONTEND_PORT`(기본 7001) / `BACKEND_PORT`(기본 8000) 환경변수로 포트 지정
+
+#### 4. 설정값 변경 — `config/agents_config.yaml`
+
+- `langgraph.fusion_weights` 가 `audio 0.3 / biological 0.3 / visual 0.4` → **`audio 0.73 / biological 0.13 / visual 0.14`** 로 갱신 (MC Fusion `apply` 결과가 반영된 런타임 설정값, 워킹트리 변경)
+
+---
+
+### 이전 업데이트 (2026-06-10)
 
 ### v4.4.4 — 전수 테스트 그린 + 실인프라 연결 + 게이트웨이 보안 수정 + 정직성 감사 완료
 
@@ -1538,6 +1586,16 @@ npm run dev
 
 브라우저에서 `http://localhost:7001` 으로 접속합니다.
 
+#### 원클릭 풀스택 실행 (`Run-truthlens.sh`, 2026-10-15 추가 — 워킹트리 변경, 미커밋)
+
+```bash
+./Run-truthlens.sh            # AI Core(8000~) + 빌드된 대시보드(serve.mjs, 7001~) 기동, 39개 엔드포인트 라우팅 검증, Chrome 열기
+./Run-truthlens.sh --status   # 포트 점유 현황
+./Run-truthlens.sh --stop     # 전체 종료
+```
+
+프로덕션 모드에서는 `services/dashboard/serve.mjs` 가 `dist/` 를 서빙하면서 `/api/v1/*` 과 `/ws/*` 를 AI Core 로 프록시하므로 Vite dev 서버 없이 단일 포트로 접속할 수 있습니다. WDLAB-LLMOps 트레이싱은 `WDLAB_BACKEND_URL` / `WDLAB_PROJECT_NAME` / `WDLAB_API_KEY_ADMIN` 환경변수로 설정하며, SDK 가 없으면 자동 비활성화됩니다.
+
 ### 대시보드 구성 (15개 페이지)
 
 | 카테고리 | 페이지 | 경로 | 기능 |
@@ -2261,6 +2319,17 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 
 ## 변경 이력 (Changelog)
 
+### 2026-10-15 — WDLAB-LLMOps 트레이싱 + Run-truthlens.sh + serve.mjs (워킹트리 변경, 미커밋)
+
+- `server.py` / `src/main.py`: `wdlab_llmops.init()` 부트스트랩 (SDK 미설치 시 경고 후 정상 기동)
+- `langgraph_orchestrator.py`, `src/main.py`: `TruthLensDeepfakeDetector.detect()` 에 `@wdlab_track`
+- `inference_client.py`: `OllamaProvider.chat()` / `VLLMProvider.chat()` 에 `@wdlab_track`
+- 신규 `Run-truthlens.sh`: 포트 자동 선택·LAN IP 감지·39개 엔드포인트 라우팅 검증·`--stop`/`--status`
+- 신규 `services/dashboard/serve.mjs`: `dist/` 정적 서빙 + 30규칙 `/api/v1/*` 프록시 + `/ws` 패스스루
+- `config/agents_config.yaml`: `fusion_weights` audio 0.73 / biological 0.13 / visual 0.14 로 갱신
+
+---
+
 ### v2.13.0 (2026-03-16) - 런타임 엔진 스위칭 + 대시보드 UX 개선
 
 - `POST /ai/inference/switch` API: 서버 재시작 없이 Ollama↔vLLM 즉시 전환
@@ -2514,7 +2583,7 @@ SOFTWARE.
 
 Made with care by TruthLens Team | WDLAB@2023-2026 WDLAB@2023-2026 Working Group
 
-**2026-06-13 | Brian Lee@WDLAB2023-2026**
+**2026-10-15 | Brian Lee@WDLAB2023-2026**
 
 [맨 위로](#truthlens-deepfake-detection-system)
 
