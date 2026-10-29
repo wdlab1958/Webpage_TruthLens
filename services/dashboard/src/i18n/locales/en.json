@@ -226,7 +226,10 @@
       "resetUsageConfirm": "Reset this organization's monthly usage?",
       "resetUsageSuccess": "Usage reset successfully",
       "resetUsageFailed": "Failed to reset usage",
-      "noOrgs": "No organizations found"
+      "noOrgs": "No organizations found",
+      "showTest": "Show test data",
+      "testBadge": "TEST",
+      "hiddenNote": "{n} test organizations hidden"
     }
   },
   "settings": {

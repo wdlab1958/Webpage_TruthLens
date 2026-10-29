@@ -163,7 +163,10 @@
       "plan": "プラン",
       "quota": "月間クォータ",
       "used": "使用量",
-      "remaining": "残り"
+      "remaining": "残り",
+      "showTest": "テストデータを表示",
+      "testBadge": "テスト",
+      "hiddenNote": "テスト組織 {n} 件を非表示"
     }
   },
   "settings": {

@@ -163,7 +163,10 @@
       "plan": "计划",
       "quota": "月度配额",
       "used": "已使用",
-      "remaining": "剩余"
+      "remaining": "剩余",
+      "showTest": "显示测试数据",
+      "testBadge": "测试",
+      "hiddenNote": "已隐藏 {n} 个测试组织"
     }
   },
   "settings": {

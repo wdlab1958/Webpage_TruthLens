@@ -16,6 +16,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 os.environ.setdefault("INFERENCE_ENGINE", "ollama")
 os.environ.setdefault("TRUTHLENS_RESULT_CACHE", "0")
 
+# FIX-04 / ADR-022: unit tests must never write into the dev admin store (logs/admin_db.json).
+# Copy it to a per-session temp file and point the server at the copy before api.server is imported.
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+
+_REAL_ADMIN_DB = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'logs', 'admin_db.json')
+_TMP_ADMIN_DIR = tempfile.mkdtemp(prefix="truthlens-pytest-admin-")
+_TMP_ADMIN_DB = os.path.join(_TMP_ADMIN_DIR, "admin_db.json")
+if os.path.exists(_REAL_ADMIN_DB):
+    shutil.copy2(_REAL_ADMIN_DB, _TMP_ADMIN_DB)
+os.environ["TRUTHLENS_ADMIN_DB_PATH"] = _TMP_ADMIN_DB
+
 TEST_ADMIN_ID = "00000000-0000-4000-8000-00000000adm1"
 TEST_ANALYST_ID = "00000000-0000-4000-8000-00000000ana1"
 TEST_VIEWER_ID = "00000000-0000-4000-8000-00000000vie1"
@@ -75,5 +87,11 @@ _patch_testclient_default_auth()
 
 @pytest.fixture(scope="session", autouse=True)
 def _cleanup_pytest_users():
-    """Deterministic pytest users live only in memory; nothing to persist."""
+    """The session worked on a temp copy of the admin DB; remove it at session end (FIX-04)."""
     yield
+    try:
+        from api import server
+        assert str(server._ADMIN_DB_PATH) == _TMP_ADMIN_DB, "pytest must not touch the dev admin DB"
+    except Exception:
+        pass
+    shutil.rmtree(_TMP_ADMIN_DIR, ignore_errors=True)

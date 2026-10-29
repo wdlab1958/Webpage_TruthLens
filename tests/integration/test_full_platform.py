@@ -367,6 +367,25 @@ def test_update_org_plan():
     }, timeout=10)
     assert r.status_code == 200, f"Status {r.status_code}: {r.text}"
 
+@test("FIX-04: test org tagged is_test and hidden from default list")
+def test_org_test_data_hidden():
+    if not _test_org_id:
+        return "SKIP"
+    default = requests.get(f"{AI_CORE_URL}/organizations", timeout=10).json()
+    assert all(not o.get("is_test") for o in default), "default list leaks is_test orgs"
+    assert _test_org_id not in {o["id"] for o in default}, "integration test org visible by default"
+    assert not any(str(o.get("name", "")).startswith("Test Org") for o in default), \
+        f"'Test Org *' rows visible by default: {[o['name'] for o in default if str(o.get('name','')).startswith('Test Org')]}"
+    everything = requests.get(f"{AI_CORE_URL}/organizations", params={"include_test": "true"}, timeout=10).json()
+    assert _test_org_id in {o["id"] for o in everything}, "include_test=true must show the test org"
+
+@test("FIX-04: delete integration test org (cleanup)")
+def test_delete_test_org():
+    if not _test_org_id:
+        return "SKIP"
+    r = requests.delete(f"{AI_CORE_URL}/organizations/{_test_org_id}", timeout=10)
+    assert r.status_code == 200, f"Status {r.status_code}: {r.text}"
+
 
 # ============================================================
 # 6. DASHBOARD DATA ENDPOINTS
@@ -904,7 +923,7 @@ def main():
         ]),
         ("5. Organization Management", [
             test_list_orgs, test_get_my_org, test_get_quota,
-            test_create_org, test_update_org_plan,
+            test_create_org, test_update_org_plan, test_org_test_data_hidden, test_delete_test_org,
         ]),
         ("6. Dashboard Data Endpoints", [
             test_detect_history, test_detect_history_pagination,

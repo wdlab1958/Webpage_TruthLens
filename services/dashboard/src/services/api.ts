@@ -145,7 +145,7 @@ export const usersApi = {
 export const organizationsApi = {
   getMyOrg: () => api.get('/organizations/me'),
   getMyQuota: () => api.get('/organizations/me/quota'),
-  listAll: () => api.get('/organizations'),
+  listAll: (includeTest = false) => api.get('/organizations', { params: includeTest ? { include_test: true } : undefined }),
   create: (data: { name: string; description?: string; plan?: string }) =>
     api.post('/organizations', data),
   update: (orgId: string, data: { name?: string; description?: string; plan?: string; monthlyQuota?: number; isActive?: boolean; quotaResetDay?: number }) =>

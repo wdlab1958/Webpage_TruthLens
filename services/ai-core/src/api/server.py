@@ -316,7 +316,8 @@ def _current_user(request: Request) -> dict:
 
 # === Standalone Auth (for dev mode without NestJS gateway) ===
 # Persistent JSON storage for users, orgs, API keys
-_ADMIN_DB_PATH = Path(__file__).resolve().parents[4] / "logs" / "admin_db.json"
+_ADMIN_DB_PATH = (Path(os.environ["TRUTHLENS_ADMIN_DB_PATH"]) if os.environ.get("TRUTHLENS_ADMIN_DB_PATH")
+                  else Path(__file__).resolve().parents[4] / "logs" / "admin_db.json")  # FIX-04: tests point this at a temp copy
 
 def _load_admin_db() -> dict:
     """Load users/orgs/apikeys from disk."""
@@ -644,20 +645,56 @@ _dev_orgs: dict = _saved_orgs if _saved_orgs else {
     }
 }
 
+# FIX-04 / ADR-022: 테스트 경로로 생성된 조직은 기록 시점에 is_test 로 태깅하고 기본 조회에서 숨긴다.
+_TEST_ORG_PATTERNS = [re.compile(p, re.IGNORECASE) for p in (
+    r"^test org\b", r"^test[_\- ]", r"unit test", r"integration test", r"^pytest", r"^e2e[_\- ]", r"\btest org\b",
+)]
+
+
+def _is_test_org(name: str = "", description: str = "") -> bool:
+    text_name = str(name or "")
+    text_desc = str(description or "")
+    return any(rx.search(text_name) for rx in _TEST_ORG_PATTERNS) or \
+        any(rx.search(text_desc) for rx in _TEST_ORG_PATTERNS)
+
+
+def _migrate_org_test_tags() -> int:
+    """기존 조직 레코드에 is_test 가 없으면 이름/설명 패턴으로 소급 태깅 (삭제하지 않음)."""
+    changed = 0
+    for org in _dev_orgs.values():
+        if "is_test" not in org:
+            org["is_test"] = _is_test_org(org.get("name"), org.get("description"))
+            changed += 1
+    if changed:
+        _save_admin_db()
+        logger.info(f"FIX-04: tagged {changed} organization records with is_test "
+                    f"({sum(1 for o in _dev_orgs.values() if o.get('is_test'))} test orgs hidden by default)")
+    return changed
+
+
+_migrate_org_test_tags()
+
+
+def _visible_orgs(include_test: bool = False) -> list:
+    return [o for o in _dev_orgs.values() if include_test or not o.get("is_test")]
+
+
 @app.get("/organizations")
-async def dev_list_orgs():
-    """Dev mode organization list."""
-    return list(_dev_orgs.values())
+async def dev_list_orgs(include_test: bool = Query(default=False, description="테스트 태그(is_test) 조직 포함")):
+    """Dev mode organization list — 테스트 조직은 기본 숨김 (FIX-04, ADR-022)."""
+    return _visible_orgs(include_test)
 
 @app.get("/organizations/me")
 async def dev_get_my_org():
-    """Dev mode current organization."""
-    return list(_dev_orgs.values())[0] if _dev_orgs else {}
+    """Dev mode current organization (테스트 조직 제외)."""
+    orgs = _visible_orgs(False) or list(_dev_orgs.values())
+    return orgs[0] if orgs else {}
 
 @app.get("/organizations/me/quota")
 async def dev_get_my_quota():
     """Dev mode quota check."""
-    org = list(_dev_orgs.values())[0] if _dev_orgs else None
+    orgs = _visible_orgs(False) or list(_dev_orgs.values())
+    org = orgs[0] if orgs else None
     if not org:
         return {"allowed": True, "remaining": 10000}
     return {"allowed": org["monthlyUsed"] < org["monthlyQuota"], "remaining": org["monthlyQuota"] - org["monthlyUsed"]}
@@ -676,6 +713,8 @@ async def dev_create_org(req: dict):
         "quotaResetDay": 1,
         "isActive": True,
         "createdAt": datetime.now().isoformat(),
+        # FIX-04 / ADR-022: 기록 시점 태깅 (요청이 명시하면 그 값을, 아니면 이름·설명 패턴으로)
+        "is_test": bool(req.get("is_test")) if "is_test" in req else _is_test_org(req.get("name"), req.get("description")),
     }
     _dev_orgs[org_id] = org
     _save_admin_db()

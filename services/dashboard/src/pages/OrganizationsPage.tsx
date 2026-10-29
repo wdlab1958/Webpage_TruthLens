@@ -16,6 +16,7 @@ interface Organization {
   quotaResetDay: number;
   isActive: boolean;
   createdAt: string;
+  is_test?: boolean;  // FIX-04 / ADR-022
 }
 
 interface OrgFormData {
@@ -50,11 +51,19 @@ export default function OrganizationsPage() {
   const [deletingOrg, setDeletingOrg] = useState<Organization | null>(null);
   const [resetUsageOrg, setResetUsageOrg] = useState<Organization | null>(null);
   const [form, setForm] = useState<OrgFormData>({ ...defaultForm });
+  // FIX-04 / ADR-022: test organizations are hidden by default; toggle to include them
+  const [showTest, setShowTest] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['organizations'],
-    queryFn: () => organizationsApi.listAll(),
+    queryKey: ['organizations', showTest],
+    queryFn: () => organizationsApi.listAll(showTest),
   });
+  const { data: allData } = useQuery({
+    queryKey: ['organizations', true],
+    queryFn: () => organizationsApi.listAll(true),
+    enabled: !showTest,
+  });
+  const hiddenTestCount = showTest ? 0 : Math.max(0, ((allData?.data as Organization[] | undefined)?.length ?? 0) - ((data?.data as Organization[] | undefined)?.length ?? 0));
 
   const createMutation = useMutation({
     mutationFn: (data: OrgFormData) =>
@@ -149,13 +158,22 @@ export default function OrganizationsPage() {
           <Building2 className="w-6 h-6 text-primary-600" />
           <h2 className="text-2xl font-bold text-gray-900">{t('admin.org.title')}</h2>
         </div>
-        <button
-          onClick={() => { setForm({ ...defaultForm }); setShowCreateModal(true); }}
-          className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          {t('admin.org.addOrg')}
-        </button>
+        <div className="flex items-center gap-4">
+          <label className="flex items-center gap-2 text-sm text-gray-600 select-none">
+            <input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="rounded" />
+            {t('admin.org.showTest')}
+            {hiddenTestCount > 0 && (
+              <span className="text-xs text-gray-400">({t('admin.org.hiddenNote', { n: hiddenTestCount })})</span>
+            )}
+          </label>
+          <button
+            onClick={() => { setForm({ ...defaultForm }); setShowCreateModal(true); }}
+            className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            {t('admin.org.addOrg')}
+          </button>
+        </div>
       </div>
 
       {/* Organizations Table */}
@@ -185,7 +203,12 @@ export default function OrganizationsPage() {
               orgs.map((org) => (
                 <tr key={org.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4">
-                    <p className="text-sm font-medium text-gray-900">{org.name}</p>
+                    <p className="text-sm font-medium text-gray-900">
+                      {org.name}
+                      {org.is_test && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 align-middle">{t('admin.org.testBadge')}</span>
+                      )}
+                    </p>
                     {org.description && (
                       <p className="text-xs text-gray-400 mt-0.5">{org.description}</p>
                     )}
