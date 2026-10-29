@@ -6,7 +6,7 @@
 | 표준 | WDLAB Unified Proof-Skills Standard v1.0 (WDLAB-STD-VERIFY-001, 2026-10-29), 워크플로 W1 Bug hunt |
 | 보고일 | 2026-10-29 |
 | 검사한 commit | `9b7c37959e5d9565beb90aada692ea9fab21863b` (main, 2026-10-29 10:30 KST) |
-| 수정 commit | `{{COMMIT_SHA}}` |
+| 수정 commit | `fcf5de37845a227604ae70d7355990f098c868ea` |
 | 도구 | proof-skills 0.1.1 · tla2tools v1.8.0 (TLC 2026.10.28) · OpenJDK 21.0.12.1 · Python 3.12.3 / pytest 9.0.2 · Lean 4 미설치 · 모델 claude-fable-5-1 |
 | 작성 | Claude (Fable 5.1) 에이전트, Brian(이원대) 검토 대기 |
 
@@ -260,7 +260,7 @@ venv/bin/python -m pytest services/ai-core/tests/test_module_result.py services/
 
 ## 10. 변경 파일과 commit
 
-수정 커밋: `{{COMMIT_SHA}}` (branch `main`, `git push origin HEAD`) — `formal/result-cache-model-swap/evidence/git_commit.log`
+수정 커밋: `fcf5de37845a227604ae70d7355990f098c868ea` (branch `main`, `git push origin HEAD`) — `formal/result-cache-model-swap/evidence/git_commit.log`
 
 | 구분 | 경로 |
 |---|---|

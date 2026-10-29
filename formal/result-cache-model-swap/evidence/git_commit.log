@@ -1,0 +1,66 @@
+commit fcf5de37845a227604ae70d7355990f098c868ea
+Author: wdlab1958 <wdlab1958@gmail.com>
+Date:   Thu Oct 29 15:25:06 2026 +0900
+
+    formal: WDLAB proof-skills 검증 (result-cache-model-swap) — FIXED 2026-10-29
+    
+    WDLAB-STD-VERIFY-001 v1.0 W1 Bug hunt, L2 (TLA+/TLC BOUNDED-PASS).
+    
+    concern: 분석 진행 중 PUT /ai/ollama/config 로 LLM/VLM 모델을 교체하면
+    detect() 가 첫 await 이전에 스냅샷한 model_versions 라벨로 교체 후(혼합)
+    모델이 만든 판정이 결정론 결과 캐시·감사체인에 저장되는 경합.
+    
+    - F1 FIXED (high): OllamaModelManager.reload_generation 펜스 +
+      versioning.model_generation() + detect() 가 ainvoke 후 모델버전/세대를
+      재확인, 바뀌었으면 캐시 미기록 + model_swap_during_run=true 플래그.
+      재현 tests/test_result_cache_model_swap.py: 수정 전 2 FAIL(속성 단언) →
+      수정 후 2 PASS; 관련 기존 테스트 88 PASS.
+    - TLC: MC.cfg PASS (15,856 distinct states, depth 23) / MC_bug FAIL(12)
+      CacheLabelFaithful / MC_sanity FAIL(12) / MC_sanity_hit FAIL(12) /
+      MC_strict FAIL(12, 최소 수정의 한계 → F2 HITL) / coverage 7 action 전부.
+    - F2 CONFIRMED(HITL 설계), F3·F4 SUSPECTED 부수 관찰 기록만.
+    - formal/: CANDIDATES, SCOPE, CORRESPONDENCE, Spec/Properties.tla, 5 cfg,
+      evidence/, findings.json(wdlab 블록), run_all.sh, TOOLCHAIN.lock, reports/.
+    - README.md: "형식 검증 — Oct.29, 2026" 섹션, 배지·날짜 갱신.
+    - hitl_approvals: G2 동결 / G7(F2) — pending Brian review.
+    
+    Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+
+ README.md                                          |  25 +-
+ formal/.gitignore                                  |   3 +
+ formal/CANDIDATES.md                               |  21 ++
+ formal/README.md                                   |  52 ++++
+ formal/TOOLCHAIN.lock                              |   7 +
+ formal/findings.json                               | 217 +++++++++++++++++
+ .../reports/2026-10-29-result-cache-model-swap.md  | 271 +++++++++++++++++++++
+ formal/result-cache-model-swap/CORRESPONDENCE.md   |  46 ++++
+ formal/result-cache-model-swap/SCOPE.md            |  54 ++++
+ .../result-cache-model-swap/evidence/mutation.log  |  93 +++++++
+ .../patches/F1-result-cache-model-swap.diff        |  89 +++++++
+ .../result-cache-model-swap/evidence/run_all.log   |   7 +
+ .../evidence/test_after.log                        |  34 +++
+ .../evidence/test_before.log                       |  96 ++++++++
+ .../evidence/test_regression_related.log           |   9 +
+ .../result-cache-model-swap/evidence/tlc_bug.log   |  93 +++++++
+ .../result-cache-model-swap/evidence/tlc_fixed.log |  35 +++
+ .../evidence/tlc_fixed_coverage.log                | 197 +++++++++++++++
+ .../evidence/tlc_sanity.log                        |  93 +++++++
+ .../evidence/tlc_sanity_hit.log                    | 103 ++++++++
+ .../evidence/tlc_strict.log                        | 103 ++++++++
+ .../result-cache-model-swap/evidence/trace_bug.md  |   8 +
+ .../evidence/trace_sanity.md                       |   8 +
+ .../evidence/trace_sanity_hit.md                   |   9 +
+ .../evidence/trace_strict.md                       |   9 +
+ formal/result-cache-model-swap/tla/MC.cfg          |  14 ++
+ formal/result-cache-model-swap/tla/MC_bug.cfg      |  13 +
+ formal/result-cache-model-swap/tla/MC_sanity.cfg   |  12 +
+ .../result-cache-model-swap/tla/MC_sanity_hit.cfg  |  12 +
+ formal/result-cache-model-swap/tla/MC_strict.cfg   |  12 +
+ formal/result-cache-model-swap/tla/Properties.tla  |  41 ++++
+ formal/result-cache-model-swap/tla/Spec.tla        | 174 +++++++++++++
+ formal/run_all.sh                                  |  45 ++++
+ .../ai-core/src/agents/langgraph_orchestrator.py   |  17 +-
+ services/ai-core/src/core/ollama_client.py         |   5 +
+ services/ai-core/src/core/versioning.py            |  13 +
+ .../ai-core/tests/test_result_cache_model_swap.py  | 194 +++++++++++++++
+ 37 files changed, 2229 insertions(+), 5 deletions(-)
