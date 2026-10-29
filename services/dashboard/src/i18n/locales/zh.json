@@ -309,5 +309,12 @@
     "descTM": "利用视频分析中的帧级时间不一致。",
     "descTH": "使 AI 生成文本看起来像人工撰写以绕过文本检测。",
     "supports": "支持的媒体"
+  },
+  "tgd": {
+    "subtitle": "{n} 个生成模型注册表 + 分析历史溯源",
+    "searchTab": "模型搜索 ({n})",
+    "placeholdersExcluded": "已排除 {n} 个占位条目",
+    "curated": "已核验",
+    "crawled": "HF 爬取"
   }
 }

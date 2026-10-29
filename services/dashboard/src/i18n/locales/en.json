@@ -372,5 +372,12 @@
     "descTM": "Exploits frame-level temporal inconsistencies in video analysis.",
     "descTH": "Makes AI-generated text appear human-written to bypass text detection.",
     "supports": "Supported media"
+  },
+  "tgd": {
+    "subtitle": "{n} generative-model registry + analysis-history attribution",
+    "searchTab": "Model search ({n})",
+    "placeholdersExcluded": "{n} placeholders excluded",
+    "curated": "Curated",
+    "crawled": "HF crawled"
   }
 }

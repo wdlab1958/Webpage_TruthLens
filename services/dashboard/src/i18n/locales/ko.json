@@ -372,5 +372,12 @@
     "descTM": "영상 분석의 프레임 단위 시간적 불일치를 악용합니다.",
     "descTH": "AI 생성 텍스트를 사람이 쓴 것처럼 바꿔 텍스트 탐지를 우회합니다.",
     "supports": "지원 미디어"
+  },
+  "tgd": {
+    "subtitle": "{n}개 AI 생성 모델 레지스트리 + 분석 이력 출처 추적",
+    "searchTab": "모델 검색 ({n})",
+    "placeholdersExcluded": "플레이스홀더 {n}개 제외",
+    "curated": "검증 등록",
+    "crawled": "HF 크롤링"
   }
 }

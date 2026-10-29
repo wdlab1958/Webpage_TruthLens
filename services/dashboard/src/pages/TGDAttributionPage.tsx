@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getErrorMessage } from '../services/api';
+import { useT } from '../i18n';
 import clsx from 'clsx';
 
 // ============================================================
@@ -23,6 +24,8 @@ interface RegistryStats {
   modality_distribution: Record<string, number>;
   family_distribution: Record<string, number>;
   legal_distribution: Record<string, number>;
+  source_breakdown?: { curated: number; crawled_huggingface: number };
+  placeholders_excluded?: number;
 }
 interface SearchResult {
   id: number; name: string; family: string; organization: string;
@@ -63,6 +66,7 @@ const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 // Main Component
 // ============================================================
 export default function TGDAttributionPage() {
+  const t = useT();
   const [tab, setTab] = useState<Tab>('search');
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<TGDStatus | null>(null);
@@ -159,7 +163,7 @@ export default function TGDAttributionPage() {
           <Fingerprint className="w-8 h-8 text-purple-600" />
           <div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white">T-GD 출처 분석</h1>
-            <p className="text-gray-500 dark:text-gray-400 text-sm">500개 AI 생성 모델 레지스트리 + 분석 이력 출처 추적</p>
+            <p className="text-gray-500 dark:text-gray-400 text-sm">{t('tgd.subtitle', { n: registry?.total_models ?? '—' })}</p>
           </div>
         </div>
         <button onClick={fetchData} className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg text-sm text-gray-700 dark:text-gray-300 transition shadow-sm">
@@ -171,6 +175,14 @@ export default function TGDAttributionPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatusCard icon={<Database className="w-5 h-5" />} label="등록 모델" value={`${registry?.total_models || 0}개`} color="purple" />
         <StatusCard icon={<Activity className="w-5 h-5" />} label="패밀리" value={`${registry?.total_families || 0}개`} color="blue" />
+        {registry?.source_breakdown && (
+          <div className="col-span-2 md:col-span-4 text-xs text-gray-500 dark:text-gray-400 -mt-2">
+            {t('tgd.curated')} {registry.source_breakdown.curated} · {t('tgd.crawled')} {registry.source_breakdown.crawled_huggingface}
+            {typeof registry.placeholders_excluded === 'number' && registry.placeholders_excluded > 0 && (
+              <> · {t('tgd.placeholdersExcluded', { n: registry.placeholders_excluded })}</>
+            )}
+          </div>
+        )}
         <StatusCard icon={<Cpu className="w-5 h-5" />} label="Device" value={status?.device || 'N/A'} color="green" />
         <StatusCard icon={<Shield className="w-5 h-5" />} label="Attribution Head" value={status?.attribution_head_loaded ? 'Active' : 'Fallback'} color={status?.attribution_head_loaded ? 'green' : 'yellow'} />
       </div>
@@ -178,7 +190,7 @@ export default function TGDAttributionPage() {
       {/* Tabs */}
       <div className="flex gap-1 bg-gray-200 dark:bg-gray-800 rounded-lg p-1">
         {([
-          ['search', '모델 검색 (500)', <Search className="w-4 h-4" key="t1" />],
+          ['search', t('tgd.searchTab', { n: registry?.total_models ?? '—' }), <Search className="w-4 h-4" key="t1" />],
           ['analyze', '분석 이력 출처 추적', <Play className="w-4 h-4" key="t2" />],
           ['info', 'LES 법적 증거', <Scale className="w-4 h-4" key="t3" />],
         ] as [Tab, string, JSX.Element][]).map(([key, label, icon]) => (

@@ -6,6 +6,7 @@ Module #40 Attribution Head를 위한 모델 정보 관리.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass, field, asdict
@@ -71,6 +72,15 @@ class TGDModelRegistry:
 
         self._load()
 
+    PLACEHOLDER_NAME_RX = re.compile(r"^(Diffusion|GAN|Video|FaceSwap|LLM|Audio|Image|Text)-Model-\d{3}$")
+
+    @classmethod
+    def is_placeholder(cls, entry) -> bool:
+        """과거 기본 레지스트리가 500개를 맞추려고 생성한 가짜 항목 (ADR-033 위반) 판별."""
+        name = getattr(entry, "name", None) if not isinstance(entry, dict) else entry.get("name")
+        org = getattr(entry, "organization", None) if not isinstance(entry, dict) else entry.get("organization")
+        return bool(name and cls.PLACEHOLDER_NAME_RX.match(str(name))) and str(org) in ("Various", "Community", "")
+
     def _load(self):
         """레지스트리 JSON 파일 로드"""
         if not self._path.exists():
@@ -82,7 +92,12 @@ class TGDModelRegistry:
             with open(self._path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
+            self._placeholders_excluded = 0
             for entry_data in data.get("models", []):
+                if self.is_placeholder(entry_data):
+                    # FIX-05 / ADR-033: 가짜 패딩 항목은 레지스트리에 올리지 않는다 (파일은 수정하지 않음)
+                    self._placeholders_excluded += 1
+                    continue
                 entry = GenerativeModelEntry(
                     id=entry_data["id"],
                     name=entry_data["name"],
@@ -212,13 +227,7 @@ class TGDModelRegistry:
             model_id += 1
 
         # More diffusion models to reach ~200
-        for i in range(model_id, 200):
-            models.append(GenerativeModelEntry(
-                id=i, name=f"Diffusion-Model-{i:03d}", family="Diffusion-UNet",
-                organization="Various", release_date="2024-01", legal_category="Research",
-                modality="image",
-            ))
-        model_id = max(model_id, 200)
+        # FIX-05 / ADR-033: 존재하지 않는 모델을 'X-Model-NNN' 플레이스홀더로 채우던 패딩 루프 제거
 
         # ── GAN 모델 (100개) ──
         gan_models = [
@@ -245,14 +254,7 @@ class TGDModelRegistry:
                 known_artifacts=["gan_grid_artifacts", "checkerboard_pattern"],
             ))
             model_id += 1
-
-        for i in range(model_id, 300):
-            models.append(GenerativeModelEntry(
-                id=i, name=f"GAN-Model-{i:03d}", family="GAN-StyleGAN",
-                organization="Various", release_date="2023-01", legal_category="Research",
-                modality="image",
-            ))
-        model_id = max(model_id, 300)
+        # FIX-05 / ADR-033: 존재하지 않는 모델을 'X-Model-NNN' 플레이스홀더로 채우던 패딩 루프 제거
 
         # ── Face Swap / Reenactment (50개) ──
         face_models = [
@@ -281,14 +283,7 @@ class TGDModelRegistry:
                 known_artifacts=["boundary_artifacts", "temporal_inconsistency"],
             ))
             model_id += 1
-
-        for i in range(model_id, 350):
-            models.append(GenerativeModelEntry(
-                id=i, name=f"FaceSwap-Model-{i:03d}", family="FaceSwap",
-                organization="Various", release_date="2023-01", legal_category="Research",
-                modality="video",
-            ))
-        model_id = max(model_id, 350)
+        # FIX-05 / ADR-033: 존재하지 않는 모델을 'X-Model-NNN' 플레이스홀더로 채우던 패딩 루프 제거
 
         # ── Video Generation (50개) ──
         video_models = [
@@ -315,14 +310,7 @@ class TGDModelRegistry:
                 known_artifacts=["temporal_flicker", "motion_artifacts"],
             ))
             model_id += 1
-
-        for i in range(model_id, 400):
-            models.append(GenerativeModelEntry(
-                id=i, name=f"Video-Model-{i:03d}", family="Diffusion-DiT",
-                organization="Various", release_date="2024-01", legal_category="Research",
-                modality="video",
-            ))
-        model_id = max(model_id, 400)
+        # FIX-05 / ADR-033: 존재하지 않는 모델을 'X-Model-NNN' 플레이스홀더로 채우던 패딩 루프 제거
 
         # ── Audio/TTS 모델 (50개) ──
         audio_models = [
@@ -359,14 +347,7 @@ class TGDModelRegistry:
                 known_artifacts=["vocoder_artifacts", "spectral_gaps"],
             ))
             model_id += 1
-
-        for i in range(model_id, 450):
-            models.append(GenerativeModelEntry(
-                id=i, name=f"Audio-Model-{i:03d}", family="TTS-Neural",
-                organization="Various", release_date="2024-01", legal_category="Research",
-                modality="audio",
-            ))
-        model_id = max(model_id, 450)
+        # FIX-05 / ADR-033: 존재하지 않는 모델을 'X-Model-NNN' 플레이스홀더로 채우던 패딩 루프 제거
 
         # ── Text/LLM 모델 (50개) ──
         text_models = [
@@ -398,14 +379,7 @@ class TGDModelRegistry:
                 known_artifacts=["statistical_patterns", "perplexity_anomalies"],
             ))
             model_id += 1
-
-        for i in range(model_id, 500):
-            models.append(GenerativeModelEntry(
-                id=i, name=f"LLM-Model-{i:03d}", family="LLM-Text",
-                organization="Various", release_date="2024-01", legal_category="Research",
-                modality="text",
-            ))
-        model_id = max(model_id, 500)
+        # FIX-05 / ADR-033: 존재하지 않는 모델을 'X-Model-NNN' 플레이스홀더로 채우던 패딩 루프 제거
 
         return models
 
@@ -539,12 +513,20 @@ class TGDModelRegistry:
             family_counts[m.family] = family_counts.get(m.family, 0) + 1
             legal_counts[m.legal_category] = legal_counts.get(m.legal_category, 0) + 1
 
+        crawled = sum(1 for m in self._registry.values() if "crawled_from_huggingface" in (m.known_artifacts or []))
         return {
             "total_models": len(self._registry),
             "total_families": len(self._family_index),
             "modality_distribution": modality_counts,
             "family_distribution": family_counts,
             "legal_distribution": legal_counts,
+            # FIX-05 / ADR-033: 출처 분해 — 화면은 이 값만 표시하고 숫자를 하드코딩하지 않는다 (ADR-021)
+            "source_breakdown": {
+                "curated": len(self._registry) - crawled,
+                "crawled_huggingface": crawled,
+            },
+            "placeholders_excluded": int(getattr(self, "_placeholders_excluded", 0)),
+            "placeholders_present": sum(1 for m in self._registry.values() if self.is_placeholder(m)),
         }
 
 
