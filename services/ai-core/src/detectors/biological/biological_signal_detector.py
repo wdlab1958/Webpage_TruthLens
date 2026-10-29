@@ -44,6 +44,8 @@ class BiologicalSignalDetector:
     NORMAL_HEART_RATE = (50, 100)  # 분당 심박수
     NORMAL_HRV_RANGE = (20, 100)  # 심박 변이도 (ms)
     MIN_SNR_THRESHOLD = -2.0  # 최소 신호대잡음비
+    MIN_BLINK_OBSERVATION_SEC = 30.0  # Phase 1-7: 깜빡임 판정 최소 관측 길이
+    MIN_BLINK_EVENTS = 5             # Phase 1-7: 깜빡임 판정 최소 이벤트 수
     
     def __init__(self):
         try:
@@ -154,19 +156,41 @@ class BiologicalSignalDetector:
             if durations else False
         )
         
+        # Phase 1-7 (H-04): a blink-rate verdict needs a minimum observation window and
+        # a minimum number of events; otherwise 2 blinks in 8 s would be extrapolated to
+        # 15/min and flagged "abnormal". Below the floor the module reports INSUFFICIENT
+        # and emits no anomalies (it is excluded from fusion/evidence upstream).
+        observation_seconds = len(frames) / fps if fps else 0.0
+        face_coverage = float(np.mean(~np.isnan(ear_array))) if len(ear_array) else 0.0
+        insufficient_reasons = []
+        if observation_seconds < self.MIN_BLINK_OBSERVATION_SEC:
+            insufficient_reasons.append(f"observation {observation_seconds:.1f}s < {self.MIN_BLINK_OBSERVATION_SEC}s")
+        if len(blink_events) < self.MIN_BLINK_EVENTS:
+            insufficient_reasons.append(f"events {len(blink_events)} < {self.MIN_BLINK_EVENTS}")
+        if face_coverage < 0.5:
+            insufficient_reasons.append(f"face coverage {face_coverage:.0%} < 50%")
+        insufficient = bool(insufficient_reasons)
+
         result = {
             "blink_count": int(len(blink_events)),
             "blink_rate_per_minute": float(blink_rate),
             "average_interval_seconds": float(avg_interval),
             "average_duration_ms": float(avg_duration),
             "interval_std": float(np.std(intervals)) if intervals else 0.0,
-            "is_rate_normal": bool(is_rate_normal),
-            "is_interval_normal": bool(is_interval_normal),
-            "is_duration_normal": bool(is_duration_normal),
-            "overall_validity": bool(is_rate_normal and is_interval_normal and is_duration_normal),
-            "anomalies": self._identify_blink_anomalies(
+            "is_rate_normal": bool(is_rate_normal) if not insufficient else None,
+            "is_interval_normal": bool(is_interval_normal) if not insufficient else None,
+            "is_duration_normal": bool(is_duration_normal) if not insufficient else None,
+            "overall_validity": bool(is_rate_normal and is_interval_normal and is_duration_normal) if not insufficient else None,
+            "anomalies": [] if insufficient else self._identify_blink_anomalies(
                 blink_rate, avg_interval, avg_duration, intervals
             ),
+            "status": "INSUFFICIENT" if insufficient else "OK",
+            "insufficient": insufficient,
+            "insufficient_reasons": insufficient_reasons,
+            "observation_seconds": float(observation_seconds),
+            "face_coverage": face_coverage,
+            "min_observation_seconds": self.MIN_BLINK_OBSERVATION_SEC,
+            "min_events": self.MIN_BLINK_EVENTS,
             "blink_events": blink_events
         }
 

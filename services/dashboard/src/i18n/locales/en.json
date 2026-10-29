@@ -100,7 +100,17 @@
       "excel": "Excel"
     },
     "reportFailed": "Report download failed",
-    "reportSaved": "PDF report saved to: {path}"
+    "reportSaved": "PDF report saved to: {path}",
+    "verdictV2": {
+      "AUTHENTIC": "Authentic",
+      "LIKELY_AUTHENTIC": "Likely authentic",
+      "INCONCLUSIVE": "Inconclusive",
+      "LIKELY_MANIPULATED": "Likely manipulated",
+      "MANIPULATED": "Manipulated"
+    },
+    "uncertainty": "Uncertainty",
+    "humanReview": "Human review required",
+    "cacheHit": "Deterministic cached result for identical input"
   },
   "history": {
     "title": "Analysis History",

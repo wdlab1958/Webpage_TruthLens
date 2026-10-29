@@ -27,3 +27,8 @@ PDF-Report/
 
 # Gateway build output
 services/gateway/dist/
+
+# Runtime secrets / caches (Phase 0-1 JWT secret, Phase 1-4 result cache, history backups)
+logs/.jwt_secret
+logs/result_cache/
+logs/*.bak-*.json

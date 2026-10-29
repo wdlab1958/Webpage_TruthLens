@@ -63,6 +63,13 @@ from detectors.audio.av_sync_analyzer import AVSyncAnalyzer
 from detectors.text.ocr_analyzer import create_ocr_analyzer
 from detectors.text.text_forensics import create_text_forensics
 from detectors.temporal.cross_modal_verifier import create_cross_modal_verifier
+from core.module_result import (normalize_module_result, renormalize_weights, decide as _decide_v2,
+                                evidence_from_ok_modules, clip_prob, STATUS_OK, STATUS_INSUFFICIENT)
+from core.versioning import (PIPELINE_VERSION, FUSION_BASE_WEIGHTS, VERDICT_THRESHOLDS,
+                             sha256_file, config_hash as _config_hash, model_versions as _model_versions,
+                             result_cache_key)
+from core import result_cache as _result_cache
+import os as _os
 from core.audit_logger import get_audit_logger
 from detectors.c2pa_analyzer import get_c2pa_analyzer
 from detectors.synthid_detector import get_synthid_detector
@@ -168,6 +175,18 @@ class DetectionState(TypedDict):
     # Module #40: T-GD Enhanced Detection
     tgd_result: Optional[Dict[str, Any]]  # T-GD 분석 결과 (Detection + Attribution + Fusion)
 
+    # Phase 1: ModuleResult 표준 스키마 + VerdictV2
+    module_results: Dict[str, Any]
+    verdict_v2: str
+    p_fake: float
+    uncertainty: float
+    insufficient_evidence: bool
+    human_review_required: bool
+    review_reason: str
+    llm_opinion: Optional[Dict[str, Any]]
+    input_sha256: str
+    analysis_frame_indices: List[int]
+
     # 메타
     errors: Annotated[List[str], operator.add]
     audit_log: Annotated[List[Dict], operator.add]
@@ -176,6 +195,46 @@ class DetectionState(TypedDict):
 # ============================================
 # 노드 함수들
 # ============================================
+MIN_SAMPLED_FRAMES = int(_os.getenv("TRUTHLENS_MIN_SAMPLED_FRAMES", "32"))
+VLM_FRAMES = int(_os.getenv("TRUTHLENS_VLM_FRAMES", "5"))
+
+
+def select_analysis_frames(frames: List[np.ndarray], n: int) -> List[int]:
+    """Phase 1-8 (H-07): deterministic frame selection = uniform grid ∪ top scene changes.
+
+    Scene-change score = mean absolute difference between consecutive 32×32 grayscale
+    thumbnails. No randomness → identical input gives identical indices.
+    """
+    total = len(frames)
+    if total == 0:
+        return []
+    n = max(1, min(n, total))
+    uniform = set(int(i) for i in np.linspace(0, total - 1, min(n, total), dtype=int))
+    if total < 3 or n <= 2:
+        return sorted(uniform)
+    try:
+        thumbs = []
+        for f in frames:
+            g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) if f.ndim == 3 else f
+            thumbs.append(cv2.resize(g, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32))
+        diffs = [0.0] + [float(np.mean(np.abs(thumbs[i] - thumbs[i - 1]))) for i in range(1, total)]
+        order = sorted(range(total), key=lambda i: (-diffs[i], i))
+        k_scene = max(1, n // 3)
+        scene = [i for i in order[:k_scene] if diffs[i] > 8.0]
+        # keep size == n: replace the uniform points closest to each scene change
+        chosen = set(uniform)
+        for s_idx in scene:
+            if s_idx in chosen:
+                continue
+            nearest = min(chosen, key=lambda u: abs(u - s_idx))
+            chosen.discard(nearest)
+            chosen.add(s_idx)
+        return sorted(chosen)
+    except Exception as e:
+        logger.debug(f"Scene-change sampling fell back to uniform: {e}")
+        return sorted(uniform)
+
+
 async def preprocess_node(state: DetectionState) -> Dict:
     """미디어 전처리 노드"""
     start_time = time.time()
@@ -297,7 +356,8 @@ async def preprocess_node(state: DetectionState) -> Dict:
                 "frame_count": int(len(frames)),
                 "duration_sec": float(len(frames) / fps if fps > 0 else 0)
             },
-            "audit_log": [{"stage": "preprocessing", "status": "complete"}]
+            "audit_log": [{"stage": "preprocessing", "status": "complete"}],
+            "analysis_frame_indices": select_analysis_frames(frames, max(MIN_SAMPLED_FRAMES, VLM_FRAMES)) if frames else [],
         }
 
     except Exception as e:
@@ -394,17 +454,26 @@ async def biological_analysis_node(state: DetectionState) -> Dict:
             raw_bio_prob = float(1.0 - bio_confidence)
             bio_fake_prob = min(raw_bio_prob, 0.75)
 
+        # Phase 1-7 (H-04): sentinel SNR (-100/-999 dB == "could not compute") is NOT evidence.
+        blink_insufficient = bool(isinstance(blink_result, dict) and blink_result.get("insufficient"))
+        rppg_status = "INSUFFICIENT" if rppg_insufficient else ("OK" if rppg_valid else "LOW_QUALITY")
+        bio_status = "INSUFFICIENT" if (rppg_insufficient and blink_insufficient) else "OK"
         biological_result = {
+            "status": bio_status,
             "eye_blink": blink_result,
             "rppg": {
-                "heart_rate": float(rppg_result.heart_rate),
-                "hrv": float(rppg_result.hrv),
-                "snr": float(rppg_result.snr),
+                "status": rppg_status,
+                "heart_rate": float(rppg_result.heart_rate) if not rppg_insufficient else None,
+                "hrv": float(rppg_result.hrv) if not rppg_insufficient else None,
+                "snr": float(rppg_result.snr) if not rppg_insufficient else None,
+                "snr_raw": float(rppg_result.snr),
                 "is_valid": bool(rppg_result.is_valid),
                 "signal": rppg_result.signal if rppg_result.signal is not None else [],
             },
             "physiological_validity": validity,
             "fake_probability": bio_fake_prob,
+            "reason": ("rPPG not computable and blink sample insufficient"
+                       if bio_status == "INSUFFICIENT" else ""),
         }
 
         duration = time.time() - start_time
@@ -495,19 +564,24 @@ async def visual_analysis_node(state: DetectionState) -> Dict:
             ollama_manager = get_ollama_manager()
             vlm_analyzer = VLMAnalyzer(model_type="primary")
 
+            _grid = state.get("analysis_frame_indices") or select_analysis_frames(state["frames"], max(MIN_SAMPLED_FRAMES, VLM_FRAMES))
+            _vlm_idx = [_grid[int(i)] for i in np.linspace(0, len(_grid) - 1, min(VLM_FRAMES, len(_grid)), dtype=int)] if _grid else None
             vlm_result = await vlm_analyzer.analyze_frame_sequence(
                 frames=state["frames"],
-                num_samples=3,
-                sample_strategy="uniform"
+                num_samples=VLM_FRAMES,
+                sample_strategy="uniform",
+                frame_indices=_vlm_idx,
             )
+            vlm_result["analysis_grid_size"] = len(_grid) if _grid else 0
 
             # Use VLM result primarily
             visual_result = vlm_result
             visual_result["method"] = "vlm"
 
-            # UI에 필요한 OpenCV 메트릭 추가 계산
+            # UI에 필요한 OpenCV 메트릭 추가 계산 (Phase 1-8: 분석 그리드 전체, 최소 16 프레임)
             frames = state["frames"]
-            sample_indices = np.linspace(0, len(frames)-1, min(5, len(frames)), dtype=int)
+            sample_indices = (state.get("analysis_frame_indices") or
+                              list(np.linspace(0, len(frames)-1, min(16, len(frames)), dtype=int)))
             sample_frames = [frames[i] for i in sample_indices]
 
             fallback_analyzer = OpenCVFallbackAnalyzer()
@@ -968,7 +1042,7 @@ async def few_shot_analysis_node(state: DetectionState) -> Dict:
         }
 
     try:
-        from few_shot_learner import FewShotLearner
+        from detectors.visual.few_shot_learner import FewShotLearner  # C-04: was a bare import that always failed
         learner = FewShotLearner()
 
         # Load saved prototypes if available
@@ -1150,18 +1224,21 @@ async def fusion_node(state: DetectionState) -> Dict:
         ("few_shot_result", "few_shot", "Few-shot"),
     ]
 
-    # First pass: identify active modules and redistribute skipped weights
-    # Modules marked as _unanalyzed (all frames failed) are treated as skipped
+    # Phase 1-1/1-2: normalize every node output to ModuleResult; only status=OK enters fusion.
+    _input_hash = state.get("input_sha256", "")
+    module_results = {}
+    for state_key, weight_key, label in analysis_map:
+        module_results[weight_key] = normalize_module_result(weight_key, state.get(state_key, {}), _input_hash)
+    module_results["ocr_text"] = normalize_module_result("ocr_text", state.get("ocr_result", {}), _input_hash)
+    module_results["cross_modal"] = normalize_module_result("cross_modal", state.get("cross_modal_result", {}), _input_hash)
+
     active_modules = []
     skipped_weight = 0.0
     for state_key, weight_key, label in analysis_map:
         result = state.get(state_key, {})
-        is_skipped = not result or result.get("skipped")
-        is_unanalyzed = result.get("_unanalyzed", False) if result else False
-        if is_skipped or is_unanalyzed:
-            reason = "all frames failed/timed out" if is_unanalyzed else (
-                result.get("reason", "unknown") if result else "missing")
-            logger.warning(f"{label} analysis skipped: {reason}")
+        mr = module_results[weight_key]
+        if not mr.is_ok:
+            logger.warning(f"{label} excluded from fusion: status={mr.status} ({mr.reason})")
             skipped_weight += weights.get(weight_key, 0.0)
         else:
             active_modules.append((state_key, weight_key, label, result))
@@ -1181,7 +1258,7 @@ async def fusion_node(state: DetectionState) -> Dict:
         logger.info(f"{label} analysis: fake_prob={prob:.3f} (weight={weights.get(weight_key, 0.0):.3f})")
 
     # OCR/text forensics contribution (now available via ontology-corrected pipeline order)
-    ocr_result = state.get("ocr_result", {})
+    ocr_result = state.get("ocr_result", {}) if module_results["ocr_text"].is_ok else {}
     if ocr_result and not ocr_result.get("skipped"):
         ocr_prob = ocr_result.get("fake_probability", 0.5)
         fusion_scores["ocr_text"] = ocr_prob
@@ -1189,8 +1266,8 @@ async def fusion_node(state: DetectionState) -> Dict:
         total_weight += weights.get("ocr_text", 0.05)
         logger.info(f"OCR/Text analysis: fake_prob={ocr_prob:.3f} (weight={weights.get('ocr_text', 0.05):.3f})")
 
-    # Cross-modal verification contribution (newly available after pipeline reorder)
-    cross_modal_result = state.get("cross_modal_result", {})
+    # Cross-modal verification contribution (H-06: INSUFFICIENT/SKIPPED never contributes)
+    cross_modal_result = state.get("cross_modal_result", {}) if module_results["cross_modal"].is_ok else {}
     if cross_modal_result and not cross_modal_result.get("skipped"):
         cm_score = cross_modal_result.get("overall_score", 0.5)
         # Cross-modal anomalies boost suspicion toward FAKE
@@ -1266,7 +1343,7 @@ async def fusion_node(state: DetectionState) -> Dict:
         avg_weight = 1.0 - max_weight
 
         final_prob = max_weight * raw_max + avg_weight * weighted_avg + coherence_adjustment
-        final_prob = max(0.0, min(1.0, final_prob))  # clamp [0, 1]
+        final_prob = clip_prob(final_prob)  # Phase 1-6: [0.01, 0.99] — 1.0/0.0 are forbidden
         logger.info(f"Fusion: max={raw_max:.3f}, avg={weighted_avg:.3f}, "
                     f"consensus={n_suspicious}/{n_total}, blend={max_weight:.0%}/{avg_weight:.0%}, "
                     f"coherence={coherence_adjustment:+.4f} -> final={final_prob:.3f}")
@@ -1275,6 +1352,16 @@ async def fusion_node(state: DetectionState) -> Dict:
         final_prob = 0.5
 
     fusion_scores["final"] = float(final_prob)
+
+    # Phase 1-2: coverage of base weights that actually contributed; below min_coverage
+    # the verdict is INCONCLUSIVE with an explicit INSUFFICIENT_EVIDENCE flag.
+    _, coverage = renormalize_weights(module_results, FUSION_BASE_WEIGHTS)
+    fusion_scores["_coverage"] = float(coverage)
+    fusion_scores["_insufficient_evidence"] = bool(coverage < VERDICT_THRESHOLDS["min_coverage"])
+    _ok_ps = [m.p_fake for m in module_results.values() if m.is_ok]
+    fusion_scores["_dispersion"] = float(np.std(_ok_ps)) if len(_ok_ps) > 1 else 0.0
+    if fusion_scores["_insufficient_evidence"]:
+        logger.warning(f"Fusion coverage {coverage:.2f} < {VERDICT_THRESHOLDS['min_coverage']} → INSUFFICIENT_EVIDENCE")
 
     # Track active modality count for confidence capping in verdict
     active_count = len(active_modules)
@@ -1306,8 +1393,9 @@ async def fusion_node(state: DetectionState) -> Dict:
 
     return convert_to_serializable({
         "fusion_scores": fusion_scores,
+        "module_results": {k: v.as_dict() for k, v in module_results.items()},
         "audit_log": [{"stage": "fusion", "status": "complete", "final_prob": float(final_prob),
-                       "active_modalities": active_count,
+                       "active_modalities": active_count, "coverage": float(coverage),
                        "ontology_violations": onto_summary["total"]}]
     })
 
@@ -1325,9 +1413,9 @@ async def xai_node(state: DetectionState) -> Dict:
 
     # 생체 신호 설명
     if bio_result and not bio_result.get("skipped"):
-        if blink := bio_result.get("eye_blink"):
+        if (blink := bio_result.get("eye_blink")) and not blink.get("insufficient"):
             blink_rate = blink.get("blink_rate_per_minute", 0)
-            if not blink.get("is_rate_normal", True):
+            if blink.get("is_rate_normal") is False:
                 explanations.append(
                     f"[HIGH] 눈 깜빡임 빈도 비정상 ({blink_rate:.1f}회/분, 정상: 15-20회/분)"
                 )
@@ -1341,11 +1429,13 @@ async def xai_node(state: DetectionState) -> Dict:
                         f"[{anomaly['severity']}] {anomaly['description']}"
                     )
 
-        if rppg := bio_result.get("rppg"):
+        if (rppg := bio_result.get("rppg")) and rppg.get("status") != "INSUFFICIENT" and rppg.get("snr") is not None:
             if not rppg.get("is_valid"):
                 explanations.append(
-                    f"[HIGH] 심박 신호 품질이 낮거나 지속되지 않음 (SNR: {rppg.get('snr', 0):.2f}dB)"
+                    f"[MEDIUM] 심박 신호 품질이 낮거나 지속되지 않음 (SNR: {rppg.get('snr', 0):.2f}dB)"
                 )
+        elif rppg := bio_result.get("rppg"):
+            explanations.append("[INFO] rPPG 심박 신호 산출 불가 (관측 길이/품질 부족) — 근거에서 제외")
 
         validity = bio_result.get("physiological_validity", {})
         if validity and not validity.get("is_valid", True):
@@ -1459,12 +1549,20 @@ async def verdict_node(state: DetectionState) -> Dict:
                 logger.debug(f"RAG case search unavailable: {e}")
 
         crewai_system = get_crewai_verdict_system()
-        crewai_result = await crewai_system.deliberate(state, rag_context=rag_context)
+        _llm_decides = _os.getenv("TRUTHLENS_LLM_DECIDES", "0") in ("1", "true", "True")
+        _llm_opinion_enabled = _os.getenv("TRUTHLENS_LLM_OPINION", "0") in ("1", "true", "True")
+        if _llm_decides or _llm_opinion_enabled:
+            crewai_result = await crewai_system.deliberate(state, rag_context=rag_context)
+        else:
+            # Deterministic evidence synthesis only (no LLM call) — Phase 1-4
+            crewai_result = crewai_system._fallback_verdict(state)
+            crewai_result["method"] = "threshold_fallback"
 
         verdict = crewai_result.get("verdict", "UNCERTAIN")
         confidence = crewai_result.get("confidence", 0.5)
         evidence = crewai_result.get("evidence", [])
         method = crewai_result.get("method", "unknown")
+        fusion_scores = state.get("fusion_scores", {})
 
         # If AutoGen debate produced a verdict and CrewAI used fallback, consider debate result
         # v4.4.1: Added fake_prob consistency check to prevent FP from verdict/score mismatch
@@ -1547,15 +1645,81 @@ async def verdict_node(state: DetectionState) -> Dict:
             except Exception:
                 pass
 
-        logger.info(f"Verdict: {verdict} (confidence: {confidence:.2f}, method: {method})")
+        # ── Phase 1-4 / 1-6: the numeric path makes the decision ──────────────
+        _mr = state.get("module_results", {}) or {}
+        _ok_names = {k for k, v in _mr.items() if isinstance(v, dict) and v.get("status") == STATUS_OK and v.get("p_fake") is not None}
+        numeric = _decide_v2(
+            p_fake=float(fusion_scores.get("final", 0.5)),
+            coverage=float(fusion_scores.get("_coverage", 0.0)),
+            dispersion=float(fusion_scores.get("_dispersion", 0.0)),
+            insufficient=bool(fusion_scores.get("_insufficient_evidence", False)),
+        )
+        llm_opinion = {
+            "source": method,
+            "verdict": verdict,
+            "confidence": float(confidence) if confidence is not None else None,
+            "debate": (state.get("debate_result") or {}).get("verdict"),
+            "used_for_decision": bool(_llm_decides),
+        }
+        review_reason = ""
+        if _llm_decides:
+            # Explicit opt-in: keep legacy behaviour (LLM/CrewAI decides)
+            final_verdict, final_conf = verdict, float(confidence)
+            v2 = numeric["verdict_v2"]
+        else:
+            final_verdict, final_conf, v2 = numeric["verdict"], numeric["confidence"], numeric["verdict_v2"]
+            if llm_opinion["verdict"] and llm_opinion["verdict"] not in ("UNCERTAIN", final_verdict):
+                review_reason = (f"LLM opinion ({llm_opinion['source']}={llm_opinion['verdict']}) "
+                                 f"conflicts with numeric verdict {final_verdict}")
+            if llm_opinion["debate"] and llm_opinion["debate"] not in ("UNCERTAIN", final_verdict):
+                review_reason = (review_reason + "; " if review_reason else "") + \
+                    f"AutoGen debate={llm_opinion['debate']} conflicts with numeric verdict {final_verdict}"
+
+        # Evidence may only come from OK modules (Exit Gate 1). Keyword/qualitative items keep their type.
+        _type_to_module = {"visual": "visual", "audio": "audio", "biological": "biological",
+                           "av_sync": "av_sync", "few_shot": "few_shot", "ocr": "ocr_text",
+                           "ocr_text": "ocr_text", "cross_modal": "cross_modal"}
+        filtered_evidence = []
+        for i, ev in enumerate(evidence if isinstance(evidence, list) else []):
+            if not isinstance(ev, dict):
+                continue
+            mod = _type_to_module.get(str(ev.get("type", "")).lower())
+            if mod and mod in _mr and mod not in _ok_names:
+                continue  # module not OK → its claims are not evidence
+            item = dict(ev)
+            item.setdefault("evidence_id", f"{mod or 'rule'}:{i}")
+            item["module_status"] = (_mr.get(mod) or {}).get("status", "RULE") if mod else "RULE"
+            filtered_evidence.append(item)
+        # Module-native evidence (status-gated)
+        from core.module_result import ModuleResult as _MR
+        _objs = {k: _MR(**{kk: vv for kk, vv in v.items() if kk in _MR.__dataclass_fields__})
+                 for k, v in _mr.items() if isinstance(v, dict)}
+        filtered_evidence.extend(evidence_from_ok_modules(_objs))
+
+        human_review = bool(review_reason) or numeric["insufficient_evidence"] or final_conf < 0.7
+        if numeric["insufficient_evidence"] and not review_reason:
+            review_reason = f"insufficient evidence coverage ({fusion_scores.get('_coverage', 0):.2f} < {VERDICT_THRESHOLDS['min_coverage']})"
+
+        logger.info(f"Verdict: {final_verdict}/{v2} (p_fake={numeric['p_fake']:.3f}, "
+                    f"confidence={final_conf:.2f}, coverage={fusion_scores.get('_coverage', 0):.2f}, "
+                    f"method={'llm' if _llm_decides else 'numeric'}, llm_opinion={llm_opinion['verdict']})")
 
         return convert_to_serializable({
-            "verdict": verdict,
-            "confidence": float(confidence),
-            "evidence": evidence,
+            "verdict": final_verdict,
+            "verdict_v2": v2,
+            "p_fake": numeric["p_fake"],
+            "uncertainty": numeric["uncertainty"],
+            "confidence": float(final_conf),
+            "insufficient_evidence": numeric["insufficient_evidence"],
+            "human_review_required": human_review,
+            "review_reason": review_reason,
+            "llm_opinion": llm_opinion,
+            "evidence": filtered_evidence,
             "crewai_verdict": crewai_result,
             "audit_log": [{"stage": "verdict", "status": "complete",
-                          "result": verdict, "method": method}]
+                          "result": final_verdict, "verdict_v2": v2,
+                          "method": "llm" if _llm_decides else "numeric_v2",
+                          "llm_opinion": llm_opinion["verdict"]}]
         })
 
     except Exception as e:
@@ -1571,15 +1735,19 @@ async def verdict_node(state: DetectionState) -> Dict:
             verdict = "REAL"
         else:
             verdict = "UNCERTAIN"
-        confidence = float(abs(final_prob - 0.425) * 2.35)
-        if active_modality_count <= 1:
-            confidence = min(confidence, 0.60)
-        elif active_modality_count <= 2:
-            confidence = min(confidence, 0.75)
-
+        numeric = _decide_v2(final_prob, float(fusion_scores.get("_coverage", 0.0)),
+                             float(fusion_scores.get("_dispersion", 0.0)),
+                             bool(fusion_scores.get("_insufficient_evidence", False)))
         return convert_to_serializable({
-            "verdict": verdict,
-            "confidence": confidence,
+            "verdict": numeric["verdict"],
+            "verdict_v2": numeric["verdict_v2"],
+            "p_fake": numeric["p_fake"],
+            "uncertainty": numeric["uncertainty"],
+            "confidence": numeric["confidence"],
+            "insufficient_evidence": numeric["insufficient_evidence"],
+            "human_review_required": True,
+            "review_reason": f"verdict node error: {str(e)[:120]}",
+            "llm_opinion": None,
             "evidence": [],
             "crewai_verdict": {"error": str(e)},
             "errors": [f"Verdict error: {str(e)}"],
@@ -1954,6 +2122,13 @@ class TruthLensDeepfakeDetector:
                 f"(최대 {self.max_file_size_mb}MB)"
             )
 
+        # Phase 0-3: magic bytes + decode pre-check (same gate as the API layer)
+        from core.media_validator import validate_media_file, InvalidMediaError
+        try:
+            validate_media_file(media_path)
+        except InvalidMediaError as ime:
+            raise ValueError(f"[{ime.code}] {ime.message}") from ime
+
         logger.info(f"File validated: {media_path} ({file_size_mb:.1f}MB)")
 
     def _detect_media_type(self, media_path: str) -> str:
@@ -2016,11 +2191,35 @@ class TruthLensDeepfakeDetector:
             _options = options or {}
             logger.info(f"Detection options: {_options} (mode={_options.get('mode', _options.get('analysis_mode', 'standard'))})")
 
+            # Phase 1-3: content hash → deterministic thread id + result cache key
+            input_sha256 = sha256_file(media_path)
+            _mv = _model_versions()
+            _cfg = _config_hash()
+            cache_key = result_cache_key(input_sha256, _mv, _cfg)
+            if not _options.get("force_reanalyze") and _result_cache.enabled():
+                cached = _result_cache.get(cache_key)
+                if cached is not None:
+                    logger.info(f"Result cache HIT {cache_key[:12]} (sha256={input_sha256[:12]}, "
+                                f"pipeline={PIPELINE_VERSION}) — returning identical result")
+                    cached["cache_hit"] = True
+                    cached["media_path"] = media_path
+                    return cached
+
             initial_state: DetectionState = {
                 "media_path": media_path,
                 "media_type": media_type,
                 "download_metadata": download_metadata,
                 "options": _options,
+                "input_sha256": input_sha256,
+                "module_results": {},
+                "verdict_v2": "INCONCLUSIVE",
+                "p_fake": 0.5,
+                "uncertainty": 0.99,
+                "insufficient_evidence": False,
+                "human_review_required": False,
+                "review_reason": "",
+                "llm_opinion": None,
+                "analysis_frame_indices": [],
                 "frames": [],
                 "audio_data": {},
                 "face_regions": [],
@@ -2049,7 +2248,7 @@ class TruthLensDeepfakeDetector:
                 "audit_log": []
             }
 
-            config = {"configurable": {"thread_id": f"detection_{hash(media_path)}"}}
+            config = {"configurable": {"thread_id": f"detection_{input_sha256[:24]}"}}
 
             final_state = await self.workflow.ainvoke(initial_state, config)
 
@@ -2068,9 +2267,24 @@ class TruthLensDeepfakeDetector:
             if final_state.get("errors"):
                 logger.warning(f"Errors during detection: {final_state['errors']}")
 
-            return convert_to_serializable({
+            _out = convert_to_serializable({
                 "verdict": final_state["verdict"],
+                "verdict_v2": final_state.get("verdict_v2", "INCONCLUSIVE"),
+                "p_fake": float(final_state.get("p_fake", final_state.get("fusion_scores", {}).get("final", 0.5))),
+                "uncertainty": float(final_state.get("uncertainty", 0.99)),
                 "confidence": float(final_state["confidence"]),
+                "insufficient_evidence": bool(final_state.get("insufficient_evidence", False)),
+                "human_review_required": bool(final_state.get("human_review_required", False)),
+                "review_reason": final_state.get("review_reason", ""),
+                "llm_opinion": final_state.get("llm_opinion"),
+                "module_results": final_state.get("module_results", {}),
+                "pipeline_version": PIPELINE_VERSION,
+                "config_hash": _cfg,
+                "model_versions": _mv,
+                "input_sha256": input_sha256,
+                "cache_key": cache_key,
+                "cache_hit": False,
+                "analysis_frame_indices": final_state.get("analysis_frame_indices", []),
                 "evidence": final_state["evidence"],
                 "explanation": final_state["explanation"],
                 "fusion_scores": final_state["fusion_scores"],
@@ -2093,6 +2307,9 @@ class TruthLensDeepfakeDetector:
                 "crewai_verdict": final_state.get("crewai_verdict"),
                 "errors": final_state.get("errors", [])
             })
+            if _result_cache.enabled():
+                _result_cache.put(cache_key, _out)
+            return _out
 
         except (FileNotFoundError, ValueError) as e:
             # 파일 검증 오류는 그대로 전파

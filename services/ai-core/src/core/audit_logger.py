@@ -9,7 +9,7 @@ import json
 import hashlib
 from pathlib import Path
 from datetime import datetime
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from typing import Optional, Dict, Any, List
 from loguru import logger
 
@@ -61,6 +61,16 @@ class AuditRecord:
     data_retention_until: str = ""    # GDPR retention deadline (5 years default)
     previous_hash: str = ""           # Hash chain: previous record's hash
     record_hash: str = ""             # This record's SHA256 hash
+
+    # Phase 1-9: full reproducibility context inside the hash chain
+    pipeline_version: str = ""        # core.versioning.PIPELINE_VERSION
+    config_hash: str = ""             # hash of weights/thresholds/model config that shaped the verdict
+    verdict_v2: str = ""              # AUTHENTIC..MANIPULATED (docs/VERDICT_SEMANTICS.md)
+    p_fake: Optional[float] = None    # calibrated-probability field (clipped 0.01..0.99)
+    uncertainty: Optional[float] = None
+    insufficient_evidence: bool = False
+    module_results: Dict[str, Any] = field(default_factory=dict)  # ModuleResult per module
+    cache_hit: bool = False
 
 
 class AuditLogger:
@@ -180,7 +190,15 @@ class AuditLogger:
             automated_decision=True,
             human_review_required=human_review_required,
             risk_level=risk_level,
-            ai_generated_notice=True
+            ai_generated_notice=True,
+            pipeline_version=str(result.get('pipeline_version', '')),
+            config_hash=str(result.get('config_hash', '')),
+            verdict_v2=str(result.get('verdict_v2', '')),
+            p_fake=result.get('p_fake'),
+            uncertainty=result.get('uncertainty'),
+            insufficient_evidence=bool(result.get('insufficient_evidence', False)),
+            module_results=result.get('module_results') or {},
+            cache_hit=bool(result.get('cache_hit', False)),
         )
 
         return record

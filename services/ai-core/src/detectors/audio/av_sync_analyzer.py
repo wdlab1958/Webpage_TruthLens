@@ -38,6 +38,8 @@ except ImportError:
 class AVSyncAnalyzer:
     """Audio-Visual 동기화 분석기"""
 
+    SUSPICIOUS_THRESHOLD = 0.6  # Phase 1-7: single A/V decision threshold
+
     def __init__(self):
         """Initialize A/V Sync Analyzer"""
 
@@ -544,12 +546,23 @@ class AVSyncAnalyzer:
         else:
             combined_fake_prob = speaker_result['fake_probability']
 
+        # Phase 1-7 (H-05): ONE decision rule. `is_suspicious` is the only verdict flag and
+        # the summary/severity are derived from it — no more "issue detected" text with
+        # is_suspicious=false. Delay sign convention is explicit: positive = audio leads video.
+        is_suspicious = bool(combined_fake_prob > self.SUSPICIOUS_THRESHOLD)
+        delay_ms = float(lip_sync_result.get('delay_ms', 0.0) or 0.0)
         overall_result = {
             'lip_sync': lip_sync_result,
             'speaker_consistency': speaker_result,
             'fake_probability': float(combined_fake_prob),
-            'is_suspicious': combined_fake_prob > 0.6,
-            'summary': self._generate_summary(lip_sync_result, speaker_result)
+            'is_suspicious': is_suspicious,
+            'severity': 'HIGH' if combined_fake_prob > 0.8 else ('MEDIUM' if is_suspicious else 'LOW'),
+            'decision_rule': f'is_suspicious = fake_probability > {self.SUSPICIOUS_THRESHOLD}',
+            'delay_ms': delay_ms,
+            'delay_abs_ms': abs(delay_ms),
+            'delay_direction': 'audio_leads' if delay_ms > 0 else ('video_leads' if delay_ms < 0 else 'aligned'),
+            'delay_sign_convention': '+ms = audio leads video, -ms = video leads audio',
+            'summary': self._generate_summary(lip_sync_result, speaker_result, is_suspicious)
         }
 
         return overall_result
@@ -557,16 +570,24 @@ class AVSyncAnalyzer:
     def _generate_summary(
         self,
         lip_sync_result: Dict[str, Any],
-        speaker_result: Dict[str, Any]
+        speaker_result: Dict[str, Any],
+        is_suspicious: Optional[bool] = None,
     ) -> str:
-        """Generate human-readable summary of A/V sync analysis"""
+        """Generate human-readable summary of A/V sync analysis (consistent with is_suspicious)"""
         messages = []
 
         if lip_sync_result['status'] == 'success':
-            if not lip_sync_result['is_synced']:
+            corr = lip_sync_result.get('correlation', 0.0)
+            delay = lip_sync_result.get('delay_ms', 0.0)
+            flagged = is_suspicious if is_suspicious is not None else (not lip_sync_result['is_synced'])
+            if flagged:
                 messages.append(
-                    f"Lip-sync issue detected (correlation: {lip_sync_result['correlation']:.2f}, "
-                    f"delay: {lip_sync_result['delay_ms']:.0f}ms)"
+                    f"Lip-sync issue detected (correlation: {corr:.2f}, delay: {delay:+.0f}ms; "
+                    f"+ = audio leads)"
+                )
+            elif not lip_sync_result['is_synced']:
+                messages.append(
+                    f"Lip-sync weak but below suspicion threshold (correlation: {corr:.2f}, delay: {delay:+.0f}ms)"
                 )
             else:
                 messages.append("Lip-sync appears normal")

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# truthlens-eval CLI wrapper (Phase 2-4)
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PYTHONPATH="$HERE/src" exec "$HERE/../../venv/bin/python" -m evalharness "$@"

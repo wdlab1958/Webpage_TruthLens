@@ -16,6 +16,10 @@ from loguru import logger
 from langchain_core.messages import HumanMessage
 
 from core.ollama_client import get_ollama_manager
+from detectors.visual.vlm_schema import validate_frame_result as _validate_frame_result
+import os as _os
+# Phase 1-5 (H-02): strict mode = JSON-schema output only; prose heuristics are disabled.
+STRICT_STRUCTURED_OUTPUT = _os.getenv('TRUTHLENS_STRICT_STRUCTURED_OUTPUT', '1') not in ('0', 'false', 'False')
 
 
 class VLMAnalyzer:
@@ -180,6 +184,11 @@ IMPORTANT: Respond ONLY with JSON, no other text:
                     raise
             result['frame_idx'] = frame_idx
 
+            # Phase 1-5: schema validation — malformed structure is a FAILED frame, never "estimated"
+            if STRICT_STRUCTURED_OUTPUT and not _validate_frame_result(result):
+                logger.warning(f"Frame {frame_idx}: VLM JSON does not satisfy schema → FAILED (strict mode)")
+                return self._get_fallback_result(frame_idx, error="schema_validation_failed")
+
             # Compute fake_probability from category scores (model often returns 0.0)
             cat_keys = ['face_anomalies', 'lighting_inconsistencies', 'texture_artifacts',
                         'anatomical_issues', 'compression_artifacts']
@@ -188,7 +197,8 @@ IMPORTANT: Respond ONLY with JSON, no other text:
             # Text-based score correction: VLMs often give low numeric scores
             # while describing clear anomalies in the description text.
             # Detect this contradiction and correct the scores upward.
-            for cat_key in cat_keys:
+            # (disabled in strict mode — H-02: numeric scores must come from the model, not prose regex)
+            for cat_key in ([] if STRICT_STRUCTURED_OUTPUT else cat_keys):
                 cat = result.get(cat_key, {})
                 if not isinstance(cat, dict):
                     continue
@@ -218,6 +228,10 @@ IMPORTANT: Respond ONLY with JSON, no other text:
             return result
 
         except json.JSONDecodeError as e:
+            if STRICT_STRUCTURED_OUTPUT:
+                # Phase 1-5 (H-02): parse failure == FAILED. No regex score extraction from prose.
+                logger.warning(f"VLM response is not valid JSON → frame {frame_idx} FAILED (strict mode): {e}")
+                return self._get_fallback_result(frame_idx, error=f"json_parse_failed: {e}")
             logger.warning(f"VLM response is not JSON, attempting text extraction: {e}")
             logger.debug(f"Raw response: {response_text[:500]}")
             # Fallback: parse scores from free-text response (e.g., markdown)
@@ -433,7 +447,8 @@ IMPORTANT: Respond ONLY with JSON, no other text:
         self,
         frames: List[np.ndarray],
         num_samples: int = 5,
-        sample_strategy: str = "uniform"
+        sample_strategy: str = "uniform",
+        frame_indices: Optional[List[int]] = None,
     ) -> Dict[str, Any]:
         """
         Analyze a sequence of frames using parallel VLM inference
@@ -450,8 +465,11 @@ IMPORTANT: Respond ONLY with JSON, no other text:
             logger.warning("No frames provided for VLM analysis")
             return self._get_empty_sequence_result()
 
-        # Sample frames
-        sampled_indices = self._sample_frames(len(frames), num_samples, sample_strategy)
+        # Sample frames (explicit deterministic indices take precedence — Phase 1-8)
+        if frame_indices:
+            sampled_indices = sorted({int(i) for i in frame_indices if 0 <= int(i) < len(frames)})
+        else:
+            sampled_indices = self._sample_frames(len(frames), num_samples, sample_strategy)
         sampled_frames = [(frames[idx], idx) for idx in sampled_indices]
 
         logger.info(f"Analyzing {len(sampled_frames)} frames with VLM (strategy: {sample_strategy})")
@@ -661,6 +679,7 @@ IMPORTANT: Respond ONLY with JSON, no other text:
         no usable signal and can handle it accordingly (e.g., skip or lower weight).
         """
         return {
+            'status': 'FAILED',
             'face_anomalies': {'score': 5, 'description': 'No analysis performed'},
             'lighting_inconsistencies': {'score': 5, 'description': 'No analysis performed'},
             'texture_artifacts': {'score': 5, 'description': 'No analysis performed'},

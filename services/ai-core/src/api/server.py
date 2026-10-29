@@ -34,6 +34,7 @@ except Exception as _wdlab_exc:  # noqa: BLE001
 
 import asyncio
 import os
+import re
 import uuid
 import hashlib
 from datetime import datetime, timedelta
@@ -67,6 +68,12 @@ from api.websocket_server import websocket_task_endpoint, websocket_stream_endpo
 from core.audit_logger import get_audit_logger
 from core.ollama_client import get_ollama_manager
 from core.inference_client import get_inference_provider, get_current_engine, switch_inference_engine
+from core import auth as _auth
+from core.media_validator import validate_media_file, InvalidMediaError
+from core.module_registry import run_self_test as _module_self_test, demo_panel as _demo_panel, demo_panel_mode as _demo_panel_mode
+from core import result_cache as _result_cache
+from core.versioning import PIPELINE_VERSION, config_hash as _config_hash
+from fastapi import Request
 
 # Allowed CORS origins (restrict in production)
 ALLOWED_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:7860").split(",")
@@ -155,6 +162,26 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to initialize Audit Logger: {e}")
 
+    # Phase 0-5: module load self-test (fail-fast when TRUTHLENS_STRICT_MODULES=1)
+    try:
+        _st = _module_self_test()
+        if _st['load_failed'] and _st['strict']:
+            raise RuntimeError(f"{_st['load_failed']} detector module(s) failed to load (strict mode)")
+    except RuntimeError:
+        raise
+    except Exception as e:
+        logger.error(f"Module self-test error: {e}")
+
+    # Phase 0-6: VLM slot must be a vision-capable model (image smoke test)
+    global _vlm_capability
+    try:
+        _vlm_capability = await _check_vlm_vision_capability()
+        if not _vlm_capability.get('vision_capable'):
+            logger.error(f"VLM slot is NOT vision-capable: {_vlm_capability}")
+    except Exception as e:
+        _vlm_capability = {'vision_capable': False, 'error': str(e)}
+        logger.warning(f"VLM capability check failed: {e}")
+
     # Initialize Detector
     try:
         from agents.langgraph_orchestrator import TruthLensDeepfakeDetector
@@ -222,6 +249,70 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
 
+_vlm_capability: dict = {"vision_capable": None, "checked": False}
+
+
+async def _check_vlm_vision_capability() -> dict:
+    """Phase 0-6: query Ollama /api/show for the configured VLM slots and verify
+    they advertise the `vision` capability. Text-only models (e.g. exaone) fail."""
+    import httpx
+    mgr = ollama_manager or get_ollama_manager()
+    info = mgr.get_model_info()
+    host = info.get("ollama_host") or "http://localhost:11434"
+    slots = info.get("vlm", {}) or {}
+    out = {"checked": True, "host": host, "slots": {}, "vision_capable": True}
+    async with httpx.AsyncClient(timeout=10) as client:
+        for slot, model in slots.items():
+            if not model:
+                out["slots"][slot] = {"model": None, "vision": False, "error": "unset"}
+                out["vision_capable"] = False
+                continue
+            try:
+                r = await client.post(f"{host}/api/show", json={"name": model})
+                data = r.json() if r.status_code == 200 else {}
+                caps = data.get("capabilities") or []
+                families = (data.get("details") or {}).get("families") or []
+                vision = ("vision" in caps) or any(f in ("clip", "mllama", "gemma3", "qwen2vl", "llava") for f in families)
+                out["slots"][slot] = {"model": model, "vision": bool(vision), "capabilities": caps, "families": families}
+                if not vision:
+                    out["vision_capable"] = False
+            except Exception as e:
+                out["slots"][slot] = {"model": model, "vision": False, "error": str(e)}
+                out["vision_capable"] = False
+    return out
+
+
+@app.middleware("http")
+async def _auth_rbac_middleware(request: Request, call_next):
+    """Phase 0-1 (C-01): every non-whitelisted HTTP route requires a valid JWT or API key,
+    and the caller's role must satisfy core.auth.PERMISSION_RULES."""
+    path = request.url.path
+    method = request.method.upper()
+    if method == "OPTIONS" or _auth.is_public_path(path):
+        return await call_next(request)
+    try:
+        principal = _auth.resolve_principal(
+            request.headers.get("authorization"), request.headers.get("x-api-key"))
+    except _auth.AuthError as e:
+        return JSONResponse(status_code=401, headers={"WWW-Authenticate": "Bearer"},
+                            content={"error": "Unauthorized", "code": e.code, "message": str(e),
+                                     "timestamp": datetime.now().isoformat()})
+    allowed, need = _auth.is_allowed(principal.role, method, path)
+    if not allowed:
+        return JSONResponse(status_code=403, content={
+            "error": "Forbidden", "code": "insufficient_role",
+            "message": f"{method} {path} requires role {need} (you are {principal.role})",
+            "required_role": need, "timestamp": datetime.now().isoformat()})
+    request.state.user = principal
+    return await call_next(request)
+
+
+def _current_user(request: Request) -> dict:
+    p = getattr(request.state, "user", None)
+    if p is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return p.as_dict()
+
 
 # === Standalone Auth (for dev mode without NestJS gateway) ===
 # Persistent JSON storage for users, orgs, API keys
@@ -270,6 +361,35 @@ def _find_user_by_email(email: str):
             return u
     return None
 
+
+def _find_user_by_id(user_id: str):
+    u = _dev_users.get(user_id)
+    if isinstance(u, dict):
+        return u
+    for cand in _dev_users.values():
+        if isinstance(cand, dict) and str(cand.get("id")) == str(user_id):
+            return cand
+    return None
+
+
+def _find_user_by_api_key(key: str):
+    for uid, rec in _dev_api_keys.items():
+        if isinstance(rec, dict) and rec.get("key") == key:
+            exp = rec.get("expires_at")
+            if exp and str(exp) < datetime.now().isoformat():
+                return None
+            return _find_user_by_id(uid)
+    return None
+
+
+_auth.configure(user_lookup=_find_user_by_id, api_key_lookup=_find_user_by_api_key)
+
+
+def _public_user(u: dict) -> dict:
+    return {"id": u["id"], "email": u.get("email", ""), "name": u.get("name", ""),
+            "role": str(u.get("role", "VIEWER")).upper(), "isActive": u.get("isActive", True),
+            "createdAt": u.get("createdAt")}
+
 from pydantic import BaseModel as PydanticBaseModel
 
 class _LoginRequest(PydanticBaseModel):
@@ -282,108 +402,118 @@ class _RegisterRequest(PydanticBaseModel):
     name: str
 
 @app.post("/auth/login")
-async def dev_auth_login(req: _LoginRequest):
-    """Dev mode login."""
+async def auth_login(req: _LoginRequest):
+    """Login → signed JWT (HS256). Legacy plaintext passwords are migrated to PBKDF2 on success."""
     user = _find_user_by_email(req.email)
-    if not user or user.get("password") != req.password:
+    if not user or not _auth.verify_password(req.password, user.get("password")):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    if user.get("isActive") is False:
+        raise HTTPException(status_code=403, detail="User is deactivated")
+    if not _auth.is_hashed(user.get("password")):
+        user["password"] = _auth.hash_password(req.password)
+        _save_admin_db()
+    token = _auth.create_access_token(user)
     return {
-        "access_token": f"dev_{user['id']}",
-        "user": {"id": user["id"], "email": user["email"], "name": user["name"], "role": user["role"]},
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": _auth.JWT_EXPIRES_MIN * 60,
+        "user": _public_user(user),
     }
 
 @app.post("/auth/register")
-async def dev_auth_register(req: _RegisterRequest):
-    """Dev mode registration."""
+async def auth_register(req: _RegisterRequest):
+    """Self-registration. The very first account becomes ADMIN (bootstrap);
+    all later accounts get TRUTHLENS_DEFAULT_REGISTER_ROLE (default ANALYST) — never ADMIN."""
     if _find_user_by_email(req.email):
         raise HTTPException(status_code=409, detail="Email already registered")
+    if len(req.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
     user_id = str(uuid.uuid4())
+    role = "ADMIN" if not _dev_users else _auth.DEFAULT_REGISTER_ROLE
     _dev_users[user_id] = {
-        "id": user_id, "email": req.email, "password": req.password,
-        "name": req.name, "role": "ADMIN", "isActive": True,
+        "id": user_id, "email": req.email, "password": _auth.hash_password(req.password),
+        "name": req.name, "role": role, "isActive": True,
         "createdAt": datetime.now().isoformat(),
     }
     _save_admin_db()
+    token = _auth.create_access_token(_dev_users[user_id])
     return {
-        "access_token": f"dev_{user_id}",
-        "user": {"id": user_id, "email": req.email, "name": req.name, "role": "ADMIN"},
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": _auth.JWT_EXPIRES_MIN * 60,
+        "user": _public_user(_dev_users[user_id]),
     }
 
+@app.get("/auth/permissions")
+async def auth_permissions(request: Request):
+    """Machine-readable RBAC matrix (docs/SECURITY_AUTHZ_MATRIX.md)."""
+    me = _current_user(request)
+    return {"me": me, "roles": list(_auth.ROLE_RANK.keys()),
+            "public_paths": sorted(_auth.PUBLIC_EXACT), "rules": _auth.permission_matrix_doc(),
+            "default_read_role": "VIEWER", "default_write_role": "ADMIN"}
+
 @app.get("/users/me")
-async def dev_get_profile():
-    """Dev mode profile stub."""
-    if _dev_users:
-        u = list(_dev_users.values())[0]
-        return {"id": u["id"], "email": u["email"], "name": u["name"], "role": u["role"], "isActive": True}
-    return {"id": "dev", "email": "dev@truthlens.ai", "name": "Developer", "role": "ADMIN"}
+async def get_profile(request: Request):
+    """Profile of the authenticated caller (from the JWT subject / API key owner)."""
+    me = _current_user(request)
+    u = _find_user_by_id(me["id"])
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _public_user(u)
 
 @app.get("/users")
-async def dev_list_users():
-    """Dev mode user list."""
-    return [
-        {"id": u["id"], "email": u["email"], "name": u["name"], "role": u["role"],
-         "isActive": u.get("isActive", True), "createdAt": u.get("createdAt", datetime.now().isoformat())}
-        for u in _dev_users.values()
-    ]
+async def list_users(request: Request):
+    """User list (ADMIN only — enforced by RBAC middleware)."""
+    return [_public_user(u) for u in _dev_users.values()]
 
 @app.put("/users/me/api-key")
-async def dev_regenerate_api_key():
-    """Dev mode API key regeneration — 생성 후 영속 저장."""
+async def regenerate_api_key(request: Request):
+    """Regenerate the caller's API key."""
+    me = _current_user(request)
     new_key = f"tl_{uuid.uuid4().hex}"
-    # Store the API key
-    user_id = "dev"
-    if _dev_users:
-        user_id = list(_dev_users.values())[0].get("id", "dev")
-    _dev_api_keys[user_id] = {
+    _dev_api_keys[me["id"]] = {
         "key": new_key,
         "created_at": datetime.now().isoformat(),
         "expires_at": (datetime.now() + timedelta(days=365)).isoformat(),
     }
     _save_admin_db()
-    return {"apiKey": new_key, "saved": True, "expires_at": _dev_api_keys[user_id]["expires_at"]}
+    return {"apiKey": new_key, "saved": True, "expires_at": _dev_api_keys[me["id"]]["expires_at"]}
 
 @app.get("/users/me/api-key")
-async def dev_get_api_key():
-    """Dev mode API key 조회."""
-    user_id = "dev"
-    if _dev_users:
-        user_id = list(_dev_users.values())[0].get("id", "dev")
-    key_data = _dev_api_keys.get(user_id)
+async def get_api_key(request: Request):
+    """Caller's API key."""
+    me = _current_user(request)
+    key_data = _dev_api_keys.get(me["id"])
     if key_data:
         return {"apiKey": key_data["key"], "created_at": key_data["created_at"],
                 "expires_at": key_data.get("expires_at")}
     return {"apiKey": None, "message": "API Key가 생성되지 않았습니다."}
 
 @app.put("/users/me/password")
-async def dev_change_password(req: dict):
-    """Change a user's password (G-54: previously a no-op that always returned
-    success without changing anything). Verifies the current password and
-    persists the new one."""
-    email = req.get("email")
+async def change_password(request: Request, req: dict):
+    """Change the caller's own password (verifies the current password)."""
+    me = _current_user(request)
     current = req.get("currentPassword") or req.get("current_password")
     new = req.get("newPassword") or req.get("new_password")
     if not new:
         raise HTTPException(400, "newPassword is required")
     if len(str(new)) < 8:
         raise HTTPException(400, "Password must be at least 8 characters")
-    if email:
-        user = _find_user_by_email(email)
-    else:
-        # No auth token in dev mode: identify the account by the supplied
-        # current password (still verifies ownership, not a blind success).
-        user = next((u for u in _dev_users.values() if u.get("password") == current), None)
+    user = _find_user_by_id(me["id"])
     if not user:
         raise HTTPException(404, "User not found")
-    if user.get("password") != current:
+    if not _auth.verify_password(current or "", user.get("password")):
         raise HTTPException(401, "Current password is incorrect")
-    user["password"] = new
+    user["password"] = _auth.hash_password(str(new))
     _save_admin_db()
     return {"success": True, "message": "Password updated"}
 
 @app.put("/users/{user_id}/role")
 async def dev_update_role(user_id: str, req: dict):
     """Dev mode role update."""
-    role = req.get("role", "VIEWER")
+    role = str(req.get("role", "VIEWER")).upper()
+    if role not in _auth.VALID_ROLES:
+        raise HTTPException(status_code=400, detail=f"Invalid role: {role}")
     for u in _dev_users.values():
         if u["id"] == user_id:
             u["role"] = role
@@ -403,15 +533,14 @@ async def dev_create_user(req: dict):
         "id": user_id,
         "email": email,
         "name": req.get("name", ""),
-        "password": req.get("password", "changeme"),
-        "role": req.get("role", "VIEWER"),
+        "password": _auth.hash_password(str(req.get("password", "changeme"))),
+        "role": str(req.get("role", "VIEWER")).upper() if str(req.get("role", "VIEWER")).upper() in _auth.VALID_ROLES else "VIEWER",
         "isActive": True,
         "createdAt": datetime.now().isoformat(),
     }
     _dev_users[user_id] = user
     _save_admin_db()
-    # Return without password
-    return {k: v for k, v in user.items() if k != "password"}
+    return _public_user(user)
 
 @app.put("/users/{user_id}")
 async def dev_update_user(user_id: str, req: dict):
@@ -434,11 +563,14 @@ async def dev_update_user(user_id: str, req: dict):
     if "email" in req:
         target["email"] = req["email"]
     if "role" in req:
-        target["role"] = req["role"]
+        role = str(req["role"]).upper()
+        if role not in _auth.VALID_ROLES:
+            raise HTTPException(status_code=400, detail=f"Invalid role: {role}")
+        target["role"] = role
     if "isActive" in req:
-        target["isActive"] = req["isActive"]
+        target["isActive"] = bool(req["isActive"])
     _save_admin_db()
-    return target
+    return _public_user(target)
 
 @app.put("/users/{user_id}/reset-password")
 async def dev_reset_password(user_id: str, req: dict):
@@ -448,7 +580,7 @@ async def dev_reset_password(user_id: str, req: dict):
         raise HTTPException(status_code=400, detail="Password required")
     for u in _dev_users.values():
         if u["id"] == user_id:
-            u["password"] = new_password
+            u["password"] = _auth.hash_password(str(new_password))
             _save_admin_db()
             return {"success": True}
     raise HTTPException(status_code=404, detail="User not found")
@@ -657,6 +789,19 @@ if _backfill_needed:
     _save_history(_analysis_history)
     logger.info(f"Backfilled file_name from uploads directory for history entries")
 
+# M-08 / Phase 0-8: same patterns as scripts/tag_test_history.py — test uploads are
+# tagged at write time so they never appear in production history by default.
+_TEST_NAME_PATTERNS = [re.compile(p, re.IGNORECASE) for p in (
+    r"^empty\.", r"^broken\.", r"^evil\.", r"^test[_\-.]", r"[_\-]test\.", r"^dummy", r"^sample",
+    r"^unit_", r"^proxy_", r"^gw_", r"^integration", r"^pytest", r"^tmp",
+)]
+
+
+def _is_test_media_name(name: str) -> bool:
+    name = str(name or "")
+    return any(rx.search(name) for rx in _TEST_NAME_PATTERNS)
+
+
 def _record_history(job_id: str, result: dict, media_type: str = "auto",
                     processing_time_ms: int = 0, file_name: str = "",
                     analysis_mode: str = "standard"):
@@ -736,11 +881,20 @@ def _record_history(job_id: str, result: dict, media_type: str = "auto",
         "job_id": job_id,
         "media_type": display_mode,
         "file_name": resolved_name,
+        "is_test": _is_test_media_name(resolved_name),  # M-08 / 0-8: tag at write time
         "verdict": str(verdict).upper() if verdict else "UNCERTAIN",
         "confidence": round(float(confidence), 4) if confidence else 0,
         "created_at": datetime.now().isoformat(),
         "processing_time_ms": processing_time_ms,
         "media_path": result.get("media_path", ""),
+        "verdict_v2": result.get("verdict_v2"),
+        "p_fake": result.get("p_fake"),
+        "uncertainty": result.get("uncertainty"),
+        "insufficient_evidence": result.get("insufficient_evidence"),
+        "pipeline_version": result.get("pipeline_version"),
+        "input_sha256": result.get("input_sha256"),
+        "cache_hit": result.get("cache_hit", False),
+        "module_status": {k: (v or {}).get("status") for k, v in (result.get("module_results") or {}).items()},
         "modality_scores": modality_scores,
         "evidence": evidence[:20],  # Cap at 20 items to limit storage
         "explanation": str(explanation)[:500],  # Cap explanation length
@@ -774,14 +928,25 @@ def _record_history(job_id: str, result: dict, media_type: str = "auto",
         except Exception as e:
             logger.debug(f"Fingerprint auto-register skipped: {e}")
 
+def _history_dto(entry: dict) -> dict:
+    """Response DTO: never expose server absolute paths (M-02)."""
+    out = {k: v for k, v in entry.items() if k != "media_path"}
+    mp = entry.get("media_path") or ""
+    out["media_ref"] = entry.get("job_id") or entry.get("id")
+    out["media_available"] = bool(mp) and Path(mp).exists()
+    return out
+
+
 @app.get("/ai/detect/history")
-async def get_detect_history(page: int = 1, limit: int = 20, search: Optional[str] = None):
-    """Return analysis history."""
-    filtered = _analysis_history
+async def get_detect_history(page: int = 1, limit: int = 20, search: Optional[str] = None,
+                             include_test: bool = False):
+    """Return analysis history (test-tagged entries hidden unless include_test=true — Phase 0-8)."""
+    filtered = [h for h in _analysis_history if include_test or not h.get("is_test")]
     if search:
-        filtered = [h for h in _analysis_history if search.lower() in str(h).lower()]
+        filtered = [h for h in filtered if search.lower() in str(h).lower()]
     start = (page - 1) * limit
-    return {"items": filtered[start:start+limit], "total": len(filtered)}
+    return {"items": [_history_dto(h) for h in filtered[start:start+limit]], "total": len(filtered),
+            "hidden_test_entries": sum(1 for h in _analysis_history if h.get("is_test"))}
 
 @app.post("/ai/detect/history")
 async def create_history_entry(req: dict):
@@ -2112,6 +2277,21 @@ async def detect_url(req: _UrlDetectRequest, background_tasks: BackgroundTasks):
             if not file_path or not file_path.exists():
                 raise FileNotFoundError(f"Download failed - no file at expected path")
 
+            # Phase 0-3: validate downloaded media before it can produce a verdict
+            try:
+                validate_media_file(str(file_path), declared_name=file_path.name)
+            except InvalidMediaError as ime:
+                try:
+                    file_path.unlink()
+                except Exception:
+                    pass
+                _url_job_task_map[job_id] = "__invalid__"
+                _url_job_error_map[job_id] = ime.to_response()
+                await ws_manager.send_task_result(job_id, {"status": "FAILED", "verdict": "ERROR",
+                                                           "error": ime.to_response(),
+                                                           "explanation": ime.message})
+                return
+
             await ws_manager.send_task_progress(job_id, 10, "Media downloaded, starting analysis...")
 
             # Enqueue for analysis via task_queue
@@ -2148,6 +2328,20 @@ async def detect_url(req: _UrlDetectRequest, background_tasks: BackgroundTasks):
 # Track URL job_id → internal task_id mapping
 _url_job_task_map: dict[str, str] = {}
 _url_job_mode_map: dict[str, str] = {}  # job_id → analysis_mode (rapid/standard/precise)
+_url_job_error_map: dict[str, dict] = {}  # job_id → InvalidMediaError payload (422 semantics for URL jobs)
+
+
+def _reject_invalid_media(file_path: Path, declared_name: Optional[str], declared_mime: Optional[str]):
+    """Fail-closed gate shared by all ingestion endpoints (Phase 0-3). Deletes the file and raises 422."""
+    try:
+        return validate_media_file(str(file_path), declared_name=declared_name, declared_mime=declared_mime)
+    except InvalidMediaError as ime:
+        try:
+            Path(file_path).unlink()
+        except Exception:
+            pass
+        logger.warning(f"Rejected invalid media {declared_name!r}: {ime.code} — {ime.message}")
+        raise HTTPException(status_code=422, detail=ime.to_response())
 
 async def _relay_task_progress(job_id: str, task_id: str):
     """Poll task_queue status and relay progress to WebSocket clients."""
@@ -2269,6 +2463,20 @@ async def health_check():
         )
 
 
+@app.get("/health/modules")
+async def health_modules(force: bool = False):
+    """Phase 0-5: module load self-test + VLM vision capability + demo-panel isolation state."""
+    st = _module_self_test(force=force)
+    return {
+        "status": "ok" if st["load_failed"] == 0 else ("degraded" if not st["strict"] else "failed"),
+        "pipeline_version": PIPELINE_VERSION,
+        "config_hash": _config_hash(),
+        "vlm": _vlm_capability,
+        "result_cache": _result_cache.stats(),
+        **st,
+    }
+
+
 @app.get("/metrics")
 async def prometheus_metrics():
     """Prometheus-compatible metrics endpoint."""
@@ -2277,13 +2485,32 @@ async def prometheus_metrics():
     return PlainTextResponse(get_metrics().to_prometheus(), media_type="text/plain; version=0.0.4")
 
 
+def _v2_response_fields(result: dict) -> dict:
+    """Phase 1-6: VerdictV2 fields for DetectionResponse (sync upload + async status)."""
+    mr = result.get("module_results") or {}
+    status = {k: (v.get("status") if isinstance(v, dict) else None) for k, v in mr.items()} if isinstance(mr, dict) else None
+    return {
+        "verdict_v2": result.get("verdict_v2"),
+        "p_fake": result.get("p_fake"),
+        "uncertainty": result.get("uncertainty"),
+        "insufficient_evidence": result.get("insufficient_evidence"),
+        "human_review_required": result.get("human_review_required"),
+        "review_reason": result.get("review_reason"),
+        "module_status": status or None,
+        "pipeline_version": result.get("pipeline_version"),
+        "input_sha256": result.get("input_sha256"),
+        "cache_hit": result.get("cache_hit"),
+    }
+
+
 @app.post("/detect/upload", response_model=DetectionResponse)
 async def detect_upload_file(
     file: UploadFile = File(...),
     media_type: str = Query(default="auto", description="Media type (auto, video, audio, image)"),
     user_id: Optional[str] = Query(default=None, description="User identifier"),
     enable_vlm: bool = Query(default=True, description="Enable VLM analysis"),
-    enable_av_sync: bool = Query(default=True, description="Enable A/V sync analysis")
+    enable_av_sync: bool = Query(default=True, description="Enable A/V sync analysis"),
+    force_reanalyze: bool = Query(default=False, description="Bypass the deterministic result cache (Phase 1-3)")
 ):
     """
     Upload and analyze a file synchronously
@@ -2325,12 +2552,16 @@ async def detect_upload_file(
 
         logger.info(f"File uploaded: {file.filename} ({file.content_type})")
 
+        # Phase 0-3: fail-closed media validation — no verdict for invalid input
+        _reject_invalid_media(file_path, file.filename, file.content_type)
+
         # Run detection
         start_time = datetime.now()
 
         result = await detector.detect(
             media_path=str(file_path),
-            media_type=media_type
+            media_type=media_type,
+            options={"force_reanalyze": bool(force_reanalyze)}
         )
 
         end_time = datetime.now()
@@ -2391,7 +2622,8 @@ async def detect_upload_file(
             processing_time=processing_time,
             created_at=start_time,
             completed_at=end_time,
-            audit_record_id=audit_record_id
+            audit_record_id=audit_record_id,
+            **_v2_response_fields(result)
         )
 
         # Record to analysis history
@@ -2407,6 +2639,8 @@ async def detect_upload_file(
 
         return response
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Detection failed: {e}")
 
@@ -2442,6 +2676,7 @@ async def detect_async(
             shutil.copyfileobj(file.file, f)
 
         logger.info(f"File uploaded for async processing: {file.filename}")
+        _reject_invalid_media(file_path, file.filename, file.content_type)
 
         # Enqueue task (returns the actual task_id used in the queue)
         task_id = await task_queue.enqueue(
@@ -2460,6 +2695,8 @@ async def detect_async(
             created_at=datetime.now()
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to enqueue task: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to enqueue task: {str(e)}")
@@ -2519,7 +2756,8 @@ async def get_task_status(task_id: str):
                 processing_time=result.get('processing_time'),
                 created_at=status['created_at'],
                 completed_at=status['completed_at'],
-                audit_record_id=result.get('audit_record_id')
+                audit_record_id=result.get('audit_record_id'),
+                **_v2_response_fields(result)
             )
         except Exception as e:
             logger.error(f"Failed to convert task result: {e}")
@@ -2610,7 +2848,11 @@ async def get_queue_stats():
     if not task_queue:
         raise HTTPException(status_code=503, detail="Task queue not available")
 
-    stats = task_queue.get_statistics()
+    stats = dict(task_queue.get_statistics())
+    # M-03: in-memory counters reset on restart; derive persisted totals from history
+    stats["total_processed_persisted"] = len(_analysis_history)
+    stats["total_processed_session"] = stats.get("total_processed", 0)
+    stats["total_processed"] = max(stats.get("total_processed", 0), len(_analysis_history))
     return stats
 
 
@@ -2671,19 +2913,20 @@ async def detect_async_v2(
     webhook_url: Optional[str] = Query(default=None),
 ):
     """Rev2.0 async detection with Celery + PostgreSQL."""
-    # Validate file — log and accept all types (rely on extension-based validation)
     logger.info(f"Upload received: filename={file.filename}, content_type={file.content_type}, size={file.size}")
-    # Skip MIME check — browsers often send incorrect MIME types
-    # Real validation happens by file extension and content inspection
 
     job_id = str(uuid.uuid4())
-    file_path = UPLOAD_DIR / f"{job_id}_{file.filename}"
+    safe_name = Path(file.filename or "upload").name
+    file_path = UPLOAD_DIR / f"{job_id}_{safe_name}"
 
     with open(file_path, "wb") as f:
         content = await file.read()
         if len(content) > UPLOAD_MAX_SIZE:
             raise HTTPException(413, f"File too large (max {UPLOAD_MAX_SIZE // 1024 // 1024}MB)")
         f.write(content)
+
+    # Phase 0-3 (C-03): magic bytes + decode pre-check. Invalid → 422, file removed, no verdict.
+    _reject_invalid_media(file_path, file.filename, file.content_type)
 
     # Calculate SHA256
     file_hash = hashlib.sha256(content).hexdigest()
@@ -2762,6 +3005,9 @@ async def detect_async_v2(
 @app.get("/detect/status/v2/{job_id}")
 async def get_job_status_v2(job_id: str):
     """Get job status from task_queue (in-memory), PostgreSQL, or Redis."""
+    if job_id in _url_job_error_map:
+        return {"job_id": job_id, "status": "FAILED", "verdict": None,
+                "error": _url_job_error_map[job_id], "progress": 100}
     from core.serialization_utils import convert_to_serializable
     import math
 
@@ -3080,6 +3326,7 @@ async def verify_audit_chain(
 
 
 @app.get("/ai/detection/dm")
+@_demo_panel("/ai/detection/dm")
 async def get_dm_detection_results():
     """DM 탐지 센터 — Diffusion Model 탐지 결과 목록"""
     try:
@@ -3148,6 +3395,7 @@ async def get_dm_detection_results():
 
 
 @app.get("/ai/detection/dm/{job_id}")
+@_demo_panel("/ai/detection/dm")
 async def get_dm_detection_detail(job_id: str):
     """DM 탐지 상세 결과"""
     return {
@@ -3160,6 +3408,7 @@ async def get_dm_detection_detail(job_id: str):
 
 
 @app.get("/ai/detection/audio-forensics")
+@_demo_panel("/ai/detection/audio-forensics")
 async def get_audio_forensics_results():
     """오디오 포렌식 결과 목록"""
     try:
@@ -3189,6 +3438,7 @@ async def get_audio_forensics_results():
 
 
 @app.get("/ai/detection/audio-forensics/{job_id}")
+@_demo_panel("/ai/detection/audio-forensics")
 async def get_audio_forensics_detail(job_id: str):
     """오디오 포렌식 상세 — v4.4.1: mock 데이터 제거, 미분석 상태 반환"""
     return {
@@ -3402,8 +3652,9 @@ _rt_session: dict = {
 # Available detection models for realtime monitor
 _REALTIME_MODELS = [
     {"id": "default", "name": "기본 탐지 모듈 (Full Pipeline)",
-     "type": "full", "size_mb": 450, "latency_ms": 1200,
-     "accuracy": 0.94, "description": "40개 모듈 전체 파이프라인 — 최고 정확��, 서버 전용"},
+     "type": "full", "size_mb": 450, "latency_ms": None,
+     "accuracy": None, "metrics_source": "unmeasured",
+     "description": "40개 모듈 전체 파이프라인 — 정확도·지연은 평가 하네스(truthlens-eval) 측정값만 표시 (M-07)"},
 ]
 
 
@@ -4470,6 +4721,7 @@ async def search_fingerprint_api(file: UploadFile = File(...)):
 
 
 @app.get("/ai/detection/three-class")
+@_demo_panel("/ai/detection/three-class")
 async def get_three_class_results():
     """3-Class 분류 결과 — 분석 이력 기반 REAL/FAKE/ANTI_FORENSIC 통계"""
     history = _load_history()
@@ -4568,6 +4820,7 @@ async def get_three_class_results():
 
 
 @app.get("/ai/detection/three-class/{job_id}")
+@_demo_panel("/ai/detection/three-class")
 async def get_three_class_detail(job_id: str):
     """3-Class 상세 — 개별 분석의 3분류 확률"""
     entry = next((e for e in _analysis_history if e.get("id") == job_id), None)
@@ -5282,6 +5535,7 @@ async def get_ontology_violations():
 
 
 @app.get("/ai/detection/vit-analysis")
+@_demo_panel("/ai/detection/vit-analysis")
 async def get_vit_analysis_results():
     """ViT 분석 결과"""
     history = _load_history()
@@ -5361,6 +5615,7 @@ async def get_vit_analysis_results():
 
 
 @app.get("/ai/detection/blending-analysis")
+@_demo_panel("/ai/detection/blending-analysis")
 async def get_blending_analysis_results():
     """블렌딩 경계 분석 결과"""
     history = _load_history()
@@ -5452,6 +5707,7 @@ async def get_blending_analysis_results():
 
 
 @app.get("/ai/detection/frequency-analysis")
+@_demo_panel("/ai/detection/frequency-analysis")
 async def get_frequency_analysis_results():
     """주파수 도메인 분석 결과"""
     history = _load_history()
@@ -5529,6 +5785,7 @@ async def get_frequency_analysis_results():
 
 
 @app.get("/ai/detection/foundation-models")
+@_demo_panel("/ai/detection/foundation-models")
 async def get_foundation_models_results():
     """Foundation Model 적응 탐지 결과"""
     history = _load_history()
@@ -5587,6 +5844,7 @@ async def get_foundation_models_results():
 
 
 @app.get("/ai/detection/temporal-analysis")
+@_demo_panel("/ai/detection/temporal-analysis")
 async def get_temporal_analysis_results():
     """시간 도메인 분석 결과"""
     history = _load_history()
@@ -5641,6 +5899,7 @@ async def get_temporal_analysis_results():
 
 
 @app.get("/ai/detection/lip-forensics")
+@_demo_panel("/ai/detection/lip-forensics")
 async def get_lip_forensics_results():
     """립싱크 포렌식 결과"""
     history = _load_history()
@@ -5707,6 +5966,7 @@ async def get_lip_forensics_results():
 
 
 @app.get("/ai/detection/micro-expression")
+@_demo_panel("/ai/detection/micro-expression")
 async def get_micro_expression_results():
     """미세 표정 분석 결과"""
     history = _load_history()
@@ -5762,6 +6022,7 @@ async def get_micro_expression_results():
 
 
 @app.get("/ai/detection/gaze-analysis")
+@_demo_panel("/ai/detection/gaze-analysis")
 async def get_gaze_analysis_results():
     """양안 불일치 분석 결과"""
     history = _load_history()
@@ -5792,6 +6053,7 @@ async def get_gaze_analysis_results():
 
 
 @app.get("/ai/detection/head-pose")
+@_demo_panel("/ai/detection/head-pose")
 async def get_head_pose_results():
     """머리 포즈 역학 분석 결과"""
     history = _load_history()
@@ -5821,6 +6083,7 @@ async def get_head_pose_results():
 
 
 @app.get("/ai/detection/audio-ssl")
+@_demo_panel("/ai/detection/audio-ssl")
 async def get_audio_ssl_results():
     """SSL 기반 음성 탐지 결과"""
     history = _load_history()
@@ -5851,6 +6114,7 @@ async def get_audio_ssl_results():
 
 
 @app.get("/ai/detection/vocoder-id")
+@_demo_panel("/ai/detection/vocoder-id")
 async def get_vocoder_id_results():
     """보코더 핑거프린트 식별 결과 — 분석 이력 기반 + 오디오 추출 시도"""
     history = _load_history()
@@ -5974,6 +6238,7 @@ async def get_vocoder_id_results():
 
 
 @app.post("/ai/detection/vocoder-id/analyze")
+@_demo_panel("/ai/detection/vocoder-id")
 async def analyze_vocoder_from_file(file: UploadFile = File(...)):
     """파일 업로드 → 보코더 핑거프린트 실시간 분석"""
     import cv2 as _cv2

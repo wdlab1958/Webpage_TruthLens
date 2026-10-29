@@ -96,7 +96,17 @@
       "excel": "Excel"
     },
     "reportFailed": "レポートのダウンロードに失敗しました",
-    "reportSaved": "PDFレポートが保存されました: {path}"
+    "reportSaved": "PDFレポートが保存されました: {path}",
+    "verdictV2": {
+      "AUTHENTIC": "本物 (AUTHENTIC)",
+      "LIKELY_AUTHENTIC": "本物の可能性が高い",
+      "INCONCLUSIVE": "判定保留",
+      "LIKELY_MANIPULATED": "改ざんの可能性が高い",
+      "MANIPULATED": "改ざんあり"
+    },
+    "uncertainty": "不確実性",
+    "humanReview": "人間によるレビューが必要",
+    "cacheHit": "同一入力の決定論的キャッシュ結果"
   },
   "history": {
     "title": "分析履歴",

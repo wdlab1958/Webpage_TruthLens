@@ -1,4 +1,5 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
+import DemoBadge from './DemoBadge';
 import {
   Shield,
   Upload,
@@ -572,6 +573,7 @@ export default function Layout() {
                 </>
               )}
               <span className="font-semibold text-gray-800">{t(pageTitleKey)}</span>
+              <DemoBadge pathname={location.pathname} />
             </div>
           </div>
           <div className="flex items-center gap-2">

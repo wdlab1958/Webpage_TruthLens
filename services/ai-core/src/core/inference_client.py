@@ -115,13 +115,22 @@ class OllamaProvider(BaseLLMProvider):
         from langchain_ollama import ChatOllama
 
         resolved = resolve_model_name(model_name, "ollama")
-        return ChatOllama(
+        # Phase 1-3 (H-01): deterministic decoding — temperature 0 + fixed seed by default.
+        # Phase 1-5 (H-02): optional JSON-schema constrained output via Ollama `format`.
+        import os as _os
+        det = _os.getenv("TRUTHLENS_DETERMINISTIC_LLM", "1") not in ("0", "false", "False")
+        params = dict(
             model=resolved,
-            temperature=temperature,
+            temperature=0.0 if det else temperature,
             num_ctx=kwargs.get("num_ctx", 4096),
             base_url=self._base_url,
             timeout=kwargs.get("timeout", 300),
         )
+        if det:
+            params["seed"] = int(kwargs.get("seed", _os.getenv("TRUTHLENS_LLM_SEED", "42")))
+        if kwargs.get("format") is not None:
+            params["format"] = kwargs["format"]
+        return ChatOllama(**params)
 
     @wdlab_track
     async def chat(self, model: str, messages: List[Dict[str, str]],
@@ -138,7 +147,8 @@ class OllamaProvider(BaseLLMProvider):
                     "model": resolved,
                     "messages": messages,
                     "options": {
-                        "temperature": temperature,
+                        "temperature": 0.0 if __import__("os").getenv("TRUTHLENS_DETERMINISTIC_LLM", "1") not in ("0", "false", "False") else temperature,
+                        "seed": int(__import__("os").getenv("TRUTHLENS_LLM_SEED", "42")),
                         "num_predict": max_tokens,
                     },
                     "stream": False,

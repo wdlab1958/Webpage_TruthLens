@@ -9,7 +9,8 @@ const BACKEND_URL = `http://localhost:${BACKEND_PORT}`;
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: '0.0.0.0',
+    // M-01: dev server is localhost-only; set VITE_HOST=0.0.0.0 explicitly to expose it.
+    host: process.env.VITE_HOST || '127.0.0.1',
     port: 7001,
     strictPort: true,
     hmr: true,

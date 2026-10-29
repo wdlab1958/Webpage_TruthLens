@@ -13,7 +13,7 @@ from loguru import logger
 MODEL_MAP: Dict[str, str] = {
     # LLM models
     "llama3.2:3b": "meta-llama/Llama-3.2-3B-Instruct",
-    "llama3.2:8b": "meta-llama/Llama-3.2-8B-Instruct",
+    # M-04: "llama3.2:8b" removed — Meta ships Llama 3.2 in 1B/3B (text) and 11B/90B (vision) only.
     "llama3.3:70b": "meta-llama/Llama-3.3-70B-Instruct",
     "qwen2.5:7b": "Qwen/Qwen2.5-7B-Instruct",
     "qwen2.5:14b": "Qwen/Qwen2.5-14B-Instruct",

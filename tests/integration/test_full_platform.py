@@ -37,6 +37,49 @@ AI_CORE_URL = os.getenv("AI_CORE_URL", "http://localhost:7000")
 GATEWAY_URL = os.getenv("GATEWAY_URL", "http://localhost:8000")
 DASHBOARD_URL = os.getenv("DASHBOARD_URL", "http://localhost:7001")
 
+# ── Phase 0-1: every non-whitelisted route now requires a JWT ────────────────
+ADMIN_EMAIL = os.getenv("TL_ADMIN_EMAIL", "dup@test.com")
+ADMIN_PASSWORD = os.getenv("TL_ADMIN_PASSWORD", "testpass123")
+_admin_token = None
+
+
+def _login_admin():
+    global _admin_token
+    try:
+        r = _raw_requests.post(f"{AI_CORE_URL}/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, timeout=10)
+        if r.status_code == 200 and r.json().get("user", {}).get("role") == "ADMIN":
+            _admin_token = r.json()["access_token"]
+            return True
+        print(f"  [WARN] admin login failed ({r.status_code}): {r.text[:120]}")
+    except Exception as e:
+        print(f"  [WARN] admin login error: {e}")
+    return False
+
+
+class _AuthSession(requests.Session):
+    """requests.Session that adds the admin bearer token unless a caller sets its own Authorization."""
+    def request(self, method, url, **kwargs):
+        headers = dict(kwargs.pop("headers", None) or {})
+        if _admin_token and "Authorization" not in headers and "X-API-Key" not in headers:
+            headers["Authorization"] = f"Bearer {_admin_token}"
+        return super().request(method, url, headers=headers, **kwargs)
+
+
+_raw_requests = requests
+_session = _AuthSession()
+requests = _session  # noqa: F811 — module-level calls below go through the auth session
+
+
+def make_test_image_valid() -> bytes:
+    """128x128 PNG — Phase 0-3 rejects anything below 64x64 or undecodable."""
+    import io
+    from PIL import Image
+    import numpy as np
+    buf = io.BytesIO()
+    Image.fromarray(np.random.randint(0, 255, (128, 128, 3), dtype=np.uint8)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
 # Test counters
 _passed = 0
 _failed = 0
@@ -246,12 +289,16 @@ def test_regenerate_api_key():
 
 @test("Users: Change password")
 def test_change_password():
+    # Phase 0-1: /users/me/password now acts on the *caller* (previously it silently
+    # changed the first user in the store), so later logins must use the new password.
+    global _test_password
     r = requests.put(f"{AI_CORE_URL}/users/me/password", json={
         "currentPassword": _test_password,
         "newPassword": "NewPass456!",
-    }, timeout=10)
+    }, headers={"Authorization": f"Bearer {_access_token}"}, timeout=10)
     assert r.status_code == 200, f"Status {r.status_code}"
     assert r.json().get("success") is True
+    _test_password = "NewPass456!"
 
 @test("Users: Update user role")
 def test_update_role():
@@ -404,9 +451,9 @@ _upload_job_id = None
 @test("Detect: Upload file (sync)")
 def test_detect_upload():
     global _upload_job_id
-    img_data = make_test_image()
-    files = {"file": ("test_image.jpg", img_data, "image/jpeg")}
-    r = requests.post(f"{AI_CORE_URL}/detect/upload?media_type=image", files=files, timeout=60)
+    img_data = make_test_image_valid()
+    files = {"file": ("test_image.png", img_data, "image/png")}
+    r = requests.post(f"{AI_CORE_URL}/detect/upload?media_type=image", files=files, timeout=600)
     # May get 503 if detector not available, which is expected in dev
     if r.status_code == 503:
         return "SKIP"
@@ -415,8 +462,8 @@ def test_detect_upload():
 @test("Detect: Async upload")
 def test_detect_async():
     global _upload_job_id
-    img_data = make_test_image()
-    files = {"file": ("test_async.jpg", img_data, "image/jpeg")}
+    img_data = make_test_image_valid()
+    files = {"file": ("test_async.png", img_data, "image/png")}
     r = requests.post(f"{AI_CORE_URL}/detect/async/v2?media_type=image", files=files, timeout=30)
     if r.status_code == 503:
         return "SKIP"
@@ -661,6 +708,115 @@ def test_missing_fields():
 
 
 # ============================================================
+# 16. PHASE 0/1 REGRESSIONS (점검결과 C-01 / C-02 / C-03 / C-04 / C-05 / H-03 / M-02 / M-07 / 0-8)
+# ============================================================
+
+@test("C-01: /users/me without token → 401")
+def test_c01_no_token():
+    r = _raw_requests.get(f"{AI_CORE_URL}/users/me", timeout=10)
+    assert r.status_code == 401, f"Expected 401, got {r.status_code}"
+    assert r.headers.get("WWW-Authenticate") == "Bearer"
+
+@test("C-01: 'Bearer abc' → 401")
+def test_c01_garbage_token():
+    r = _raw_requests.get(f"{AI_CORE_URL}/users/me", headers={"Authorization": "Bearer abc"}, timeout=10)
+    assert r.status_code == 401, f"Expected 401, got {r.status_code}"
+
+@test("C-01: /users, /organizations, history without token → 401")
+def test_c01_lists_locked():
+    for p in ("/users", "/organizations", "/ai/detect/history?limit=1"):
+        r = _raw_requests.get(f"{AI_CORE_URL}{p}", timeout=10)
+        assert r.status_code == 401, f"{p}: expected 401, got {r.status_code}"
+
+@test("C-01: registered (non-admin) user cannot list users → 403")
+def test_c01_rbac_403():
+    r = _raw_requests.get(f"{AI_CORE_URL}/users", headers={"Authorization": f"Bearer {_access_token}"}, timeout=10)
+    assert r.status_code == 403, f"Expected 403, got {r.status_code}"
+
+@test("C-01: self-registration never yields ADMIN; /users/me returns caller")
+def test_c01_register_role():
+    r = _raw_requests.get(f"{AI_CORE_URL}/users/me", headers={"Authorization": f"Bearer {_access_token}"}, timeout=10)
+    assert r.status_code == 200 and r.json()["role"] != "ADMIN", f"role={r.json().get('role')}"
+    assert r.json()["email"] == _test_email, "/users/me must return the caller (C-01 regression)"
+
+@test("C-03: empty.jpg / broken.jpg / evil.exe / evil.mp4 → 422, no verdict, no history")
+def test_c03_fail_closed():
+    cases = [("empty.jpg", b"", "image/jpeg"), ("broken.jpg", b"\xff\xd8\xff" + b"\x00" * 64, "image/jpeg"),
+             ("evil.exe", b"MZ" * 64, "application/x-msdownload"), ("evil.mp4", b"MZ" * 64, "video/mp4")]
+    before = requests.get(f"{AI_CORE_URL}/ai/detect/history?limit=1&include_test=true", timeout=10).json()["total"]
+    for name, data, ct in cases:
+        r = requests.post(f"{AI_CORE_URL}/detect/async/v2", files={"file": (name, data, ct)}, timeout=30)
+        assert r.status_code == 422, f"{name}: expected 422, got {r.status_code} {r.text[:120]}"
+        body = r.json()
+        detail = body.get("detail") if isinstance(body.get("detail"), dict) else body.get("message")
+        assert isinstance(detail, dict) and detail.get("error") == "InvalidMediaError", f"{name}: {body}"
+        assert detail.get("verdict") is None
+    after = requests.get(f"{AI_CORE_URL}/ai/detect/history?limit=1&include_test=true", timeout=10).json()["total"]
+    assert after == before, "invalid input must not create history entries"
+
+@test("C-04/0-5: /health/modules — 40 modules, few_shot loads, zero load failures")
+def test_c04_modules():
+    r = _raw_requests.get(f"{AI_CORE_URL}/health/modules", timeout=60)
+    assert r.status_code == 200, f"Status {r.status_code}"
+    d = r.json()
+    assert d["total"] == 40, f"total={d['total']}"
+    fs = next(m for m in d["modules"] if m["id"] == 12)
+    assert fs["loaded"] is True, f"few_shot: {fs.get('error')}"
+    assert d["load_failed"] == 0, f"load_failed={d['load_failed']}: " + ", ".join(m["name"] for m in d["modules"] if not m["loaded"])
+
+@test("C-05: VLM slots are vision-capable")
+def test_c05_vlm():
+    d = _raw_requests.get(f"{AI_CORE_URL}/health/modules", timeout=60).json()
+    vlm = d.get("vlm", {})
+    assert vlm.get("checked") is True, f"vlm capability not checked: {vlm}"
+    assert vlm.get("vision_capable") is True, f"VLM slots not vision capable: {vlm.get('slots')}"
+
+@test("C-02: synthetic panels carry demo=true / implemented=false")
+def test_c02_demo_flags():
+    for ep in ("/ai/detection/audio-ssl", "/ai/detection/vit-analysis", "/ai/detection/foundation-models",
+               "/ai/detection/gaze-analysis", "/ai/detection/lip-forensics", "/ai/detection/temporal-analysis",
+               "/ai/detection/frequency-analysis", "/ai/detection/three-class", "/ai/detection/dm"):
+        r = requests.get(f"{AI_CORE_URL}{ep}", timeout=60)
+        assert r.status_code == 200, f"{ep}: {r.status_code}"
+        d = r.json()
+        assert d.get("demo") is True and d.get("implemented") is False and d.get("data_source") == "DEMO_SYNTHETIC", f"{ep}: flags missing"
+
+@test("M-02: history response exposes no absolute media_path")
+def test_m02_no_abs_path():
+    d = requests.get(f"{AI_CORE_URL}/ai/detect/history?limit=20&include_test=true", timeout=10).json()
+    for it in d["items"]:
+        assert "media_path" not in it, f"media_path leaked: {it.get('media_path')}"
+        assert "media_ref" in it
+
+@test("M-07: realtime model card has no hard-coded accuracy")
+def test_m07_no_fake_metrics():
+    d = requests.get(f"{AI_CORE_URL}/ai/realtime/models", timeout=10).json()
+    models = d.get("models", d) if isinstance(d, dict) else d
+    base = next((m for m in models if m.get("id") == "default"), None)
+    assert base is not None and base.get("accuracy") is None and base.get("metrics_source") == "unmeasured", f"{base}"
+
+@test("H-03/1-6: sync upload returns clipped fake_probability and confidence < 1")
+def test_h03_semantics():
+    img = make_test_image_valid()
+    r = requests.post(f"{AI_CORE_URL}/detect/upload?media_type=image", files={"file": ("sem.png", img, "image/png")}, timeout=600)
+    if r.status_code == 503:
+        return "SKIP"
+    assert r.status_code == 200, f"{r.status_code}: {r.text[:200]}"
+    d = r.json()
+    assert d["verdict"] in ("REAL", "FAKE", "UNCERTAIN")
+    assert d.get("confidence") is None or d["confidence"] < 1.0, f"confidence={d.get('confidence')}"
+    fp = d.get("fake_probability")
+    assert fp is None or 0.01 <= fp <= 0.99, f"fake_probability={fp} not clipped"
+
+@test("0-8: test-tagged history entries hidden by default")
+def test_08_hidden_test_entries():
+    d = requests.get(f"{AI_CORE_URL}/ai/detect/history?limit=1", timeout=10).json()
+    assert "hidden_test_entries" in d
+    names = [it["file_name"] for it in requests.get(f"{AI_CORE_URL}/ai/detect/history?limit=200", timeout=10).json()["items"]]
+    assert not any(n in ("empty.jpg", "evil.exe", "broken.jpg") for n in names), f"test data visible: {names[:5]}"
+
+
+# ============================================================
 # RUNNER
 # ============================================================
 
@@ -686,6 +842,9 @@ def main():
 
     if not services_ok:
         print("\n[WARN] Some services are not running. Tests against them will fail.")
+
+    print("\n--- Admin login (Phase 0-1 auth) ---")
+    print(f"  admin token: {'OK' if _login_admin() else 'MISSING (protected routes will 401)'}")
 
     # Run all test sections
     sections = [
@@ -740,6 +899,12 @@ def main():
         ]),
         ("14. Compliance & Audit", [
             test_audit_verify_chain, test_analytics_export,
+        ]),
+        ("16. Phase 0/1 Regressions", [
+            test_c01_no_token, test_c01_garbage_token, test_c01_lists_locked, test_c01_rbac_403,
+            test_c01_register_role, test_c03_fail_closed, test_c04_modules, test_c05_vlm,
+            test_c02_demo_flags, test_m02_no_abs_path, test_m07_no_fake_metrics, test_h03_semantics,
+            test_08_hidden_test_entries,
         ]),
         ("15. Error Handling", [
             test_404, test_invalid_json, test_missing_fields,

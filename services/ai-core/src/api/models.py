@@ -101,6 +101,17 @@ class DetectionResponse(BaseModel):
     completed_at: Optional[datetime] = Field(None, description="Task completion timestamp")
     error_message: Optional[str] = Field(None, description="Error message if failed")
     audit_record_id: Optional[str] = Field(None, description="Audit log record ID")
+    # Phase 1-6 VerdictV2 (docs/VERDICT_SEMANTICS.md) — additive, legacy fields unchanged
+    verdict_v2: Optional[str] = Field(None, description="AUTHENTIC | LIKELY_AUTHENTIC | INCONCLUSIVE | LIKELY_MANIPULATED | MANIPULATED")
+    p_fake: Optional[float] = Field(None, description="Fused manipulation probability, clipped to [0.01, 0.99]")
+    uncertainty: Optional[float] = Field(None, description="1 - confidence; derived from coverage and module dispersion")
+    insufficient_evidence: Optional[bool] = Field(None, description="True when OK-module weight coverage < threshold")
+    human_review_required: Optional[bool] = Field(None, description="HITL flag (low confidence / insufficient / LLM conflict)")
+    review_reason: Optional[str] = Field(None, description="Why human review is required")
+    module_status: Optional[Dict[str, str]] = Field(None, description="Per-module status (OK/INSUFFICIENT/FAILED/SKIPPED)")
+    pipeline_version: Optional[str] = Field(None, description="Pipeline version that produced this result")
+    input_sha256: Optional[str] = Field(None, description="SHA-256 of the analysed media")
+    cache_hit: Optional[bool] = Field(None, description="Result served from the deterministic result cache")
 
 
 class BatchDetectionRequest(BaseModel):

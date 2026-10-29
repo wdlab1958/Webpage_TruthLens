@@ -100,7 +100,17 @@
       "excel": "Excel"
     },
     "reportFailed": "보고서 다운로드 실패",
-    "reportSaved": "PDF 보고서가 저장되었습니다: {path}"
+    "reportSaved": "PDF 보고서가 저장되었습니다: {path}",
+    "verdictV2": {
+      "AUTHENTIC": "진본 (AUTHENTIC)",
+      "LIKELY_AUTHENTIC": "진본 가능성 높음 (LIKELY_AUTHENTIC)",
+      "INCONCLUSIVE": "판단 보류 (INCONCLUSIVE)",
+      "LIKELY_MANIPULATED": "조작 가능성 높음 (LIKELY_MANIPULATED)",
+      "MANIPULATED": "조작됨 (MANIPULATED)"
+    },
+    "uncertainty": "불확실성",
+    "humanReview": "분석가 검토 필요",
+    "cacheHit": "동일 입력의 저장된 결정론적 결과 (캐시)"
   },
   "history": {
     "title": "분석 이력",

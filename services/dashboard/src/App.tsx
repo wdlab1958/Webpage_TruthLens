@@ -8,6 +8,7 @@ import { Toaster } from 'react-hot-toast';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from './stores/authStore';
 import Layout from './components/Layout';
+import { RouteErrorBoundary, NotFoundPage } from './components/ErrorPages';
 import LoginPage from './pages/LoginPage';
 import AnalyzePage from './pages/AnalyzePage';
 import ResultsPage from './pages/ResultsPage';
@@ -83,6 +84,7 @@ const router = createBrowserRouter(
     {
       path: '/',
       element: <ProtectedRoute />,
+      errorElement: <RouteErrorBoundary />,
       children: [
         {
           element: <Layout />,
@@ -142,10 +144,13 @@ const router = createBrowserRouter(
                 { path: 'api-keys', element: <ApiKeysPage /> },
               ],
             },
+            // M-10: custom 404 inside the authenticated layout
+            { path: '*', element: <NotFoundPage /> },
           ],
         },
       ],
     },
+    { path: '*', element: <NotFoundPage /> },
   ],
   {
     future: {

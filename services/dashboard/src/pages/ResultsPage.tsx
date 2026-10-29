@@ -23,6 +23,13 @@ import toast from 'react-hot-toast';
 interface AnalysisResult {
   status: string;
   verdict?: string;
+  verdict_v2?: string;
+  p_fake?: number;
+  uncertainty?: number;
+  insufficient_evidence?: boolean;
+  human_review_required?: boolean;
+  review_reason?: string;
+  cache_hit?: boolean;
   confidence?: number;
   modality_scores?: Record<string, number>;
   evidence_chain?: Array<{ modality: string; finding: string; score: number }>;
@@ -51,6 +58,13 @@ export default function ResultsPage() {
     setResult({
       status: 'DONE',
       verdict: data.verdict as string,
+      verdict_v2: data.verdict_v2 as string,
+      p_fake: data.p_fake as number,
+      uncertainty: data.uncertainty as number,
+      insufficient_evidence: data.insufficient_evidence as boolean,
+      human_review_required: data.human_review_required as boolean,
+      review_reason: data.review_reason as string,
+      cache_hit: data.cache_hit as boolean,
       confidence: data.confidence as number,
       modality_scores: data.modality_scores as Record<string, number>,
       evidence_chain: data.evidence_chain as AnalysisResult['evidence_chain'],
@@ -165,9 +179,29 @@ export default function ResultsPage() {
           <h2 className={`text-3xl font-bold ${vConfig.color}`}>
             {t(`results.verdict.${verdict}`)}
           </h2>
+          {result.verdict_v2 && (
+            <p className="text-sm font-semibold text-gray-700 mt-1" data-testid="verdict-v2">
+              {t(`results.verdictV2.${result.verdict_v2}`)}
+              {result.insufficient_evidence && (
+                <span className="ml-2 rounded bg-yellow-100 px-1.5 py-0.5 text-xs text-yellow-800">INSUFFICIENT_EVIDENCE</span>
+              )}
+            </p>
+          )}
           <p className="text-gray-600 mt-1">
             {t('results.confidence')}: {((result.confidence || 0) * 100).toFixed(1)}%
+            {typeof result.p_fake === 'number' && (
+              <span className="ml-3 text-sm text-gray-500">p_fake {(result.p_fake * 100).toFixed(1)}%</span>
+            )}
+            {typeof result.uncertainty === 'number' && (
+              <span className="ml-3 text-sm text-gray-500">{t('results.uncertainty')} {(result.uncertainty * 100).toFixed(1)}%</span>
+            )}
           </p>
+          {result.human_review_required && (
+            <p className="text-xs text-amber-700 mt-1">⚠ {t('results.humanReview')}{result.review_reason ? ` — ${result.review_reason}` : ''}</p>
+          )}
+          {result.cache_hit && (
+            <p className="text-xs text-gray-400 mt-1">{t('results.cacheHit')}</p>
+          )}
           {result.processing_time_ms && (
             <p className="text-sm text-gray-400">
               {t('results.processedIn', { time: (result.processing_time_ms / 1000).toFixed(1) })}

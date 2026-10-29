@@ -165,11 +165,17 @@ class OllamaModelManager:
             return self.models_cache[cache_key]
 
         vlm_config = self.config.get('vlm', {}).get(model_type, {})
-        model = self._create_chat_model(
-            model_name=vlm_config.get('model', 'minicpm-v:8b'),
-            temperature=vlm_config.get('temperature', 0.1),
+        # Phase 1-5: constrain VLM output to the forensic JSON schema (Ollama `format`)
+        try:
+            from detectors.visual.vlm_schema import VLM_FRAME_SCHEMA as _vlm_schema
+        except Exception:
+            _vlm_schema = None
+        model = self._provider.get_chat_model(
+            vlm_config.get('model', 'gemma3:4b'),
+            temperature=vlm_config.get('temperature', 0.0),
             num_ctx=vlm_config.get('context_length', 4096),
             timeout=self.config.get('ollama', {}).get('timeout', 300),
+            format=_vlm_schema,
         )
 
         self.models_cache[cache_key] = model

@@ -96,7 +96,17 @@
       "excel": "Excel"
     },
     "reportFailed": "报告下载失败",
-    "reportSaved": "PDF报告已保存至: {path}"
+    "reportSaved": "PDF报告已保存至: {path}",
+    "verdictV2": {
+      "AUTHENTIC": "真实 (AUTHENTIC)",
+      "LIKELY_AUTHENTIC": "可能真实",
+      "INCONCLUSIVE": "无法判定",
+      "LIKELY_MANIPULATED": "可能被篡改",
+      "MANIPULATED": "已篡改"
+    },
+    "uncertainty": "不确定性",
+    "humanReview": "需要人工复核",
+    "cacheHit": "相同输入的确定性缓存结果"
   },
   "history": {
     "title": "分析历史",
