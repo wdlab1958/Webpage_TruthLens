@@ -1826,14 +1826,40 @@ async def run_adag_test(req: dict, background_tasks: BackgroundTasks):
     text_content = req.get("text_content")
     run_id = str(uuid.uuid4())
 
-    # 미디어 경로: 제공되지 않으면 가장 최근 업로드 파일 사용
-    if not media_path:
-        uploads = sorted(UPLOAD_DIR.glob("*.*"), key=lambda f: f.stat().st_mtime, reverse=True)
-        media_files = [f for f in uploads if f.suffix.lower() in (".mp4", ".avi", ".mov", ".jpg", ".png")]
-        media_path = str(media_files[0]) if media_files else None
+    # FIX-02 §3: 에이전트가 지원하는 미디어 타입에 맞는 입력만 고른다 (fail-closed).
+    from agents.adag_harness.base_agent import detect_media_type_from_path
+    _EXT_BY_TYPE = {"video": (".mp4", ".avi", ".mov", ".mkv", ".webm"),
+                    "image": (".jpg", ".jpeg", ".png", ".bmp", ".webp"),
+                    "text": (".txt", ".md")}
+    if mode == "composite":
+        wanted_types = ["video"]
+    else:
+        agent_obj = harness.agents.get(attack_type)
+        if not agent_obj:
+            raise HTTPException(404, f"Unknown attack_type '{attack_type}'. Available: {sorted(harness.agents)}")
+        wanted_types = list(agent_obj.media_types)
 
-    if not media_path and mode != "single":
-        raise HTTPException(400, "No media file available for testing")
+    if "text" in wanted_types and len(wanted_types) == 1:
+        if not text_content and not media_path:
+            raise HTTPException(400, {"error": "text_content_required",
+                                      "message": f"{attack_type} 는 텍스트 입력(text_content)이 필요합니다."})
+    elif media_path:
+        actual = detect_media_type_from_path(media_path)
+        if actual not in wanted_types:
+            raise HTTPException(415, {"error": "unsupported_media_type", "media_type": actual,
+                                      "supported": wanted_types,
+                                      "message": f"{attack_type} 는 {wanted_types} 만 지원합니다."})
+    else:
+        # 미디어 경로 미제공: 지원 타입의 가장 최근 업로드(테스트 산출물·ADAG 출력 제외) 사용
+        exts = tuple(e for t in wanted_types for e in _EXT_BY_TYPE.get(t, ()))
+        uploads = sorted((f for f in UPLOAD_DIR.glob("*.*") if f.is_file()),
+                         key=lambda f: f.stat().st_mtime, reverse=True)
+        media_files = [f for f in uploads if f.suffix.lower() in exts
+                       and not _is_test_media_name(f.name.split("_", 1)[-1])]
+        media_path = str(media_files[0]) if media_files else None
+        if not media_path:
+            raise HTTPException(400, {"error": "no_media_available",
+                                      "message": f"{wanted_types} 타입의 업로드 파일이 없습니다. media_path 를 지정하십시오."})
 
     payload = AttackPayload(
         media_path=media_path or "",

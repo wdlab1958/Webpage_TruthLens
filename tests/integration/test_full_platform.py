@@ -808,6 +808,45 @@ def test_h03_semantics():
     fp = d.get("fake_probability")
     assert fp is None or 0.01 <= fp <= 0.99, f"fake_probability={fp} not clipped"
 
+@test("FIX-01/03: ADAG results summary is fail-closed (no NaN, failed runs carry no evasion rate)")
+def test_adag_results_schema():
+    r = requests.get(f"{AI_CORE_URL}/ai/adag/results", timeout=15)
+    assert r.status_code == 200, f"Status {r.status_code}"
+    assert "NaN" not in r.text and "Infinity" not in r.text
+    d = r.json()
+    for k in ("results", "total", "summary"):
+        assert k in d, f"missing {k}"
+    s = d["summary"]
+    for k in ("total_tests", "evaluable_tests", "failed_tests", "evasion_count", "evasion_rate_pct", "most_vulnerable"):
+        assert k in s, f"summary missing {k}"
+    if s["evaluable_tests"] == 0:
+        assert s["evasion_rate_pct"] is None and s["most_vulnerable"] is None
+    else:
+        assert abs(s["evasion_rate_pct"] - s["evasion_count"] / s["evaluable_tests"] * 100) < 0.01
+    for run in d["results"]:
+        assert run["status"] in ("done", "partial", "failed", "error", "timeout", "pending")
+        ev = run.get("evaluation") or {}
+        if run["status"] in ("failed", "error", "timeout"):
+            assert ev.get("evaluable") is False, f"failed run {run['run_id']} evaluable"
+            assert "evasion_rate_pct" not in ev and "evasion_success" not in ev
+            assert run.get("adversarial_detection") in (None, {}), "failed run has adversarial verdict"
+
+@test("FIX-02: ADAG run rejects unsupported media type (fail-closed)")
+def test_adag_run_media_gate():
+    img = make_test_image_valid()
+    files = {"file": ("fix02_probe.png", img, "image/png")}
+    up = requests.post(f"{AI_CORE_URL}/detect/upload", files=files, timeout=120)
+    if up.status_code != 200:
+        return "SKIP"
+    # BiologicalSignalInjector supports only video → an explicit image path must be refused before running
+    uploads = requests.get(f"{AI_CORE_URL}/ai/detect/history", params={"include_test": 1, "limit": 1}, timeout=10)
+    r = requests.post(f"{AI_CORE_URL}/ai/adag/run", json={
+        "attack_type": "BiologicalSignalInjector", "media_path": "/tmp/does_not_matter.png"}, timeout=10)
+    assert r.status_code == 415, f"expected 415, got {r.status_code}: {r.text[:200]}"
+    assert "unsupported_media_type" in r.text
+    r2 = requests.post(f"{AI_CORE_URL}/ai/adag/run", json={"attack_type": "TextHumanizer"}, timeout=10)
+    assert r2.status_code == 400 and "text_content_required" in r2.text, r2.text[:200]
+
 @test("0-8: test-tagged history entries hidden by default")
 def test_08_hidden_test_entries():
     d = requests.get(f"{AI_CORE_URL}/ai/detect/history?limit=1", timeout=10).json()
@@ -904,6 +943,7 @@ def main():
             test_c01_no_token, test_c01_garbage_token, test_c01_lists_locked, test_c01_rbac_403,
             test_c01_register_role, test_c03_fail_closed, test_c04_modules, test_c05_vlm,
             test_c02_demo_flags, test_m02_no_abs_path, test_m07_no_fake_metrics, test_h03_semantics,
+            test_adag_results_schema, test_adag_run_media_gate,
             test_08_hidden_test_entries,
         ]),
         ("15. Error Handling", [
