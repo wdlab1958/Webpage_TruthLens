@@ -1,0 +1,9 @@
+........................................................................ [ 81%]
+................                                                         [100%]
+=============================== warnings summary ===============================
+services/ai-core/src/api/server.py:32
+  /home/ubuntu-02/ai_project/TruthLens/services/ai-core/tests/../src/api/server.py:32: UserWarning: WDLAB-LLMOps tracing disabled: ModuleNotFoundError("No module named 'wdlab_llmops'")
+    _warnings.warn(f"WDLAB-LLMOps tracing disabled: {_wdlab_exc!r}", stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+88 passed, 1 warning in 47.68s

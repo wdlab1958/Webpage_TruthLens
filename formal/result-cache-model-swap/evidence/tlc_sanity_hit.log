@@ -1,0 +1,103 @@
+TLC2 Version 2026.10.28.014557 (rev: 56d37a9)
+Running breadth-first search Model-Checking with fp 123 and seed -868802868987004222 with 4 workers on 28 cores with 27305MB heap and 64MB offheap memory [pid: 1045949] (Linux 6.14.0-37-generic amd64, Ubuntu 21.0.12.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/ubuntu-02/ai_project/TruthLens/formal/result-cache-model-swap/tla/Properties.tla
+Parsing file /home/ubuntu-02/ai_project/TruthLens/formal/result-cache-model-swap/tla/Spec.tla
+Parsing file /tmp/tlc-5956657713360063082/_TLCTrace.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file /tmp/tlc-5956657713360063082/Integers.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Parsing file /tmp/tlc-5956657713360063082/FiniteSets.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /tmp/tlc-5956657713360063082/Naturals.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /tmp/tlc-5956657713360063082/Sequences.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /tmp/tlc-5956657713360063082/TLC.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /tmp/tlc-5956657713360063082/TLCExt.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module Spec
+Semantic processing of module TLC
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module Properties
+Linting of module Spec
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module Properties
+Starting... (2026-10-29 15:12:52)
+Computing initial states...
+Finished computing initial states: 2 distinct states generated at 2026-10-29 15:12:53.
+Error: Invariant SanityNoHit is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ active = v1
+/\ gen = 0
+/\ pc = (w1 :> "idle" @@ w2 :> "idle")
+/\ snap = (w1 :> None @@ w2 :> None)
+/\ used = (w1 :> {} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 2: <Swap line 157, col 5 to line 161, col 82 of module Spec>
+/\ active = v2
+/\ gen = 1
+/\ pc = (w1 :> "idle" @@ w2 :> "idle")
+/\ snap = (w1 :> None @@ w2 :> None)
+/\ used = (w1 :> {} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 3: <StartMiss(w1) line 98, col 5 to line 106, col 56 of module Spec>
+/\ active = v2
+/\ gen = 1
+/\ pc = (w1 :> "infer" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 4: <Infer(w1) line 113, col 5 to line 117, col 85 of module Spec>
+/\ active = v2
+/\ gen = 1
+/\ pc = (w1 :> "infer" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 5: <Infer(w1) line 113, col 5 to line 117, col 85 of module Spec>
+/\ active = v2
+/\ gen = 1
+/\ pc = (w1 :> "put" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 6: <PutCached(w1) line 126, col 5 to line 131, col 81 of module Spec>
+/\ active = v2
+/\ gen = 1
+/\ pc = (w1 :> "done" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> {v2})
+/\ returned = (w1 :> {v2} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 7: <StartHit(w2) line 84, col 5 to line 93, col 46 of module Spec>
+/\ active = v2
+/\ gen = 1
+/\ pc = (w1 :> "done" @@ w2 :> "done")
+/\ snap = (w1 :> v2 @@ w2 :> v2)
+/\ used = (w1 :> {v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> {v2})
+/\ returned = (w1 :> {v2} @@ w2 :> {v2})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+
+386 states generated, 312 distinct states found, 158 states left on queue.
+The depth of the complete state graph search is 7.
+Finished in 00s at (2026-10-29 15:12:53)
+Trace exploration spec path: ./Properties_TTrace_1793254372.tla

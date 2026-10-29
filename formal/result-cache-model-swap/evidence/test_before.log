@@ -1,0 +1,96 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.0.2, pluggy-1.6.0 -- /home/ubuntu-02/ai_project/TruthLens/venv/bin/python
+rootdir: /home/ubuntu-02/ai_project/TruthLens
+plugins: langsmith-0.6.4, anyio-4.12.1
+collecting ... collected 2 items
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap FAILED [ 50%]
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_symptom_reverted_config_is_served_the_other_models_verdict FAILED [100%]
+
+=================================== FAILURES ===================================
+____________ test_F1_cache_label_faithful_under_mid_run_model_swap _____________
+services/ai-core/tests/test_result_cache_model_swap.py:164: in test_F1_cache_label_faithful_under_mid_run_model_swap
+    assert used and all(u == cached["model_versions"] for u in used), (
+E   AssertionError: CacheLabelFaithful violated: cache[255862ac7cce] is labelled {'llm_korean': 'qwen2.5:7b', 'llm_primary': 'gemma3:latest', 'llm_fast': 'gemma3:latest', 'vlm_primary': 'gemma3:4b', 'vlm_high_precision': 'gemma3:4b', 'vlm_fast': 'gemma3:4b', 'inference_engine': 'ollama'} but was produced by [{'llm_korean': 'qwen2.5:7b', 'llm_primary': 'gemma3:latest', 'llm_fast': 'gemma3:latest', 'vlm_primary': 'gemma3:4b', 'vlm_high_precision': 'gemma3:4b', 'vlm_fast': 'gemma3:4b', 'inference_engine': 'ollama'}, {'llm_korean': 'qwen2.5:7b', 'llm_primary': 'qwen2.5:7b', 'llm_fast': 'qwen2.5:7b', 'vlm_primary': 'llava:7b', 'vlm_high_precision': 'llava:7b', 'vlm_fast': 'llava:7b', 'inference_engine': 'ollama'}] (verdict=FAKE)
+E   assert ([{'inference_engine': 'ollama', 'llm_fast': 'gemma3:latest', 'llm_korean': 'qwen2.5:7b', 'llm_primary': 'gemma3:latest', ...}, {'inference_engine': 'ollama', 'llm_fast': 'qwen2.5:7b', 'llm_korean': 'qwen2.5:7b', 'llm_primary': 'qwen2.5:7b', ...}] and False)
+E    +  where False = all(<generator object test_F1_cache_label_faithful_under_mid_run_model_swap.<locals>.<genexpr> at 0x78322a8ddee0>)
+---------------------------- Captured stderr setup -----------------------------
+[33mChecking connectivity to the model hosters, this may take a while. To bypass this check, set `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK` to `True`.[0m
+2026-10-29 15:14:41.500 | WARNING  | detectors.text.ocr_analyzer:<module>:21 - PaddleOCR not installed. OCR features will be limited.
+2026-10-29 15:14:41.500 | WARNING  | detectors.text.text_forensics:<module>:19 - Transformers not installed. AI text detection will be limited.
+2026-10-29 15:14:41.583 | INFO     | core.ontology_validator:<module>:25 - owlready2 not installed — ontology validator will use rule-based fallback
+2026-10-29 15:14:42.222 | INFO     | agents.crewai_verdict:<module>:22 - CrewAI loaded successfully
+2026-10-29 15:14:42.524 | INFO     | agents.autogen_debate:<module>:25 - AutoGen (autogen) loaded successfully
+2026-10-29 15:14:42.526 | WARNING  | detectors.tgd_enhanced_detector:<module>:42 - timm not available — ViT backbone disabled, using fallback
+2026-10-29 15:14:42.526 | INFO     | detectors.tgd_enhanced_detector:<module>:50 - Qdrant client not available — vector DB search disabled
+2026-10-29 15:14:42.527 | WARNING  | agents.dspy_optimizer:<module>:35 - DSPy not available - prompt optimization disabled
+2026-10-29 15:14:42.528 | WARNING  | agents.threat_knowledge_rag:<module>:55 - LlamaIndex not available - threat knowledge RAG will use fallback mode
+2026-10-29 15:14:42.528 | INFO     | agents.threat_knowledge_rag:<module>:60 - ChromaDB loaded successfully for threat knowledge RAG
+2026-10-29 15:14:42.528 | WARNING  | agents.threat_knowledge_rag:<module>:69 - llama-index-vector-stores-chroma not available
+2026-10-29 15:14:42.602 | INFO     | core.ollama_client:_load_config:53 - Loaded model config: ['ollama', 'llm', 'vlm', 'embedding']
+2026-10-29 15:14:42.602 | INFO     | core.inference_client:__init__:102 - OllamaProvider initialized: http://localhost:11434
+2026-10-29 15:14:42.602 | INFO     | core.inference_client:get_inference_provider:432 - Inference provider initialized: ollama
+2026-10-29 15:14:42.602 | INFO     | core.ollama_client:__init__:42 - InferenceModelManager initialized: engine=ollama, config=/tmp/pytest-of-ubuntu-02/pytest-65/test_F1_cache_label_faithful_u0/ollama_models.yaml
+2026-10-29 15:14:42.622 | INFO     | agents.langgraph_orchestrator:__init__:2090 - TruthLens DeepFake Detector initialized (checkpoint=False, hitl=False)
+2026-10-29 15:14:42.622 | INFO     | agents.langgraph_orchestrator:__init__:2093 - Multi-Agent Frameworks: DSPy=False, LlamaIndex=False, Handoff=True, StructuredOutput=True, A2A=True
+----------------------------- Captured stderr call -----------------------------
+2026-10-29 15:14:42.622 | INFO     | agents.langgraph_orchestrator:detect:2189 - Starting detection: /tmp/pytest-of-ubuntu-02/pytest-65/test_F1_cache_label_faithful_u0/clip.mp4 (type: video)
+2026-10-29 15:14:42.622 | INFO     | agents.langgraph_orchestrator:detect:2192 - Detection options: {} (mode=standard)
+2026-10-29 15:14:42.623 | INFO     | core.ollama_client:save_config:300 - Config saved to /tmp/pytest-of-ubuntu-02/pytest-65/test_F1_cache_label_faithful_u0/ollama_models.yaml
+2026-10-29 15:14:42.624 | INFO     | core.ollama_client:_load_config:53 - Loaded model config: ['ollama', 'llm', 'vlm', 'embedding']
+2026-10-29 15:14:42.624 | INFO     | core.ollama_client:reload_models:312 - Model configuration reloaded [ollama]
+______ test_F1_symptom_reverted_config_is_served_the_other_models_verdict ______
+services/ai-core/tests/test_result_cache_model_swap.py:192: in test_F1_symptom_reverted_config_is_served_the_other_models_verdict
+    assert second["verdict"] == "REAL", (
+E   AssertionError: poisoned cache: cache_hit=True verdict=FAKE (first run: verdict=FAKE, label=gemma3:4b)
+E   assert 'FAKE' == 'REAL'
+E     
+E     - REAL
+E     + FAKE
+---------------------------- Captured stderr setup -----------------------------
+2026-10-29 15:14:42.630 | INFO     | core.ollama_client:_load_config:53 - Loaded model config: ['ollama', 'llm', 'vlm', 'embedding']
+2026-10-29 15:14:42.630 | INFO     | core.ollama_client:__init__:42 - InferenceModelManager initialized: engine=ollama, config=/tmp/pytest-of-ubuntu-02/pytest-65/test_F1_symptom_reverted_confi0/ollama_models.yaml
+2026-10-29 15:14:42.649 | INFO     | agents.langgraph_orchestrator:__init__:2090 - TruthLens DeepFake Detector initialized (checkpoint=False, hitl=False)
+2026-10-29 15:14:42.649 | INFO     | agents.langgraph_orchestrator:__init__:2093 - Multi-Agent Frameworks: DSPy=False, LlamaIndex=False, Handoff=True, StructuredOutput=True, A2A=True
+----------------------------- Captured stderr call -----------------------------
+2026-10-29 15:14:42.650 | INFO     | agents.langgraph_orchestrator:detect:2189 - Starting detection: /tmp/pytest-of-ubuntu-02/pytest-65/test_F1_symptom_reverted_confi0/clip.mp4 (type: video)
+2026-10-29 15:14:42.650 | INFO     | agents.langgraph_orchestrator:detect:2192 - Detection options: {} (mode=standard)
+2026-10-29 15:14:42.651 | INFO     | core.ollama_client:save_config:300 - Config saved to /tmp/pytest-of-ubuntu-02/pytest-65/test_F1_symptom_reverted_confi0/ollama_models.yaml
+2026-10-29 15:14:42.652 | INFO     | core.ollama_client:_load_config:53 - Loaded model config: ['ollama', 'llm', 'vlm', 'embedding']
+2026-10-29 15:14:42.652 | INFO     | core.ollama_client:reload_models:312 - Model configuration reloaded [ollama]
+2026-10-29 15:14:42.653 | INFO     | core.ollama_client:save_config:300 - Config saved to /tmp/pytest-of-ubuntu-02/pytest-65/test_F1_symptom_reverted_confi0/ollama_models.yaml
+2026-10-29 15:14:42.654 | INFO     | core.ollama_client:_load_config:53 - Loaded model config: ['ollama', 'llm', 'vlm', 'embedding']
+2026-10-29 15:14:42.654 | INFO     | core.ollama_client:reload_models:312 - Model configuration reloaded [ollama]
+2026-10-29 15:14:42.654 | INFO     | agents.langgraph_orchestrator:detect:2189 - Starting detection: /tmp/pytest-of-ubuntu-02/pytest-65/test_F1_symptom_reverted_confi0/clip.mp4 (type: video)
+2026-10-29 15:14:42.654 | INFO     | agents.langgraph_orchestrator:detect:2192 - Detection options: {} (mode=standard)
+2026-10-29 15:14:42.655 | INFO     | agents.langgraph_orchestrator:detect:2202 - Result cache HIT 255862ac7cce (sha256=f5a5fd42d16a, pipeline=2.1.0-phase1) — returning identical result
+--------------------------- Captured stderr teardown ---------------------------
+2026-10-29 15:14:42.671 | INFO     | api.server:_load_admin_db:329 - Admin DB loaded: 38 users, 25 orgs, 2 keys
+=============================== warnings summary ===============================
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  <frozen importlib._bootstrap>:488: DeprecationWarning: Type google._upb._message.MessageMapContainer uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14.
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  <frozen importlib._bootstrap>:488: DeprecationWarning: Type google._upb._message.ScalarMapContainer uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14.
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  /home/ubuntu-02/ai_project/TruthLens/venv/lib/python3.12/site-packages/resemblyzer/audio.py:1: DeprecationWarning: Please import `binary_dilation` from the `scipy.ndimage` namespace; the `scipy.ndimage.morphology` namespace is deprecated and will be removed in SciPy 2.0.0.
+    from scipy.ndimage.morphology import binary_dilation
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  /home/ubuntu-02/ai_project/TruthLens/venv/lib/python3.12/site-packages/webrtcvad.py:1: DeprecationWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html
+    import pkg_resources
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  /home/ubuntu-02/ai_project/TruthLens/venv/lib/python3.12/site-packages/flaml/__init__.py:20: UserWarning: flaml.automl is not available. Please install flaml[automl] to enable AutoML functionalities.
+    warnings.warn("flaml.automl is not available. Please install flaml[automl] to enable AutoML functionalities.")
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_symptom_reverted_config_is_served_the_other_models_verdict
+  /home/ubuntu-02/ai_project/TruthLens/services/ai-core/tests/../src/api/server.py:32: UserWarning: WDLAB-LLMOps tracing disabled: ModuleNotFoundError("No module named 'wdlab_llmops'")
+    _warnings.warn(f"WDLAB-LLMOps tracing disabled: {_wdlab_exc!r}", stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+FAILED services/ai-core/tests/test_result_cache_model_swap.py::test_F1_symptom_reverted_config_is_served_the_other_models_verdict
+======================== 2 failed, 6 warnings in 7.21s =========================

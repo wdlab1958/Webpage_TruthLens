@@ -1,0 +1,7 @@
+proof-skills = 0.1.1
+tla2tools    = v1.8.0 (TLC 2026.10.28)
+java         = OpenJDK 21.0.12.1
+lean         = not installed
+model        = claude-fable-5-1
+python       = 3.12.3 (venv/, pytest 9.0.2)
+standard     = WDLAB-STD-VERIFY-001 v1.0 (2026-10-29)

@@ -14,7 +14,8 @@
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
 ![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-187%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--10--15-green.svg)
+![Updated](https://img.shields.io/badge/updated-2026--10--29-green.svg)
+![Formal](https://img.shields.io/badge/Formal%20Verification-TLA%2B%20L2%20FIXED-0A7E8C.svg)
 ![FaceMesh](https://img.shields.io/badge/FaceMesh-468%20Landmarks-00BCD4.svg)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20API-4285F4.svg)
 ![DnCNN](https://img.shields.io/badge/DnCNN-Phase%201%2B2-00C853.svg)
@@ -43,13 +44,31 @@
 **WDLAB@2023-2026 Co., Ltd.  |  AI/ML/AX Research Division**
 **Research Director: Brian Lee  |  Investigator: Younghune Han**
 
-**2026-10-15 | Brian Lee@WDLAB2023-2026**
+**2026-10-29 | Brian Lee@WDLAB2023-2026**
 
 </div>
 
 ---
 
-## 최근 업데이트 (2026-10-15 기준)
+## 🔬 형식 검증 (Formal Verification) — Oct.29, 2026
+
+| 항목 | 내용 |
+|---|---|
+| 적용 표준 | **WDLAB-STD-VERIFY-001 v1.0** (Unified Proof-Skills Standard, 2026-10-29) — W1 Bug hunt, proof-skills 0.1.1 / TLA+ TLC 2026.10.28 |
+| concern | `result-cache-model-swap` — 분석 진행 중 `PUT /ai/ollama/config`로 LLM/VLM 모델을 교체하면, 교체 **전** `model_versions` 라벨로 계산된 결정론 캐시 키에 교체 **후**(또는 혼합) 모델이 만든 판정이 저장·감사기록되는 경합 |
+| 판정 | **FIXED** (F1) · 달성 레벨 **L2** (TLA+ BOUNDED-PASS) · 경계 `Workers=2, Versions=2, MaxSwaps=2, NumCalls=2` → 15,856 distinct states, depth 23 · 신뢰 기반: TLC 2026.10.28 + 추상화(모델버전 dict→라벨 1개, 캐시=원자 레지스터, 판정=사용 모델버전의 함수; `formal/result-cache-model-swap/SCOPE.md`) |
+| 수정 | `core/ollama_client.py` `reload_generation` 펜스 + `core/versioning.py` `model_generation()` + `agents/langgraph_orchestrator.py::detect()` 가 `ainvoke` 후 모델버전/세대를 재확인해 바뀌었으면 **캐시에 쓰지 않고** `model_swap_during_run=true` 플래그 (3파일 +33/−2). 재현 테스트 `services/ai-core/tests/test_result_cache_model_swap.py` (수정 전 2 FAIL → 수정 후 2 PASS, 관련 기존 테스트 88 PASS) |
+| 미해결(HITL) | F2: 교체 감지 시 결과를 재실행/중단/HITL 큐로 보낼지는 설계 결정 → 보류. F3·F4: Celery `FAILED→DONE` 재시도 전이, `result_cache` 비원자 디스크 쓰기 — 부수 관찰만 기록 |
+| 실행 | `TLC_WORKERS=4 ./formal/run_all.sh` (5 config 기대값 단언) · `venv/bin/python -m pytest services/ai-core/tests/test_result_cache_model_swap.py -v` |
+| 산출물 | `formal/` (CANDIDATES, SCOPE, CORRESPONDENCE, Spec/Properties.tla, 5 cfg, evidence/, findings.json) · 보고서 `formal/reports/2026-10-29-result-cache-model-swap.md` / `~/ai_project/Proof-Skills/TruthLens_ProofSkills_Report_2026-10-29.docx` |
+
+> "검증됨"은 위 **레벨 + 경계 + 신뢰 기반**과 함께만 유효하다 (표준 §16).
+
+---
+
+## 최근 업데이트 (2026-10-29 기준)
+
+### 2026-10-29 — 형식 검증 1차 사이클 (`formal/`), 결과 캐시 모델 교체 경합 F1 수정 — 위 "형식 검증" 섹션 참조
 
 ### 2026-10-15 — WDLAB-LLMOps 트레이싱 연동 + 풀스택 런처 `Run-truthlens.sh` + 프로덕션 정적 서버 `serve.mjs` (워킹트리 변경, 미커밋)
 

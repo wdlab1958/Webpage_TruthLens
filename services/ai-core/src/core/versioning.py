@@ -78,6 +78,19 @@ def model_versions() -> Dict[str, str]:
         return {}
 
 
+def model_generation() -> int:
+    """Reload generation of the shared model manager (bumped by reload_models()).
+
+    F1 (formal/result-cache-model-swap): compared before/after a detection run so that a
+    model swap landing between two awaits is detected even if the swap is A→B→A.
+    """
+    try:
+        from core.ollama_client import get_ollama_manager
+        return int(getattr(get_ollama_manager(), "reload_generation", 0))
+    except Exception:
+        return 0
+
+
 def result_cache_key(media_sha256: str, mv: Optional[Dict[str, str]] = None,
                      cfg: Optional[str] = None) -> str:
     mv = mv if mv is not None else model_versions()

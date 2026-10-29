@@ -1,0 +1,34 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.0.2, pluggy-1.6.0 -- /home/ubuntu-02/ai_project/TruthLens/venv/bin/python
+rootdir: /home/ubuntu-02/ai_project/TruthLens
+plugins: langsmith-0.6.4, anyio-4.12.1
+collecting ... collected 2 items
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap PASSED [ 50%]
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_symptom_reverted_config_is_served_the_other_models_verdict PASSED [100%]
+
+=============================== warnings summary ===============================
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  <frozen importlib._bootstrap>:488: DeprecationWarning: Type google._upb._message.MessageMapContainer uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14.
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  <frozen importlib._bootstrap>:488: DeprecationWarning: Type google._upb._message.ScalarMapContainer uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14.
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  /home/ubuntu-02/ai_project/TruthLens/venv/lib/python3.12/site-packages/resemblyzer/audio.py:1: DeprecationWarning: Please import `binary_dilation` from the `scipy.ndimage` namespace; the `scipy.ndimage.morphology` namespace is deprecated and will be removed in SciPy 2.0.0.
+    from scipy.ndimage.morphology import binary_dilation
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  /home/ubuntu-02/ai_project/TruthLens/venv/lib/python3.12/site-packages/webrtcvad.py:1: DeprecationWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html
+    import pkg_resources
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap
+  /home/ubuntu-02/ai_project/TruthLens/venv/lib/python3.12/site-packages/flaml/__init__.py:20: UserWarning: flaml.automl is not available. Please install flaml[automl] to enable AutoML functionalities.
+    warnings.warn("flaml.automl is not available. Please install flaml[automl] to enable AutoML functionalities.")
+
+services/ai-core/tests/test_result_cache_model_swap.py::test_F1_symptom_reverted_config_is_served_the_other_models_verdict
+  /home/ubuntu-02/ai_project/TruthLens/services/ai-core/tests/../src/api/server.py:32: UserWarning: WDLAB-LLMOps tracing disabled: ModuleNotFoundError("No module named 'wdlab_llmops'")
+    _warnings.warn(f"WDLAB-LLMOps tracing disabled: {_wdlab_exc!r}", stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 2 passed, 6 warnings in 5.56s =========================

@@ -34,6 +34,10 @@ class OllamaModelManager:
         self.config_path = config_p
         self.config = self._load_config()
         self.models_cache: Dict[str, Any] = {}
+        # F1 (formal/result-cache-model-swap): fencing token bumped on every reload_models();
+        # detect() compares it before/after the pipeline so a swap mid-run cannot be cached
+        # under the pre-swap model_versions label.
+        self.reload_generation: int = 0
 
         # Initialize inference provider
         self._provider = get_inference_provider()
@@ -307,6 +311,7 @@ class OllamaModelManager:
         """Clear model cache and reload configuration from disk."""
         self.models_cache.clear()
         self.config = self._load_config()
+        self.reload_generation += 1
         # Refresh provider reference
         self._provider = get_inference_provider()
         logger.info(f"Model configuration reloaded [{get_current_engine()}]")

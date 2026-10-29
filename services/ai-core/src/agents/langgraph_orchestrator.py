@@ -67,7 +67,7 @@ from core.module_result import (normalize_module_result, renormalize_weights, de
                                 evidence_from_ok_modules, clip_prob, STATUS_OK, STATUS_INSUFFICIENT)
 from core.versioning import (PIPELINE_VERSION, FUSION_BASE_WEIGHTS, VERDICT_THRESHOLDS,
                              sha256_file, config_hash as _config_hash, model_versions as _model_versions,
-                             result_cache_key)
+                             model_generation as _model_generation, result_cache_key)
 from core import result_cache as _result_cache
 import os as _os
 from core.audit_logger import get_audit_logger
@@ -2194,6 +2194,7 @@ class TruthLensDeepfakeDetector:
             # Phase 1-3: content hash → deterministic thread id + result cache key
             input_sha256 = sha256_file(media_path)
             _mv = _model_versions()
+            _gen0 = _model_generation()  # F1: fencing token for the cache put below
             _cfg = _config_hash()
             cache_key = result_cache_key(input_sha256, _mv, _cfg)
             if not _options.get("force_reanalyze") and _result_cache.enabled():
@@ -2307,7 +2308,19 @@ class TruthLensDeepfakeDetector:
                 "crewai_verdict": final_state.get("crewai_verdict"),
                 "errors": final_state.get("errors", [])
             })
-            if _result_cache.enabled():
+            # F1 (formal/result-cache-model-swap): the nodes above fetched their LLM/VLM from the
+            # shared OllamaModelManager at call time, while _mv was snapshotted before the first
+            # await. If PUT /ai/ollama/config (save_config + reload_models) landed in between, the
+            # result was produced by a different or mixed model set and must not be stored under
+            # the pre-swap model_versions label (docs/VERDICT_SEMANTICS.md §6 cache key contract).
+            _mv_end = _model_versions()
+            _swap_during_run = (_mv_end != _mv) or (_model_generation() != _gen0)
+            _out["model_swap_during_run"] = _swap_during_run
+            if _swap_during_run:
+                _out["model_versions_at_end"] = _mv_end
+                logger.warning(f"Model configuration changed during detection {input_sha256[:12]} "
+                               f"({_mv} → {_mv_end}); result NOT cached under {cache_key[:12]}")
+            elif _result_cache.enabled():
                 _result_cache.put(cache_key, _out)
             return _out
 

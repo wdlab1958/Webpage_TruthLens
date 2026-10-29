@@ -1,0 +1,197 @@
+TLC2 Version 2026.10.28.014557 (rev: 56d37a9)
+Running breadth-first search Model-Checking with fp 59 and seed 575107693916530074 with 4 workers on 28 cores with 27305MB heap and 64MB offheap memory [pid: 1046306] (Linux 6.14.0-37-generic amd64, Ubuntu 21.0.12.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/ubuntu-02/ai_project/TruthLens/formal/result-cache-model-swap/tla/Properties.tla
+Parsing file /home/ubuntu-02/ai_project/TruthLens/formal/result-cache-model-swap/tla/Spec.tla
+Parsing file /tmp/tlc-1895568636859791753/_TLCTrace.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file /tmp/tlc-1895568636859791753/Integers.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Parsing file /tmp/tlc-1895568636859791753/FiniteSets.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /tmp/tlc-1895568636859791753/Naturals.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /tmp/tlc-1895568636859791753/Sequences.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /tmp/tlc-1895568636859791753/TLC.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /tmp/tlc-1895568636859791753/TLCExt.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module Spec
+Semantic processing of module TLC
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module Properties
+Linting of module Spec
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module Properties
+Starting... (2026-10-29 15:12:54)
+Computing initial states...
+Finished computing initial states: 2 distinct states generated at 2026-10-29 15:12:54.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.6E-11
+The coverage statistics at 2026-10-29 15:12:54 (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<flagged line 43, col 5 to line 43, col 11 of module Spec>: 4
+<returned line 41, col 5 to line 41, col 12 of module Spec>: 16
+<gen line 33, col 5 to line 33, col 7 of module Spec>: 3
+<swaps line 34, col 5 to line 34, col 9 of module Spec>: 3
+<used line 38, col 5 to line 38, col 8 of module Spec>: 16
+<active line 32, col 5 to line 32, col 10 of module Spec>: 2
+<cache line 40, col 5 to line 40, col 9 of module Spec>: 4
+<calls line 39, col 5 to line 39, col 9 of module Spec>: 9
+<pc line 35, col 5 to line 35, col 6 of module Spec>: 16
+<snap line 36, col 5 to line 36, col 8 of module Spec>: 9
+<hit line 42, col 5 to line 42, col 7 of module Spec>: 4
+<snapGen line 37, col 5 to line 37, col 11 of module Spec>: 9
+<Init line 63, col 1 to line 63, col 4 of module Spec>: 2:2
+  line 64, col 8 to line 64, col 26 of module Spec: 1
+  line 67, col 13 to line 67, col 38 of module Spec: 2:4
+  |line 67, col 20 to line 67, col 26 of module Spec: 2
+  line 68, col 15 to line 68, col 38 of module Spec: 2:4
+  |line 68, col 34 to line 68, col 37 of module Spec: 4
+  |line 68, col 22 to line 68, col 28 of module Spec: 2
+  line 69, col 18 to line 69, col 38 of module Spec: 2:4
+  |line 69, col 25 to line 69, col 31 of module Spec: 2
+  line 70, col 15 to line 70, col 36 of module Spec: 2:4
+  |line 70, col 34 to line 70, col 35 of module Spec: 4:552
+  |line 70, col 22 to line 70, col 28 of module Spec: 2
+  line 71, col 16 to line 71, col 36 of module Spec: 2:4
+  |line 71, col 23 to line 71, col 29 of module Spec: 2
+  line 72, col 16 to line 72, col 40 of module Spec: 2:4
+  |line 72, col 36 to line 72, col 39 of module Spec: 4
+  |line 72, col 23 to line 72, col 30 of module Spec: 2
+  line 73, col 19 to line 73, col 40 of module Spec: 2:4
+  |line 73, col 38 to line 73, col 39 of module Spec: 4:7248
+  |line 73, col 26 to line 73, col 32 of module Spec: 2
+  line 74, col 14 to line 74, col 38 of module Spec: 2:4
+  |line 74, col 33 to line 74, col 37 of module Spec: 4
+  |line 74, col 21 to line 74, col 27 of module Spec: 2
+  line 75, col 8 to line 75, col 42 of module Spec: 2
+  |line 75, col 18 to line 75, col 42 of module Spec: 2:4
+  ||line 75, col 37 to line 75, col 41 of module Spec: 4
+  ||line 75, col 25 to line 75, col 31 of module Spec: 2
+<StartHit line 83, col 1 to line 83, col 11 of module Spec>: 593:3780
+  line 84, col 8 to line 84, col 21 of module Spec: 35492
+  |line 84, col 8 to line 84, col 12 of module Spec: 31712
+  line 84, col 26 to line 84, col 45 of module Spec: 10528
+  |line 84, col 26 to line 84, col 38 of module Spec: 6748
+  |line 84, col 42 to line 84, col 45 of module Spec: 6748
+  line 85, col 8 to line 85, col 42 of module Spec: 3780
+  line 86, col 8 to line 86, col 45 of module Spec: 3780
+  line 87, col 8 to line 87, col 38 of module Spec: 3780
+  |line 87, col 16 to line 87, col 38 of module Spec: 3780
+  ||line 87, col 17 to line 87, col 20 of module Spec: 3780
+  ||line 87, col 29 to line 87, col 37 of module Spec: 3780
+  ||line 87, col 36 to line 87, col 37 of module Spec: 3780:3216
+  line 88, col 8 to line 88, col 39 of module Spec: 3780
+  line 89, col 8 to line 89, col 57 of module Spec: 3780
+  line 90, col 8 to line 90, col 38 of module Spec: 3780
+  line 91, col 8 to line 91, col 47 of module Spec: 3780
+  line 92, col 8 to line 92, col 38 of module Spec: 3780
+  line 93, col 8 to line 93, col 46 of module Spec: 3780
+<StartMiss line 97, col 1 to line 97, col 12 of module Spec>: 1191:2968
+  line 98, col 8 to line 98, col 21 of module Spec: 34680
+  |line 98, col 8 to line 98, col 12 of module Spec: 31712
+  line 98, col 26 to line 98, col 45 of module Spec: 9716
+  |line 98, col 26 to line 98, col 38 of module Spec: 6748
+  |line 98, col 42 to line 98, col 45 of module Spec: 6748
+  line 99, col 8 to line 99, col 42 of module Spec: 2968
+  line 100, col 8 to line 100, col 45 of module Spec: 2968
+  line 101, col 8 to line 101, col 38 of module Spec: 2968
+  |line 101, col 16 to line 101, col 38 of module Spec: 2968
+  ||line 101, col 17 to line 101, col 20 of module Spec: 2968
+  ||line 101, col 29 to line 101, col 37 of module Spec: 2968
+  ||line 101, col 36 to line 101, col 37 of module Spec: 2968:4172
+  line 102, col 8 to line 102, col 39 of module Spec: 2968
+  line 103, col 8 to line 103, col 39 of module Spec: 2968
+  line 104, col 8 to line 104, col 47 of module Spec: 2968
+  line 105, col 8 to line 105, col 39 of module Spec: 2968
+  line 106, col 8 to line 106, col 56 of module Spec: 2968
+<Infer line 112, col 1 to line 112, col 8 of module Spec>: 6410:10428
+  line 113, col 8 to line 113, col 22 of module Spec: 42140
+  |line 113, col 8 to line 113, col 12 of module Spec: 31712
+  line 113, col 27 to line 113, col 45 of module Spec: 10428
+  line 114, col 8 to line 114, col 57 of module Spec: 10428
+  |line 114, col 16 to line 114, col 57 of module Spec: 10428
+  ||line 114, col 17 to line 114, col 20 of module Spec: 10428
+  ||line 114, col 29 to line 114, col 56 of module Spec: 10428
+  ||line 114, col 36 to line 114, col 56 of module Spec: 10428
+  |||line 114, col 36 to line 114, col 42 of module Spec: 10428
+  |||line 114, col 49 to line 114, col 56 of module Spec: 10428:25024
+  ||||line 114, col 50 to line 114, col 55 of module Spec: 10428
+  line 115, col 8 to line 115, col 50 of module Spec: 10428
+  line 116, col 8 to line 116, col 84 of module Spec: 10428
+  line 117, col 8 to line 117, col 85 of module Spec: 10428
+<PutCached line 125, col 1 to line 125, col 12 of module Spec>: 540:2088
+  line 126, col 8 to line 126, col 20 of module Spec: 33800
+  |line 126, col 8 to line 126, col 12 of module Spec: 31712
+  line 127, col 8 to line 127, col 42 of module Spec: 10428
+  |line 127, col 10 to line 127, col 41 of module Spec: 8340
+  line 128, col 8 to line 128, col 51 of module Spec: 2088
+  line 129, col 8 to line 129, col 51 of module Spec: 2088
+  line 130, col 8 to line 130, col 38 of module Spec: 2088
+  line 131, col 8 to line 131, col 81 of module Spec: 2088
+<PutSkipped line 135, col 1 to line 135, col 13 of module Spec>: 1721:6252
+  line 136, col 8 to line 136, col 20 of module Spec: 37964
+  |line 136, col 8 to line 136, col 12 of module Spec: 31712
+  line 137, col 8 to line 137, col 20 of module Spec: 6252
+  line 121, col 20 to line 121, col 35 of module Spec: 14592
+  |line 121, col 20 to line 121, col 22 of module Spec: 8340
+  |line 121, col 26 to line 121, col 35 of module Spec: 8340
+  line 137, col 38 to line 137, col 38 of module Spec: 8340
+  line 138, col 8 to line 138, col 51 of module Spec: 6252
+  line 139, col 8 to line 139, col 46 of module Spec: 6252
+  line 140, col 8 to line 140, col 38 of module Spec: 6252
+  line 141, col 8 to line 141, col 79 of module Spec: 6252
+<Restart line 145, col 1 to line 145, col 10 of module Spec>: 3684:6196
+  line 146, col 8 to line 146, col 21 of module Spec: 37908
+  |line 146, col 8 to line 146, col 12 of module Spec: 31712
+  line 147, col 8 to line 147, col 38 of module Spec: 6196
+  line 148, col 8 to line 148, col 98 of module Spec: 6196
+<Swap line 156, col 1 to line 156, col 4 of module Spec>: 1715:3020
+  line 157, col 8 to line 157, col 23 of module Spec: 3020
+  |line 157, col 8 to line 157, col 12 of module Spec: 15856
+  |line 157, col 16 to line 157, col 23 of module Spec: 15856
+  line 158, col 8 to line 158, col 49 of module Spec: 3020
+  line 159, col 8 to line 159, col 21 of module Spec: 3020
+  line 160, col 8 to line 160, col 25 of module Spec: 3020
+  line 161, col 8 to line 161, col 82 of module Spec: 3020
+<TypeOK line 49, col 1 to line 49, col 6 of module Spec>
+  line 50, col 5 to line 61, col 39 of module Spec: 15856
+  |line 50, col 8 to line 50, col 26 of module Spec: 15856
+  |line 51, col 8 to line 51, col 26 of module Spec: 15856
+  |line 52, col 8 to line 52, col 28 of module Spec: 15856
+  |line 53, col 8 to line 53, col 30 of module Spec: 15856
+  |line 54, col 8 to line 54, col 49 of module Spec: 15856
+  ||line 54, col 8 to line 54, col 11 of module Spec: 15856
+  ||line 54, col 17 to line 54, col 49 of module Spec: 15856
+  |||line 54, col 18 to line 54, col 24 of module Spec: 15856
+  |||line 54, col 29 to line 54, col 48 of module Spec: 15856
+  ||||line 54, col 29 to line 54, col 36 of module Spec: 15856
+  ||||line 54, col 43 to line 54, col 48 of module Spec: 15856:31712
+  |||||line 54, col 44 to line 54, col 47 of module Spec: 15856
+  |line 55, col 8 to line 55, col 43 of module Spec: 15856
+  |line 56, col 8 to line 56, col 44 of module Spec: 15856
+  |line 57, col 8 to line 57, col 41 of module Spec: 15856
+  |line 58, col 8 to line 58, col 60 of module Spec: 15856
+  |line 59, col 8 to line 59, col 48 of module Spec: 15856
+  |line 60, col 8 to line 60, col 35 of module Spec: 15856
+  |line 61, col 8 to line 61, col 39 of module Spec: 15856
+<CacheLabelFaithful line 15, col 1 to line 15, col 18 of module Properties>
+  line 16, col 5 to line 16, col 57 of module Properties: 15856
+  |line 16, col 25 to line 16, col 57 of module Properties: 31712
+  ||line 16, col 25 to line 16, col 39 of module Properties: 31712
+  ||line 16, col 44 to line 16, col 57 of module Properties: 10812
+  |line 16, col 14 to line 16, col 21 of module Properties: 15856
+<NoUnflaggedMixedVerdict line 23, col 1 to line 23, col 23 of module Properties>
+  line 24, col 5 to line 24, col 80 of module Properties: 15856
+  |line 24, col 24 to line 24, col 80 of module Properties: 31712
+  ||line 24, col 24 to line 24, col 37 of module Properties: 31712
+  ||line 24, col 43 to line 24, col 79 of module Properties: 6196
+  |||line 24, col 43 to line 24, col 52 of module Properties: 6196
+  |||line 24, col 57 to line 24, col 79 of module Properties: 3184
+  |line 24, col 14 to line 24, col 20 of module Properties: 15856
+End of statistics.
+34734 states generated, 15856 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 23.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 2).
+Finished in 00s at (2026-10-29 15:12:54)
