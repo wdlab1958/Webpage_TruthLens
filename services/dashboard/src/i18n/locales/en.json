@@ -245,7 +245,20 @@
     "requestCode": "Request Code",
     "verifyCode": "Verify Code",
     "codeSent": "Verification code sent",
-    "verifySuccess": "Email verified successfully"
+    "verifySuccess": "Email verified successfully",
+    "name": "Name",
+    "email": "Email",
+    "role": "Role",
+    "currentPasswordPh": "Current password",
+    "newPasswordPh": "New password (min 8 chars)",
+    "confirmPasswordPh": "Confirm new password",
+    "changing": "Changing...",
+    "pwMismatch": "Passwords do not match",
+    "pwTooShort": "Password must be at least 8 characters",
+    "pwChanged": "Password changed",
+    "codeSendFailed": "Failed to send code",
+    "verifyFailed": "Verification failed",
+    "pwChangeFailed": "Failed to change password"
   },
   "mcSim": {
     "title": "MC Fusion Simulation",

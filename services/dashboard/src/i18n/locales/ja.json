@@ -182,7 +182,20 @@
     "requestCode": "認証コードを送信",
     "verifyCode": "認証する",
     "codeSent": "認証コードを送信しました",
-    "verifySuccess": "メール認証が完了しました"
+    "verifySuccess": "メール認証が完了しました",
+    "name": "名前",
+    "email": "メール",
+    "role": "役割",
+    "currentPasswordPh": "現在のパスワード",
+    "newPasswordPh": "新しいパスワード（8文字以上）",
+    "confirmPasswordPh": "新しいパスワード（確認）",
+    "changing": "変更中...",
+    "pwMismatch": "パスワードが一致しません",
+    "pwTooShort": "パスワードは8文字以上必要です",
+    "pwChanged": "パスワードを変更しました",
+    "codeSendFailed": "コードの送信に失敗",
+    "verifyFailed": "認証に失敗",
+    "pwChangeFailed": "パスワードの変更に失敗"
   },
   "mcSim": {
     "title": "MC Fusion シミュレーション",

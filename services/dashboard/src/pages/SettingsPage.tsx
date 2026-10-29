@@ -45,15 +45,15 @@ export default function SettingsPage() {
         </div>
         <div className="space-y-3">
           <div className="flex justify-between py-2 border-b">
-            <span className="text-sm text-gray-500">Name</span>
+            <span className="text-sm text-gray-500">{t('settings.name')}</span>
             <span className="text-sm font-medium">{user?.name}</span>
           </div>
           <div className="flex justify-between py-2 border-b">
-            <span className="text-sm text-gray-500">Email</span>
+            <span className="text-sm text-gray-500">{t('settings.email')}</span>
             <span className="text-sm font-medium">{user?.email}</span>
           </div>
           <div className="flex justify-between py-2 border-b">
-            <span className="text-sm text-gray-500">Role</span>
+            <span className="text-sm text-gray-500">{t('settings.role')}</span>
             <span className="text-sm font-medium">{user?.role}</span>
           </div>
         </div>
@@ -88,7 +88,7 @@ function EmailVerificationSection() {
       setCodeSent(true);
       toast.success(t('settings.codeSent'));
     } catch {
-      toast.error('Failed to send code');
+      toast.error(t('settings.codeSendFailed'));
     } finally {
       setLoading(false);
     }
@@ -102,7 +102,7 @@ function EmailVerificationSection() {
       setCodeSent(false);
       setCode('');
     } catch (err: any) {
-      toast.error(getErrorMessage(err, 'Verification failed'));
+      toast.error(getErrorMessage(err, t('settings.verifyFailed')));
     } finally {
       setLoading(false);
     }
@@ -150,6 +150,7 @@ function EmailVerificationSection() {
 }
 
 function PasswordChangeForm() {
+  const t = useT();
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -158,11 +159,11 @@ function PasswordChangeForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPw !== confirmPw) {
-      toast.error('Passwords do not match');
+      toast.error(t('settings.pwMismatch'));
       return;
     }
     if (newPw.length < 8) {
-      toast.error('Password must be at least 8 characters');
+      toast.error(t('settings.pwTooShort'));
       return;
     }
     setLoading(true);
@@ -171,12 +172,12 @@ function PasswordChangeForm() {
         currentPassword: currentPw,
         newPassword: newPw,
       });
-      toast.success('Password changed');
+      toast.success(t('settings.pwChanged'));
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
     } catch {
-      toast.error('Failed to change password');
+      toast.error(t('settings.pwChangeFailed'));
     } finally {
       setLoading(false);
     }
@@ -186,7 +187,7 @@ function PasswordChangeForm() {
     <form onSubmit={handleSubmit} className="space-y-3">
       <input
         type="password"
-        placeholder="Current password"
+        placeholder={t('settings.currentPasswordPh')}
         value={currentPw}
         onChange={(e) => setCurrentPw(e.target.value)}
         className="w-full px-4 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
@@ -194,7 +195,7 @@ function PasswordChangeForm() {
       />
       <input
         type="password"
-        placeholder="New password (min 8 chars)"
+        placeholder={t('settings.newPasswordPh')}
         value={newPw}
         onChange={(e) => setNewPw(e.target.value)}
         className="w-full px-4 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
@@ -203,7 +204,7 @@ function PasswordChangeForm() {
       />
       <input
         type="password"
-        placeholder="Confirm new password"
+        placeholder={t('settings.confirmPasswordPh')}
         value={confirmPw}
         onChange={(e) => setConfirmPw(e.target.value)}
         className="w-full px-4 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-primary-500 outline-none"
@@ -214,7 +215,7 @@ function PasswordChangeForm() {
         disabled={loading}
         className="px-6 py-2 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-700 disabled:opacity-50"
       >
-        {loading ? 'Changing...' : 'Change Password'}
+        {loading ? t('settings.changing') : t('settings.changePassword')}
       </button>
     </form>
   );
