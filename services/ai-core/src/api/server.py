@@ -1865,6 +1865,18 @@ async def run_adag_test(req: dict, background_tasks: BackgroundTasks):
     }
 
 
+@app.get("/ai/adag/results/{run_id}")
+async def get_adag_result(run_id: str):
+    """ADAG 단일 실행 결과 (FIX-01 규칙으로 정규화). 대시보드가 실행 완료를 폴링하는 데 사용."""
+    harness = _get_harness()
+    if not harness:
+        raise HTTPException(503, "ADAG Harness not available")
+    r = harness.get_result(run_id)
+    if r is None:
+        return {"run_id": run_id, "status": "pending"}
+    return r
+
+
 @app.get("/ai/adag/trace/{run_id}")
 async def get_adag_trace(run_id: str):
     """특정 실행의 트레이스 이벤트 반환."""

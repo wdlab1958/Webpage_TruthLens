@@ -52,15 +52,42 @@ class AgentResult:
         }
 
 
+_VIDEO_EXT = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv", ".m4v")
+_IMAGE_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".tiff")
+_TEXT_EXT = (".txt", ".md", ".json", ".csv")
+
+
+def detect_media_type_from_path(path: str) -> str:
+    """확장자로 미디어 타입을 판정한다. 알 수 없으면 'unknown' (video 로 추정하지 않는다 — fail-closed)."""
+    from pathlib import Path as _P
+    ext = _P(path or "").suffix.lower()
+    if ext in _VIDEO_EXT:
+        return "video"
+    if ext in _IMAGE_EXT:
+        return "image"
+    if ext in _TEXT_EXT:
+        return "text"
+    return "unknown"
+
+
+def resolve_media_type(payload: "AttackPayload") -> str:
+    """payload 의 실제 미디어 타입: 명시값 > text_content > 경로 확장자."""
+    if payload.media_type and payload.media_type != "auto":
+        return payload.media_type
+    if payload.text_content:
+        return "text"
+    return detect_media_type_from_path(payload.media_path)
+
+
 @dataclass
 class HarnessResult:
     """Harness 전체 실행 결과 (공격 + SUT 탐지 + 평가)."""
     run_id: str
-    status: str                                     # "done" | "timeout" | "error"
+    status: str                                     # "done" | "partial" | "failed" | "timeout" | "error"
     mode: str = "single"                            # "single" | "composite" | "regression"
     agent_results: List[AgentResult] = field(default_factory=list)
     original_detection: Dict[str, Any] = field(default_factory=dict)
-    adversarial_detection: Dict[str, Any] = field(default_factory=dict)
+    adversarial_detection: Optional[Dict[str, Any]] = field(default_factory=dict)
     evaluation: Dict[str, Any] = field(default_factory=dict)
     duration_sec: float = 0.0
     error: Optional[str] = None
@@ -101,7 +128,5 @@ class BaseADAGAgent(ABC):
         """현재 에이전트 설정 반환 (추적 로그용)."""
 
     def validate_payload(self, payload: AttackPayload) -> bool:
-        """페이로드 미디어 타입 검증."""
-        if payload.media_type == "auto":
-            return True
-        return payload.media_type in self.media_types
+        """페이로드 미디어 타입 검증 (FIX-02: 'auto' 도 실제 타입을 해석해 대조한다)."""
+        return resolve_media_type(payload) in self.media_types

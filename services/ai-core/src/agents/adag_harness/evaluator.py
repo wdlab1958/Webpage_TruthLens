@@ -45,6 +45,7 @@ class EvaluatorSuite:
         )
 
         return {
+            "evaluable": True,
             "agent_name": agent_name,
             "evasion_success": evasion_success,
             "evasion_rate_pct": round(der, 2),
@@ -67,7 +68,8 @@ class EvaluatorSuite:
     def evaluate_composite(self, step_evaluations: List[Dict[str, Any]]) -> Dict[str, Any]:
         """복합 공격 (BSI→GFD→TM→TH) 종합 평가."""
         if not step_evaluations:
-            return {"error": "No step evaluations provided"}
+            # FIX-01: 성공한 공격 단계가 없으면 평가 불가 (회피율 필드를 만들지 않는다)
+            return {"evaluable": False, "reason": "no successful attack steps to evaluate"}
 
         final_eval = step_evaluations[-1]
         evasion_count = sum(1 for e in step_evaluations if e.get("evasion_success"))
@@ -77,9 +79,15 @@ class EvaluatorSuite:
         all_psnr = [e.get("quality_metrics", {}).get("psnr", 50.0) for e in step_evaluations]
 
         return {
+            "evaluable": True,
             "mode": "composite",
             "total_agents": len(step_evaluations),
             "evasion_count": evasion_count,
+            # 복합 실행의 회피 성공 = 최종 단계에서 회피 성공
+            "evasion_success": bool(final_eval.get("evasion_success")),
+            "evasion_rate_pct": round(final_eval.get("evasion_rate_pct", 0), 2),
+            "original_verdict": final_eval.get("original_verdict"),
+            "adversarial_verdict": final_eval.get("adversarial_verdict"),
             "composite_evasion_rate_pct": round(
                 final_eval.get("evasion_rate_pct", 0), 2
             ),
