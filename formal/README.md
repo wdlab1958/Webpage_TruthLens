@@ -45,6 +45,21 @@ TLC_WORKERS=4 ./formal/run_all.sh
 venv/bin/python -m pytest services/ai-core/tests/test_result_cache_model_swap.py -v
 ```
 
+## CI (W5/W6) — 2026-11-16 등록
+- 워크플로: `.github/workflows/formal.yml` (name `formal-verification`, 기존 `ci.yml`과 독립). 정책 **fail-closed** — 어느 job이든 실패하면 머지 차단.
+- 트리거: `formal/**` 및 CORRESPONDENCE.md 대상 소스(`services/ai-core/src/agents/langgraph_orchestrator.py`, `core/{ollama_client,result_cache,versioning}.py`, `api/{server,tasks}.py`, `detectors/visual/vlm_analyzer.py`, `docs/VERDICT_SEMANTICS.md`, `docs/ADR_INDEX.md`) 변경 PR / `main` push, nightly `17 18 * * *` UTC(03:17 KST), 수동 `workflow_dispatch`.
+- job `three-config-gate` (≤30분, `TLC_WORKERS=2`): `formal/ci/setup_tla.sh`로 TOOLCHAIN.lock의 tla2tools v1.8.0 + CommunityModules를 `$PROOF_SKILLS_TOOLS`(workspace 캐시)에 받고 `formal/run_all.sh`가 5개 config 기대 종료코드(MC=0, MC_bug/MC_sanity/MC_sanity_hit/MC_strict=12)를 단언. 하나라도 어긋나면 FAIL — 동결 속성 P1/P2가 깨졌거나(MC), 버그 재현·도달성이 사라졌거나(sanity/bug가 PASS로 바뀜) 둘 다 회귀로 본다. `.tlc-out/**/tlc.log`·`evidence/*.log`를 artifact로 14일 보관.
+- job `drift-check` (W6, ≤10분): `python3 formal/tools/correspondence_check.py formal/ --root .` — Spec.tla `\* src:` 태그와 CORRESPONDENCE.md의 `file:line` 셀이 저장소 루트 기준으로 실제 파일·줄 범위에 해당하는지 검사(0 broken 필요). PR에서는 `--since origin/<base>`로 **대응표가 가리키는 소스가 바뀐 파일 목록**을 추가 출력 → 리뷰어는 모델/대응표 갱신 여부를 확인한다. 포인터를 지워서 통과시키지 말 것.
+- 로컬 재실행(CI와 동일):
+  ```bash
+  export PROOF_SKILLS_TOOLS=$(mktemp -d) && bash formal/ci/setup_tla.sh \
+    && TLC_WORKERS=2 FORMAL_SKIP_TESTS=1 bash formal/run_all.sh          # exit 0 기대
+  /usr/bin/python3 formal/tools/correspondence_check.py formal/ --root .   # "… 0 broken" 기대
+  ```
+  최근 로컬 시뮬레이션: `result-cache-model-swap/evidence/ci_sim_run_all.log`, `evidence/ci_drift_check.log` (2026-11-16, 35 pointers / 7 files / 0 broken).
+- 도구 사본: `formal/ci/setup_tla.sh`, `formal/tools/{tlc.sh,parse_tlc_trace.py,correspondence_check.py}` — proof-skills v0.1.1 (MIT).
+- 주의: v1.8.0 GitHub 릴리스는 rolling pre-release라 실제 TLC 빌드(예: 2026.11.15)가 TOOLCHAIN.lock의 2026.10.28과 다를 수 있다; 상태 수·종료코드가 기대값과 같으면 게이트는 유효하고, 실제 빌드는 CI 로그 첫 줄에 기록된다.
+
 ## 한계·주의
 - PASS는 "위 경계 내 반례 없음"이며 코드 정확성 증명이 아니다. 숨길 수 있는 추상화는 `SCOPE.md`에 명시.
 - F2: 교체가 감지된 실행은 캐시되지 않고 플래그되지만 **결과 자체는 반환**된다(혼합일 수 있음). 재실행/중단/HITL 큐 중 선택은 설계 결정이라 미적용(`findings.json` next_steps).

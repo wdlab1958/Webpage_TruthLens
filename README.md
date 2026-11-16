@@ -64,6 +64,10 @@
 
 > "검증됨"은 위 **레벨 + 경계 + 신뢰 기반**과 함께만 유효하다 (표준 §16).
 
+### W5 CI 회귀 가드 — Nov.16, 2026
+- `.github/workflows/formal.yml` (`formal-verification`, fail-closed): `formal/**` 또는 CORRESPONDENCE.md가 가리키는 소스(`langgraph_orchestrator.py`, `core/{ollama_client,result_cache,versioning}.py`, `api/{server,tasks}.py`, `vlm_analyzer.py`, `docs/VERDICT_SEMANTICS.md`, `docs/ADR_INDEX.md`) 변경 PR/push마다 **Three-Config 게이트**(MC PASS / MC_bug·MC_sanity·MC_sanity_hit·MC_strict FAIL(12) 기대값 단언, `formal/run_all.sh`)와 **W6 드리프트 검사**(`formal/tools/correspondence_check.py` — 모델→코드 포인터 깨짐 0)를 실행하며, 하나라도 어긋나면 머지를 막는다. nightly 03:17 KST.
+- CORRESPONDENCE.md 대상 파일을 바꾸는 PR은 `formal/result-cache-model-swap/{Spec.tla,CORRESPONDENCE.md}` 갱신 여부를 함께 확인한다 (drift-check의 "Mapped source files changed" 단계가 목록을 출력).
+
 ---
 
 ## 최근 업데이트 (2026-10-29 기준)

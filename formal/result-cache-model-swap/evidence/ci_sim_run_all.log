@@ -1,0 +1,12 @@
+# CI simulation (local) — 2026-11-16T18:55:37+09:00 — PROOF_SKILLS_TOOLS=$(mktemp -d) && bash formal/ci/setup_tla.sh && TLC_WORKERS=2 FORMAL_SKIP_TESTS=1 bash formal/run_all.sh
+	TLC - provides model checking and simulation of TLA+ specifications - Version 2026.11.15.002146
+tla2tools.jar sha256: 7e53aa636dac8a3c…  (note: the v1.8.0 GitHub release is a rolling pre-release; the CI log records the actual TLC build)
+TLA+ tools ready in /tmp/tmp.W5LnSaQrNM
+[result-cache-model-swap] TLC three-config gate (workers=2)
+  MC.cfg               exit 0   (expected 0  ) OK   34734 states
+  MC_bug.cfg           exit 12  (expected 12 ) OK   268 states
+  MC_sanity.cfg        exit 12  (expected 12 ) OK   114 states
+  MC_sanity_hit.cfg    exit 12  (expected 12 ) OK   302 states
+  MC_strict.cfg        exit 12  (expected 12 ) OK   268 states
+RESULT: all configs matched expectations
+EXIT=0

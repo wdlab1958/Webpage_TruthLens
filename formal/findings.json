@@ -212,6 +212,7 @@
     "risk_domain": "deepfake-detection / forensic-audit-integrity",
     "one_cycle_stage": "dev → LLMOps-eval",
     "standard": "WDLAB-STD-VERIFY-001 v1.0",
-    "report": "/home/ubuntu-02/ai_project/Proof-Skills/TruthLens_ProofSkills_Report_2026-10-29.docx"
+    "report": "/home/ubuntu-02/ai_project/Proof-Skills/TruthLens_ProofSkills_Report_2026-10-29.docx",
+    "w5_ci": {"workflow": ".github/workflows/formal.yml", "registered": "2026-11-16", "jobs": ["three-config-gate", "drift-check"], "policy": "fail-closed"}
   }
 }
