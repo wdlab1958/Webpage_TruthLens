@@ -60,7 +60,15 @@ class SynthIDDetector:
             'watermark_type': None,
             'detection_methods': {},
             'frequency_analysis': {},
-            'tracking_info': {}
+            'tracking_info': {},
+            # 2026-11-26: this module does NOT decode Google SynthID (no official detector is integrated).
+            # It runs generic DCT/FFT/LSB/statistical heuristics. `has_watermark` therefore means
+            # "statistical watermark-like pattern suspected", never "SynthID verified".
+            'verification': 'HEURISTIC_NOT_SYNTHID',
+            'is_synthid_verified': False,
+            'verification_note': ("Google SynthID 공식 디코더 미연동 — 통계적 워터마크 휴리스틱(DCT/FFT/LSB) 결과이며 "
+                                  "SynthID 검증 결과가 아닙니다. 판정 융합에 사용되지 않습니다."),
+            'used_in_verdict': False,
         }
 
         if not Path(file_path).exists():
@@ -701,7 +709,8 @@ class SynthIDDetector:
         Returns:
             마크다운 형식의 리포트
         """
-        report_lines = ["## 🔍 SynthID 워터마크 탐지", ""]
+        report_lines = ["## 🔍 워터마크 휴리스틱 (SynthID 검증 아님)", ""]
+        report_lines.extend([f"> ⚠️ {detection_result.get('verification_note', 'SynthID 공식 디코더 미연동 — 휴리스틱 결과입니다.')}", ""])
 
         if not detection_result['has_watermark']:
             report_lines.extend([

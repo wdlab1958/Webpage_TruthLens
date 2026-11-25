@@ -1,0 +1,13 @@
+# 2026-11-26 — same tests on the fixed working tree
+tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap PASSED [  9%]
+tests/test_result_cache_model_swap.py::test_F1_symptom_reverted_config_is_served_the_other_models_verdict PASSED [ 18%]
+tests/test_result_cache_model_swap.py::test_F2_swapped_run_is_never_returned_strict PASSED [ 27%]
+tests/test_result_cache_model_swap.py::test_F2_abstains_when_every_run_is_swapped[2-3] PASSED [ 36%]
+tests/test_result_cache_model_swap.py::test_F2_abstains_when_every_run_is_swapped[0-1] PASSED [ 45%]
+tests/test_celery_retry_idempotency.py::test_F3_status_is_monotonic_across_a_successful_retry PASSED [ 54%]
+tests/test_celery_retry_idempotency.py::test_F3_redelivery_does_not_duplicate_audit_or_result_rows PASSED [ 63%]
+tests/test_celery_retry_idempotency.py::test_F3_failed_only_after_last_retry_and_stays_failed PASSED [ 72%]
+tests/test_result_cache_atomic_write.py::test_F4_concurrent_reader_never_sees_a_torn_file PASSED [ 81%]
+tests/test_result_cache_atomic_write.py::test_F4_failed_write_keeps_previous_entry_and_leaves_no_partial_file PASSED [ 90%]
+tests/test_result_cache_atomic_write.py::test_put_get_roundtrip_and_stats PASSED [100%]
+======================== 11 passed, 7 warnings in 6.39s ========================

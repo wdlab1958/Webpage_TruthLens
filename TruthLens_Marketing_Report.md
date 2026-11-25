@@ -1,3 +1,5 @@
+> ⚠️ **미검증 고지 (2026-11-26)** — 이 문서에 나오는 정확도·탐지율·성능 수치는 재현 가능한 측정이 뒷받침되지 않는 **미검증 수치 또는 목표치**입니다. 제품의 현재 정확도는 검증되지 않았습니다. 기준 문서: `docs/ACCURACY_STATUS.md` · 릴리스 범위: `docs/RELEASE_SCOPE.md`
+
 # TruthLens DeepFake Detection Platform
 
 ## 전략적 사업기획 보고서 — Commercial Launching Plan
@@ -15,7 +17,7 @@
 | **작성일** | 2026년 3월 16일 |
 | **작성자** | Brian Lee — WDLAB@2023-2026 WDLAB@2023-2026 Working Group |
 | **기밀등급** | CONFIDENTIAL |
-| **라이선스** | WDLAB License |
+| **라이선스** | WDLAB Commercial Software License — Copyright © 2026 WDLAB |
 
 </div>
 

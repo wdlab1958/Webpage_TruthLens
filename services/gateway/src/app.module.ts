@@ -10,6 +10,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
 import { OllamaModule } from './ollama/ollama.module';
 import { HistoryModule } from './history/history.module';
 import { HealthController } from './health/health.controller';
+import { requireEnv } from './config/secrets';
 
 @Module({
   imports: [
@@ -18,7 +19,8 @@ import { HealthController } from './health/health.controller';
       host: process.env.DB_HOST || 'localhost',
       port: parseInt(process.env.DB_PORT || '5433'),
       username: process.env.DB_USER || 'truthlens',
-      password: process.env.DB_PASSWORD || 'truthlens_secure_2024',
+      // 2026-11-26: no default database password — DB_PASSWORD must be provided (docs/INSTALL.md)
+      password: requireEnv('DB_PASSWORD'),
       database: process.env.DB_NAME || 'truthlens',
       autoLoadEntities: true,
       synchronize: false,

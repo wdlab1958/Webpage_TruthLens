@@ -32,6 +32,7 @@ class TestHealthEndpoint:
         assert "version" in data
 
 
+@pytest.mark.usefixtures("open_registration")
 class TestAuthEndpoints:
     def test_register(self, client):
         # Use a unique email per run: /auth/register persists users to
@@ -155,9 +156,15 @@ class TestAgentComparisonEndpoints:
         assert "accuracy" in data["agents"]["langgraph"]
 
     def test_agent_benchmark(self, client):
+        # 2026-11-26: there is no benchmark runner — the endpoint no longer pretends a run was queued
         res = client.post("/ai/agents/benchmark", json={"agent": "langgraph"})
-        assert res.status_code == 200
-        assert res.json()["status"] == "benchmark_queued"
+        assert res.status_code == 501
+        assert res.json()["message"]["status"] == "NOT_IMPLEMENTED"
+
+    def test_agent_comparison_has_no_invented_numbers(self, client):
+        data = client.get("/ai/agents/comparison").json()
+        assert data["status"] == "UNMEASURED" and data["recommended"] is None
+        assert all(a["accuracy"] is None and a["total_runs"] == 0 for a in data["agents"].values())
 
 
 class TestMCFusionSimulation:
@@ -322,7 +329,8 @@ class TestMCFusionSimulation:
         })
         assert res.status_code == 200
         data = res.json()
-        assert data["status"] == "applied"
+        # 2026-11-26: saved to (a temp copy of) agents_config.yaml, honestly reported as not effective
+        assert data["status"] == "saved" and data["effective"] is False
         assert data["weights"]["visual"] == 0.4
 
     def test_apply_invalid_weights(self, client):

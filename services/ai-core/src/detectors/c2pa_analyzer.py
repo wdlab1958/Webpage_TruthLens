@@ -100,6 +100,24 @@ class C2PAAnalyzer:
         else:
             result = self._analyze_without_c2pa(file_path, result)
 
+        return self._label_verification(result)
+
+    def _label_verification(self, result: Dict) -> Dict:
+        """2026-11-26: say exactly what was (not) verified so a manifest marker is never read as a
+        verified signature. This analysis does not feed the verdict fusion."""
+        if not self.c2pa_available:
+            result['verification'] = 'NOT_VERIFIED'
+            result['verification_note'] = ("c2pa-python 미설치 — 파일 내 C2PA(JUMBF) 표식 문자열만 탐색했습니다. "
+                                           "매니페스트 파싱·서명 검증은 수행되지 않았습니다.")
+            result['is_valid'] = False
+            result['signature_chain_valid'] = False
+        else:
+            result['verification'] = 'MANIFEST_READ_TRUST_LIST_NOT_VERIFIED'
+            result['verification_note'] = ("c2pa-python 으로 매니페스트를 판독했습니다. 서명자 신뢰 목록(C2PA Trust List) "
+                                           "대조·인증서 폐기 확인은 수행되지 않았습니다 — trust_level 은 발급자 이름 "
+                                           "문자열 매칭에 의한 추정입니다.")
+        result['signature_cryptographically_verified'] = False
+        result['used_in_verdict'] = False
         return result
 
     def _analyze_with_c2pa(self, file_path: str, result: Dict) -> Dict:
@@ -438,6 +456,9 @@ class C2PAAnalyzer:
             마크다운 형식의 리포트
         """
         report_lines = ["## 📋 C2PA 콘텐츠 출처 분석", ""]
+        if analysis_result.get('verification_note'):
+            report_lines.extend([f"> ⚠️ 검증 수준: `{analysis_result.get('verification')}` — "
+                                 f"{analysis_result['verification_note']}", ""])
 
         if not analysis_result['has_c2pa']:
             report_lines.extend([

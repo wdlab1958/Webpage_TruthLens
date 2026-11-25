@@ -27,7 +27,7 @@ spec:
               protocol: TCP
           env:
             - name: DATABASE_URL
-              value: {{ .Values.env.DATABASE_URL }}
+              value: {{ required "env.DATABASE_URL must be set (no default credentials)" .Values.env.DATABASE_URL | quote }}
             - name: REDIS_URL
               value: {{ .Values.env.REDIS_URL }}
             - name: MINIO_ENDPOINT
@@ -76,11 +76,11 @@ spec:
               protocol: TCP
           env:
             - name: DATABASE_URL
-              value: {{ .Values.env.DATABASE_URL }}
+              value: {{ required "env.DATABASE_URL must be set (no default credentials)" .Values.env.DATABASE_URL | quote }}
             - name: REDIS_URL
               value: {{ .Values.env.REDIS_URL }}
             - name: JWT_SECRET
-              value: {{ .Values.env.JWT_SECRET }}
+              value: {{ required "env.JWT_SECRET must be set (no default secret)" .Values.env.JWT_SECRET | quote }}
             - name: AI_CORE_URL
               value: http://{{ include "truthlens.fullname" . }}-ai-core:8000
           resources:
@@ -145,7 +145,7 @@ spec:
           command: ["celery", "-A", "core.celery_config", "worker", "--loglevel=info", "--concurrency=2"]
           env:
             - name: DATABASE_URL
-              value: {{ .Values.env.DATABASE_URL }}
+              value: {{ required "env.DATABASE_URL must be set (no default credentials)" .Values.env.DATABASE_URL | quote }}
             - name: REDIS_URL
               value: {{ .Values.env.REDIS_URL }}
             - name: MINIO_ENDPOINT

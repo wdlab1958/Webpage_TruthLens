@@ -98,7 +98,9 @@ export default function BIPage() {
         <KPICard
           icon={Activity}
           label={t('bi.accuracy')}
-          value={analytics?.accuracy ? `${(analytics.accuracy * 100).toFixed(1)}%` : t('common.na')}
+          value={typeof analytics?.accuracy === 'number'
+            ? `${(analytics.accuracy * 100).toFixed(1)}%`
+            : t('scope.accuracyUnverified')}
           color="text-success-500"
         />
       </div>
@@ -150,9 +152,10 @@ export default function BIPage() {
               <YAxis domain={[0, 1]} />
               <Tooltip />
               <Legend />
-              <Line type="monotone" dataKey="accuracy" stroke="#22c55e" strokeWidth={2} />
-              <Line type="monotone" dataKey="f1_score" stroke="#3b82f6" strokeWidth={2} />
-              <Line type="monotone" dataKey="precision" stroke="#f59e0b" strokeWidth={2} />
+              {/* Operational statistics of the pipeline's own output — NOT accuracy (2026-11-26). */}
+              <Line type="monotone" dataKey="mean_confidence" name={t('scope.meanConfidence')} stroke="#22c55e" strokeWidth={2} />
+              <Line type="monotone" dataKey="decided_rate" name={t('scope.decidedRate')} stroke="#3b82f6" strokeWidth={2} />
+              <Line type="monotone" dataKey="abstention_rate" name={t('scope.abstentionRate')} stroke="#f59e0b" strokeWidth={2} />
             </LineChart>
           </ResponsiveContainer>
         </div>

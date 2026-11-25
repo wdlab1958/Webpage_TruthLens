@@ -9,8 +9,14 @@ core/auth.py — Phase 0-1: JWT 인증 강제 + RBAC(ADMIN/ANALYST/VIEWER)
   * 명시되지 않은 읽기 요청(GET/HEAD)은 VIEWER 이상이면 허용된다.
   * 토큰 부재 → 401, 위조/만료 토큰 → 401, 권한 부족 → 403.
 
-비밀키:
-  TRUTHLENS_JWT_SECRET 환경변수 → 없으면 logs/.jwt_secret(0600)에 생성·영속.
+비밀키 (secure by default, 2026-11-26):
+  TRUTHLENS_JWT_SECRET 환경변수 → 없으면 logs/.jwt_secret(0600)에 무작위 48바이트를 생성·영속 (기본값 없음).
+  환경변수로 준 비밀키가 32자 미만이거나 알려진 기본값이면 InsecureSecretError — 서버는 기동을 거부한다.
+
+첫 관리자 (bootstrap):
+  사용자 저장소가 비어 있으면 /auth/register 는 1회용 부트스트랩 토큰을 요구한다
+  (TRUTHLENS_BOOTSTRAP_TOKEN 또는 자동 생성된 logs/.bootstrap_token, 0600). 시드 계정·기본 비밀번호는 없다.
+  이후 자가 가입은 TRUTHLENS_ALLOW_SELF_REGISTRATION=1 일 때만 허용된다.
 
 비밀번호:
   PBKDF2-HMAC-SHA256(260k iters). 기존 평문 비밀번호는 최초 로그인 성공 시 해시로 이전된다.
@@ -45,6 +51,10 @@ JWT_ISSUER = "truthlens-ai-core"
 JWT_EXPIRES_MIN = int(os.getenv("TRUTHLENS_JWT_EXPIRES_MIN", "720"))  # 12h
 
 
+class InsecureSecretError(RuntimeError):
+    """A configured secret is missing, too short or a known default — refuse to start."""
+
+
 class AuthError(Exception):
     """Raised for 401-class failures."""
 
@@ -59,10 +69,37 @@ class AuthError(Exception):
 _SECRET_CACHE: Optional[str] = None
 
 
+MIN_SECRET_LEN = 32
+KNOWN_DEFAULT_SECRETS = {
+    "changeme", "change-me", "change_me", "secret", "jwt-secret", "jwt_secret", "truthlens",
+    "truthlens-jwt-secret-change-me", "your-secret-key", "your_jwt_secret", "supersecret", "password",
+    "wdlab_admin_change_me", "minioadmin", "test", "dev", "default",
+}
+
+
+def assert_strong_secret(value: str, name: str) -> str:
+    """Raise InsecureSecretError unless `value` is long enough and not a known default."""
+    v = (value or "").strip()
+    low = v.lower()
+    if not v:
+        raise InsecureSecretError(f"{name} is not set")
+    if low in KNOWN_DEFAULT_SECRETS or "change-me" in low or "change_me" in low or "changeme" in low:
+        raise InsecureSecretError(f"{name} is a known default/placeholder value — set a random secret "
+                                  f"(e.g. `python -c \"import secrets;print(secrets.token_urlsafe(48))\"`)")
+    if len(v) < MIN_SECRET_LEN:
+        raise InsecureSecretError(f"{name} is too short ({len(v)} chars; minimum {MIN_SECRET_LEN})")
+    if len(set(v)) < 8:
+        raise InsecureSecretError(f"{name} has too little variety (repeated characters)")
+    return v
+
+
+def _logs_dir() -> Path:
+    from core.paths import logs_dir
+    return logs_dir()
+
+
 def _secret_file() -> Path:
-    # services/ai-core/src/core/auth.py → repo root is parents[4]
-    root = Path(__file__).resolve().parents[4]
-    return root / "logs" / ".jwt_secret"
+    return _logs_dir() / ".jwt_secret"
 
 
 def get_jwt_secret() -> str:
@@ -71,8 +108,8 @@ def get_jwt_secret() -> str:
         return _SECRET_CACHE
     env = os.getenv("TRUTHLENS_JWT_SECRET", "").strip()
     if env:
-        _SECRET_CACHE = env
-        return env
+        _SECRET_CACHE = assert_strong_secret(env, "TRUTHLENS_JWT_SECRET")
+        return _SECRET_CACHE
     path = _secret_file()
     try:
         if path.exists():
@@ -94,6 +131,67 @@ def get_jwt_secret() -> str:
         logger.error(f"Could not persist JWT secret ({e}); using process-local secret")
         _SECRET_CACHE = secrets.token_urlsafe(48)
         return _SECRET_CACHE
+
+
+# ─────────────────────────────────────────────────────────────────────
+# First-admin bootstrap token / self-registration switch
+# ─────────────────────────────────────────────────────────────────────
+def _bootstrap_file() -> Path:
+    return _logs_dir() / ".bootstrap_token"
+
+
+def self_registration_allowed() -> bool:
+    return os.getenv("TRUTHLENS_ALLOW_SELF_REGISTRATION", "0").strip().lower() in ("1", "true", "yes")
+
+
+def ensure_bootstrap_token() -> Optional[Path]:
+    """Called at startup when the user store is empty. Makes sure a bootstrap token exists and returns
+    the file that holds it (None when it comes from TRUTHLENS_BOOTSTRAP_TOKEN). The token value is
+    never logged."""
+    if os.getenv("TRUTHLENS_BOOTSTRAP_TOKEN", "").strip():
+        assert_strong_secret(os.environ["TRUTHLENS_BOOTSTRAP_TOKEN"], "TRUTHLENS_BOOTSTRAP_TOKEN")
+        return None
+    path = _bootstrap_file()
+    if not path.exists() or len(path.read_text(encoding="utf-8").strip()) < MIN_SECRET_LEN:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(secrets.token_urlsafe(32))
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+    return path
+
+
+def _expected_bootstrap_token() -> Optional[str]:
+    env = os.getenv("TRUTHLENS_BOOTSTRAP_TOKEN", "").strip()
+    if env:
+        try:
+            return assert_strong_secret(env, "TRUTHLENS_BOOTSTRAP_TOKEN")
+        except InsecureSecretError as e:
+            logger.error(str(e))
+            return None
+    try:
+        val = _bootstrap_file().read_text(encoding="utf-8").strip()
+        return val if len(val) >= MIN_SECRET_LEN else None
+    except OSError:
+        return None
+
+
+def check_bootstrap_token(supplied: Optional[str]) -> bool:
+    expected = _expected_bootstrap_token()
+    if not expected or not supplied:
+        return False
+    return hmac.compare_digest(expected.encode("utf-8"), str(supplied).encode("utf-8"))
+
+
+def consume_bootstrap_token() -> None:
+    """One-time use: remove the generated token file after the first admin exists."""
+    try:
+        _bootstrap_file().unlink()
+    except OSError:
+        pass
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -173,7 +271,7 @@ def decode_access_token(token: str) -> Dict:
 # Public (unauthenticated) paths
 # ─────────────────────────────────────────────────────────────────────
 PUBLIC_EXACT = {
-    "/", "/health", "/health/modules", "/metrics",
+    "/", "/health", "/health/modules", "/health/models", "/metrics",
     "/auth/login", "/auth/register", "/auth/request-code", "/auth/verify-code",
     "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect",
 }
@@ -224,6 +322,9 @@ PERMISSION_RULES: List[Tuple[Tuple[str, ...], re.Pattern, str]] = [
     (("POST",), _R(r"^/ai/multi-agent/rag/query$"), "ANALYST"),
     (("POST",), _R(r"^/ai/detection/vocoder-id/analyze$"), "ANALYST"),
     (("POST",), _R(r"^/ai/defense/protect$"), "ANALYST"),
+
+    # --- data retention / deletion (ADMIN) ---
+    (("GET", "POST"), _R(r"^/admin/retention(/.*)?$"), "ADMIN"),
 
     # --- configuration & privileged operations (ADMIN) ---
     (("PUT",), _R(r"^/ai/.*/config$"), "ADMIN"),

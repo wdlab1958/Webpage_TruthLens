@@ -15,10 +15,11 @@ from sqlalchemy.orm import DeclarativeBase, relationship, Mapped, mapped_column
 from loguru import logger
 
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql+asyncpg://truthlens:changeme@localhost:5432/truthlens"
-)
+# 2026-11-26: no default password. Without DATABASE_URL the engine points at a password-less local URL
+# that only works with explicitly configured trust/peer auth; otherwise init_db() reports the backend as
+# unavailable and the server runs on its file-based stores (logged at startup).
+DATABASE_CONFIGURED = bool(os.getenv("DATABASE_URL", "").strip())
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip() or "postgresql+asyncpg://truthlens@localhost:5432/truthlens"
 
 engine = create_async_engine(DATABASE_URL, echo=False, pool_size=20, max_overflow=10)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
@@ -188,6 +189,9 @@ async def get_db() -> AsyncSession:
 async def init_db() -> bool:
     """Initialize database tables. Returns True on success, False if the DB
     backend is unavailable (driver missing / connection refused) — G-68."""
+    if not DATABASE_CONFIGURED:
+        logger.warning("DATABASE_URL is not set — PostgreSQL persistence disabled (no default credentials are tried)")
+        return False
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)

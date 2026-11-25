@@ -4,14 +4,15 @@
   "workflow": "W1",
   "generated_at": "2026-10-29T15:20:00+09:00",
   "repo_commit": "9b7c37959e5d9565beb90aada692ea9fab21863b",
-  "summary": "FIXED — within Workers=2, Versions=2, MaxSwaps=2, NumCalls=2 (15,856 distinct states, depth 23) the deterministic result cache can no longer store, under the pre-swap model_versions label, a verdict produced by a different or mixed model set; the counterexample was reproduced deterministically in pytest on the unchanged code and the generation-fence fix makes it pass while the fix-OFF model still fails.",
+  "summary": "FIXED (F1–F4, updated 2026-11-26) — within Workers=2, Versions=2, MaxSwaps=2, NumCalls=2, MaxReruns=1 (MC.cfg: 20,314 states generated, 9,240 distinct, depth 23) neither the deterministic result cache nor a client can receive a verdict produced by a model set other than the one it is labelled with: a run overlapped by a model swap is discarded and re-run under a fresh snapshot, and after the re-run budget it returns an explicit abstention that carries no model output. F1 (2026-10-29) remains fixed (MC_f1only.cfg: 15,856 distinct states); the strict property still fails on the F1-only model (MC_strict.cfg), which reproduces F2. F3 (Celery retry) and F4 (non-atomic cache write) were reproduced with tests on the unchanged code and fixed; they are outside the TLA+ model.",
   "scope": {
     "modeled": [
       "TruthLensDeepfakeDetector.detect(): model_versions() snapshot + result_cache.get before the first await (langgraph_orchestrator.py:2195-2206)",
       "LangGraph nodes fetching LLM/VLM from the shared OllamaModelManager at call time (ollama_client.py:125-183, vlm_analyzer.py:43-44)",
       "result_cache.put after ainvoke with model_versions = the pre-run snapshot (langgraph_orchestrator.py:2267-2312)",
       "PUT /ai/ollama/config → save_config + reload_models on the same asyncio loop (server.py:1565-1611, ollama_client.py:294-311)",
-      "cache HIT path for a later request of the same media; 2 TaskQueue workers"
+      "cache HIT path for a later request of the same media; 2 TaskQueue workers",
+      "F2 (2026-11-26): the re-run loop of detect() — discard on swap detection, fresh snapshot + cache lookup, bounded re-runs, explicit abstention (langgraph_orchestrator.py:2250-2392, 2083-2125)"
     ],
     "abstracted": [
       "model_versions 7-slot dict → one version label; any slot change = Swap",
@@ -30,7 +31,8 @@
       "A1: admin endpoint and TaskQueue workers share one asyncio event loop (server.py:195-200)",
       "A2: every node obtains its model via get_ollama_manager() at call time; no node pins a handle for the run",
       "A3: result_cache behaves as an atomic key→value register",
-      "A4: verdict is a function of the model versions actually used (determinism contract, VERDICT_SEMANTICS.md §6)"
+      "A4: verdict is a function of the model versions actually used (determinism contract, VERDICT_SEMANTICS.md §6)",
+      "A6 (2026-11-26): MaxReruns=1 in the model, 2 by default in the code (TRUTHLENS_MODEL_SWAP_MAX_RERUNS); a larger bound adds iterations of the same shape"
     ]
   },
   "properties": [
@@ -43,8 +45,9 @@
       "frozen": true,
       "result": "holds",
       "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
-      "bounds": "Workers={w1,w2}, Versions={v1,v2}, MaxSwaps=2, NumCalls=2, BugFixEnabled=TRUE; 34,734 states generated, 15,856 distinct, depth 23",
-      "evidence": "result-cache-model-swap/evidence/tlc_fixed.log"
+      "bounds": "Workers={w1,w2}, Versions={v1,v2}, MaxSwaps=2, NumCalls=2, MaxReruns=1, BugFixEnabled=TRUE, StrictFixEnabled=TRUE; 20,314 states generated, 9,240 distinct, depth 23",
+      "evidence": "result-cache-model-swap/evidence/tlc_MC_20261126.log",
+      "also_checked": "MC_f1only.cfg (F1 fix only): holds, 15,856 distinct states — result-cache-model-swap/evidence/tlc_MC_f1only_20261126.log"
     },
     {
       "name": "NoUnflaggedMixedVerdict",
@@ -55,20 +58,23 @@
       "frozen": true,
       "result": "holds",
       "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
-      "bounds": "same as above",
-      "evidence": "result-cache-model-swap/evidence/tlc_fixed.log"
+      "bounds": "Workers={w1,w2}, Versions={v1,v2}, MaxSwaps=2, NumCalls=2, MaxReruns=1, BugFixEnabled=TRUE, StrictFixEnabled=TRUE; 20,314 states generated, 9,240 distinct, depth 23",
+      "evidence": "result-cache-model-swap/evidence/tlc_MC_20261126.log",
+      "also_checked": "MC_f1only.cfg (F1 fix only): holds, 15,856 distinct states — result-cache-model-swap/evidence/tlc_MC_f1only_20261126.log"
     },
     {
       "name": "NoMixedVerdictStrict",
       "kind": "invariant",
-      "statement": "\\A w \\in Workers : pc[w] = \"done\" => returned[w] = {snap[w]}",
-      "meaning": "No mixed-model result is ever returned, flagged or not. NOT satisfied by the minimal fix (skip-cache + flag); needs re-run/abort on swap detection — design decision left to HITL.",
+      "statement": "\\A w \\in Workers : pc[w] = \"done\" => (returned[w] = {snap[w]} \\/ (abstained[w] /\\ returned[w] = {}))",
+      "meaning": "No mixed-model result is ever returned, flagged or not: a returned verdict was produced solely by the version it is labelled with, or nothing produced by a model was returned (explicit abstention). MODEL CHANGE 2026-11-26: the abstention disjunct was added to the frozen property when the F2 fix introduced the abstention outcome; the original conjunct is unchanged for every non-abstained result.",
       "source": "WDLAB-STD-VERIFY-001 §11 wording taken literally",
       "frozen": true,
-      "result": "violated",
+      "result": "holds",
       "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
-      "bounds": "same as above, BugFixEnabled=TRUE (MC_strict.cfg, expected FAIL)",
-      "evidence": "result-cache-model-swap/evidence/tlc_strict.log"
+      "bounds": "Workers={w1,w2}, Versions={v1,v2}, MaxSwaps=2, NumCalls=2, MaxReruns=1, BugFixEnabled=TRUE, StrictFixEnabled=TRUE; 20,314 states generated, 9,240 distinct, depth 23",
+      "evidence": "result-cache-model-swap/evidence/tlc_MC_20261126.log",
+      "mutation": "MC_strict.cfg (StrictFixEnabled=FALSE, i.e. F1 fix only) → violated, exit 12 — result-cache-model-swap/evidence/tlc_MC_strict_20261126.log",
+      "history": "2026-10-29: violated with the minimal F1 fix (tlc_strict.log) — recorded as F2"
     },
     {
       "name": "TypeOK",
@@ -77,7 +83,9 @@
       "frozen": false,
       "result": "holds",
       "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
-      "evidence": "result-cache-model-swap/evidence/tlc_fixed.log"
+      "evidence": "result-cache-model-swap/evidence/tlc_MC_20261126.log",
+      "bounds": "Workers={w1,w2}, Versions={v1,v2}, MaxSwaps=2, NumCalls=2, MaxReruns=1, BugFixEnabled=TRUE, StrictFixEnabled=TRUE; 20,314 states generated, 9,240 distinct, depth 23",
+      "also_checked": "MC_f1only.cfg (F1 fix only): holds, 15,856 distinct states — result-cache-model-swap/evidence/tlc_MC_f1only_20261126.log"
     },
     {
       "name": "SanityNoMidRunSwap",
@@ -98,6 +106,38 @@
       "result": "violated",
       "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
       "evidence": "result-cache-model-swap/evidence/tlc_sanity_hit.log"
+    },
+    {
+      "name": "AbstainCarriesNoVerdict",
+      "kind": "invariant",
+      "statement": "\\A w \\in Workers : (pc[w] = \"done\" /\\ abstained[w]) => (returned[w] = {} /\\ flagged[w])",
+      "meaning": "An abstention hands no model-produced content to the client and is flagged model_swap_during_run = true.",
+      "source": "F2 fix design (2026-11-26); services/ai-core/src/agents/langgraph_orchestrator.py:2083-2125",
+      "frozen": true,
+      "result": "holds",
+      "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
+      "bounds": "Workers={w1,w2}, Versions={v1,v2}, MaxSwaps=2, NumCalls=2, MaxReruns=1, BugFixEnabled=TRUE, StrictFixEnabled=TRUE; 20,314 states generated, 9,240 distinct, depth 23",
+      "evidence": "result-cache-model-swap/evidence/tlc_MC_20261126.log"
+    },
+    {
+      "name": "SanityNoAbstain",
+      "kind": "bounded-check",
+      "statement": "\\A w \\in Workers : ~abstained[w]",
+      "meaning": "Sanity: must be violated — the abstention path is reachable.",
+      "frozen": false,
+      "result": "violated",
+      "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
+      "evidence": "result-cache-model-swap/evidence/tlc_MC_sanity_abstain_20261126.log"
+    },
+    {
+      "name": "SanityNoSuccessfulRerun",
+      "kind": "bounded-check",
+      "statement": "\\A w \\in Workers : ~(pc[w] = \"done\" /\\ attempt[w] > 0 /\\ ~abstained[w] /\\ ~hit[w])",
+      "meaning": "Sanity: must be violated — a re-run that completes normally is reachable.",
+      "frozen": false,
+      "result": "violated",
+      "tool": "TLC 2026.10.28 (tla2tools v1.8.0)",
+      "evidence": "result-cache-model-swap/evidence/tlc_MC_sanity_rerun_20261126.log"
     }
   ],
   "findings": [
@@ -109,11 +149,55 @@
       "property": "CacheLabelFaithful",
       "story": "Worker w1 starts analysing media M: it snapshots model_versions()=v1 and computes cache_key(M,v1) (cache miss). Before the first node runs, the admin PUTs a new model config; save_config()+reload_models() switch the shared manager to v2 and clear its handle cache. The VLM node and the LLM node now both build their models from v2 and the verdict is v2's. After ainvoke returns, detect() writes the result — labelled model_versions=v1 — to the deterministic cache under cache_key(M,v1) and to the audit chain. When the admin reverts to v1, every later request for M hits the cache and is served v2's verdict as if v1 had produced it; with a swap between the two nodes the single result is itself mixed.",
       "trace": [
-        {"step": 1, "actor": "w1", "action": "StartMiss(w1)", "code": "services/ai-core/src/agents/langgraph_orchestrator.py:2195-2206", "changed": {"pc[w1]": "infer", "snap[w1]": "v1"}},
-        {"step": 2, "actor": "admin", "action": "Swap", "code": "services/ai-core/src/api/server.py:1609-1611 → core/ollama_client.py:294-311", "changed": {"active": "v2", "gen": "1"}},
-        {"step": 3, "actor": "w1", "action": "Infer(w1) [VLM node]", "code": "services/ai-core/src/agents/langgraph_orchestrator.py:564-571 → core/ollama_client.py:161-183", "changed": {"used[w1]": "{v2}"}},
-        {"step": 4, "actor": "w1", "action": "Infer(w1) [LLM node]", "code": "services/ai-core/src/core/ollama_client.py:125-140", "changed": {"pc[w1]": "put"}},
-        {"step": 5, "actor": "w1", "action": "PutCached(w1)", "code": "services/ai-core/src/agents/langgraph_orchestrator.py:2267-2312", "changed": {"cache[v1]": "{v2}", "returned[w1]": "{v2}"}, "violation": true}
+        {
+          "step": 1,
+          "actor": "w1",
+          "action": "StartMiss(w1)",
+          "code": "services/ai-core/src/agents/langgraph_orchestrator.py:2195-2206",
+          "changed": {
+            "pc[w1]": "infer",
+            "snap[w1]": "v1"
+          }
+        },
+        {
+          "step": 2,
+          "actor": "admin",
+          "action": "Swap",
+          "code": "services/ai-core/src/api/server.py:1609-1611 → core/ollama_client.py:294-311",
+          "changed": {
+            "active": "v2",
+            "gen": "1"
+          }
+        },
+        {
+          "step": 3,
+          "actor": "w1",
+          "action": "Infer(w1) [VLM node]",
+          "code": "services/ai-core/src/agents/langgraph_orchestrator.py:564-571 → core/ollama_client.py:161-183",
+          "changed": {
+            "used[w1]": "{v2}"
+          }
+        },
+        {
+          "step": 4,
+          "actor": "w1",
+          "action": "Infer(w1) [LLM node]",
+          "code": "services/ai-core/src/core/ollama_client.py:125-140",
+          "changed": {
+            "pc[w1]": "put"
+          }
+        },
+        {
+          "step": 5,
+          "actor": "w1",
+          "action": "PutCached(w1)",
+          "code": "services/ai-core/src/agents/langgraph_orchestrator.py:2267-2312",
+          "changed": {
+            "cache[v1]": "{v2}",
+            "returned[w1]": "{v2}"
+          },
+          "violation": true
+        }
       ],
       "reproduction": {
         "test": "services/ai-core/tests/test_result_cache_model_swap.py::test_F1_cache_label_faithful_under_mid_run_model_swap (+ ::test_F1_symptom_reverted_config_is_served_the_other_models_verdict)",
@@ -144,75 +228,155 @@
     },
     {
       "id": "F2",
-      "title": "Strict §11 property (no mixed verdict returned at all) is not met by the minimal fix — a swapped run still returns a (flagged, uncached) possibly-mixed result",
+      "title": "Strict §11 property (no mixed verdict returned at all) was not met by the minimal F1 fix — a swapped run was still returned (flagged, uncached, possibly mixed)",
       "severity": "medium",
-      "status": "confirmed",
+      "status": "fixed",
       "property": "NoMixedVerdictStrict",
       "story": "With BugFixEnabled=TRUE the trace StartMiss → Swap → Infer → Infer → PutSkipped ends with returned[w1]={v2}, snap[w1]=v1, flagged=TRUE. The client receives a result labelled v1 computed by v2 (flagged). Resolving this needs a design decision (re-run the pipeline once under the new configuration, abort with 409/retry, or set human_review_required with review_reason='model swap during run'), which changes latency/API semantics → HITL (§5 G7).",
-      "reproduction": {"result_before_fix": "not-reproduced", "result_after_fix": "not-run"},
-      "evidence": ["result-cache-model-swap/evidence/tlc_strict.log", "result-cache-model-swap/evidence/trace_strict.md"]
+      "reproduction": {
+        "test": "services/ai-core/tests/test_result_cache_model_swap.py::test_F2_swapped_run_is_never_returned_strict (+ ::test_F2_abstains_when_every_run_is_swapped[2-3], [0-1])",
+        "result_before_fix": "fails",
+        "result_after_fix": "passes",
+        "evidence_before": "result-cache-model-swap/evidence/test_before_F2_F3_F4_20261126.log",
+        "evidence_after": "result-cache-model-swap/evidence/test_after_F2_F3_F4_20261126.log"
+      },
+      "evidence": [
+        "result-cache-model-swap/evidence/tlc_MC_20261126.log",
+        "result-cache-model-swap/evidence/tlc_MC_strict_20261126.log",
+        "result-cache-model-swap/evidence/tlc_MC_sanity_abstain_20261126.log",
+        "result-cache-model-swap/evidence/tlc_MC_sanity_rerun_20261126.log",
+        "result-cache-model-swap/evidence/run_all_20261126.log",
+        "result-cache-model-swap/evidence/tlc_strict.log",
+        "result-cache-model-swap/evidence/trace_strict.md",
+        "result-cache-model-swap/evidence/test_before_F2_F3_F4_20261126.log",
+        "result-cache-model-swap/evidence/test_after_F2_F3_F4_20261126.log"
+      ],
+      "fixed_at": "2026-11-26",
+      "fix": {
+        "summary": "detect() now loops: when the model versions or the reload generation changed during a run, the result is discarded (not returned, not cached), a fresh snapshot is taken and the pipeline is re-run, at most TRUTHLENS_MODEL_SWAP_MAX_RERUNS times (default 2). If every run is overlapped by a swap, detect() returns an explicit abstention (verdict UNCERTAIN / INCONCLUSIVE, abstained=true, abstain_reason=MODEL_SWAP_DURING_RUN, human_review_required=true, no module_results / evidence / fusion scores, never cached). A returned non-abstained result always carries model_swap_during_run=false and model_swap_reruns=<n>. Design decision taken by the owner's hardening instruction of 2026-11-26 (previously HITL G7): re-run, then abstain.",
+        "files": [
+          "services/ai-core/src/agents/langgraph_orchestrator.py"
+        ],
+        "model_recheck": "passes (MC.cfg: NoMixedVerdictStrict + AbstainCarriesNoVerdict hold)",
+        "mutation_check": "fails-as-expected (MC_strict.cfg, StrictFixEnabled=FALSE → exit 12)",
+        "behaviour_change": "A detection overlapped by a model swap takes up to 3 pipeline runs instead of 1; clients no longer receive results with model_swap_during_run=true except the abstention."
+      }
     },
     {
       "id": "F3",
-      "title": "Side observation: Celery analyze_media_task marks the job FAILED in the DB and then calls self.retry(); a successful retry transitions FAILED → DONE and appends a second ANALYSIS_COMPLETE audit row",
+      "title": "Celery analyze_media_task marked the job FAILED and then retried; a successful retry moved FAILED → DONE, and a second delivery of the same job appended duplicate ANALYSIS_COMPLETE audit and result rows",
       "severity": "low",
-      "status": "suspected",
+      "status": "fixed",
       "property": "job status monotonicity (not modeled)",
-      "story": "services/ai-core/src/api/celery_tasks.py:108-125: on exception the job row is set to FAILED, then raise self.retry(exc=exc) (max_retries=2). The retry re-enters the task and on success writes status=DONE. Not modeled or reproduced (needs PostgreSQL/Celery); recorded only (CANDIDATES C3).",
-      "reproduction": {"result_before_fix": "not-reproduced", "result_after_fix": "not-run"},
-      "evidence": []
+      "story": "services/ai-core/src/api/celery_tasks.py:108-125: on exception the job row is set to FAILED, then raise self.retry(exc=exc) (max_retries=2). The retry re-enters the task and on success writes status=DONE. Not modeled or reproduced (needs PostgreSQL/Celery); recorded only (CANDIDATES C3). UPDATE 2026-11-26: reproduced with the real task body driven by in-memory fakes for Celery, the DB session and the detector (Celery and PostgreSQL are not installed here, so this is not an end-to-end run against a broker).",
+      "reproduction": {
+        "test": "services/ai-core/tests/test_celery_retry_idempotency.py (3 tests)",
+        "result_before_fix": "fails",
+        "result_after_fix": "passes",
+        "evidence_before": "result-cache-model-swap/evidence/test_before_F2_F3_F4_20261126.log",
+        "evidence_after": "result-cache-model-swap/evidence/test_after_F2_F3_F4_20261126.log",
+        "limits": "fakes for celery/DB; not run against a real broker or PostgreSQL"
+      },
+      "evidence": [
+        "result-cache-model-swap/evidence/test_before_F2_F3_F4_20261126.log",
+        "result-cache-model-swap/evidence/test_after_F2_F3_F4_20261126.log"
+      ],
+      "fixed_at": "2026-11-26",
+      "fix": {
+        "summary": "Job status is monotonic (PENDING → PROCESSING → DONE | FAILED): a retryable failure keeps PROCESSING and records the attempt in error_message, FAILED is written only when no retry is left. The task is idempotent per job: an already-terminal job is not analysed again, a terminal state is never overwritten, and the ANALYSIS_COMPLETE audit row is written at most once.",
+        "files": [
+          "services/ai-core/src/api/celery_tasks.py"
+        ]
+      }
     },
     {
       "id": "F4",
       "title": "Side observation: result_cache.put writes <key>.json with a non-atomic write_text; a concurrent reader can see a truncated file",
       "severity": "low",
-      "status": "suspected",
+      "status": "fixed",
       "property": "cache read returns stored value or None",
-      "story": "services/ai-core/src/core/result_cache.py:57-62. The reader catches the JSON error and returns None (fail-safe cache miss), so the impact is a lost cache hit, not a wrong verdict. Not modeled (CANDIDATES C4); an os.replace()-based atomic write would close it.",
-      "reproduction": {"result_before_fix": "not-reproduced", "result_after_fix": "not-run"},
-      "evidence": []
+      "story": "services/ai-core/src/core/result_cache.py:57-62. The reader catches the JSON error and returns None (fail-safe cache miss), so the impact is a lost cache hit, not a wrong verdict. Not modeled (CANDIDATES C4); an os.replace()-based atomic write would close it. UPDATE 2026-11-26: reproduced — a concurrent reader of the cache file observed empty/partial JSON while put() rewrote it, and a write that failed half-way destroyed the previously stored entry.",
+      "reproduction": {
+        "test": "services/ai-core/tests/test_result_cache_atomic_write.py::test_F4_concurrent_reader_never_sees_a_torn_file, ::test_F4_failed_write_keeps_previous_entry_and_leaves_no_partial_file",
+        "result_before_fix": "fails",
+        "result_after_fix": "passes",
+        "evidence_before": "result-cache-model-swap/evidence/test_before_F2_F3_F4_20261126.log",
+        "evidence_after": "result-cache-model-swap/evidence/test_after_F2_F3_F4_20261126.log"
+      },
+      "evidence": [
+        "result-cache-model-swap/evidence/test_before_F2_F3_F4_20261126.log",
+        "result-cache-model-swap/evidence/test_after_F2_F3_F4_20261126.log"
+      ],
+      "fixed_at": "2026-11-26",
+      "fix": {
+        "summary": "put() writes to a temp file in the cache directory, fsyncs and os.replace()s it over <key>.json; a failed write removes the temp file and leaves the previous entry intact.",
+        "files": [
+          "services/ai-core/src/core/result_cache.py"
+        ]
+      }
     }
   ],
   "trust_base": {
     "tla": {
-      "tool_version": "TLC 2026.10.28 (tla2tools v1.8.0), OpenJDK 21.0.12.1",
-      "states_generated": 34734,
-      "distinct_states": 15856,
+      "tool_version": "TLC 2026.10.28.014557 (tla2tools v1.8.0), OpenJDK 21.0.13.1 (2026-11-26 run); 2026-10-29 run: OpenJDK 21.0.12.1",
+      "states_generated": 20314,
+      "distinct_states": 9240,
       "depth": 23,
       "sanity_checks": [
-        "MC_bug.cfg (BugFixEnabled=FALSE) → exit 12, CacheLabelFaithful violated in 5 steps",
+        "MC_bug.cfg (both fixes OFF) → exit 12, CacheLabelFaithful violated",
+        "MC_f1only.cfg (F1 fix only) → exit 0, P1/P2 hold, 34,734 generated / 15,856 distinct states, depth 23 (identical to the 2026-10-29 result)",
+        "MC_strict.cfg (F1 fix only) → exit 12, NoMixedVerdictStrict violated (F2 reproduction; mutation of the F2 fix)",
         "MC_sanity.cfg → exit 12 (mid-run swap reachable)",
         "MC_sanity_hit.cfg → exit 12 (cache HIT reachable)",
-        "-coverage 1: all 7 actions fire (StartHit 593, StartMiss 1191, Infer 6410, PutCached 540, PutSkipped 1721, Restart 3684, Swap 1715 distinct states)",
-        "mutation: fix reverted in model → exit 12 again (evidence/mutation.log)"
+        "MC_sanity_abstain.cfg → exit 12 (abstention reachable)",
+        "MC_sanity_rerun.cfg → exit 12 (successful re-run reachable)",
+        "coverage statistics (-coverage 1) were NOT re-collected for the extended model on 2026-11-26; the two new sanity configs show the new actions are reachable"
       ]
     }
   },
   "rerun": [
-    "cd /home/ubuntu-02/ai_project/TruthLens && TLC_WORKERS=4 ./formal/run_all.sh",
-    "cd /home/ubuntu-02/ai_project/TruthLens/formal/result-cache-model-swap/tla && java -cp ~/.cache/proof-skills/tla2tools.jar tlc2.TLC -workers 4 -config MC.cfg Properties.tla",
-    "cd /home/ubuntu-02/ai_project/TruthLens/formal/result-cache-model-swap/tla && java -cp ~/.cache/proof-skills/tla2tools.jar tlc2.TLC -workers 4 -config MC_bug.cfg Properties.tla   # expect exit 12",
-    "cd /home/ubuntu-02/ai_project/TruthLens && venv/bin/python -m pytest services/ai-core/tests/test_result_cache_model_swap.py -v",
-    "cd /home/ubuntu-02/ai_project/TruthLens && git stash push -- services/ai-core/src/core/ollama_client.py services/ai-core/src/core/versioning.py services/ai-core/src/agents/langgraph_orchestrator.py && venv/bin/python -m pytest services/ai-core/tests/test_result_cache_model_swap.py -v; git stash pop   # re-observe the failure on the unpatched code"
+    "cd <repo> && TLC_WORKERS=4 FORMAL_SKIP_TESTS=1 bash formal/run_all.sh          # 8 configs, expects RESULT: all configs matched expectations",
+    "cd <repo>/services/ai-core && ../../venv/bin/python -m pytest tests/test_result_cache_model_swap.py tests/test_celery_retry_idempotency.py tests/test_result_cache_atomic_write.py -v",
+    "/usr/bin/python3 formal/tools/correspondence_check.py formal/ --root .          # expects '… 0 broken'"
   ],
   "next_steps": [
-    "HITL G2: approve/adjust the frozen properties in formal/result-cache-model-swap/tla/Properties.tla",
-    "HITL G7 (F2): decide the strict behaviour on swap detection — re-run once under the new configuration, or human_review_required + review_reason, or 409",
-    "W5: add ./formal/run_all.sh and the pytest module to .github/workflows/ci.yml (ai-core-test job)",
-    "W4: with the fence in place, evaluate whether models_cache clearing in reload_models() is still needed for correctness or only for memory",
-    "W7: promote CacheLabelFaithful to Lean 4 for arbitrary Workers/Versions once Lean is installed",
-    "W6: CORRESPONDENCE.md line ranges are pinned to 9b7c379; re-verify on changes to langgraph_orchestrator.detect, ollama_client.reload_models, server.update_ollama_config"
+    "HITL G2: approve the frozen properties in formal/result-cache-model-swap/tla/Properties.tla — including the 2026-11-26 amendment of NoMixedVerdictStrict (abstention disjunct) and the new AbstainCarriesNoVerdict",
+    "Re-collect TLC coverage for the extended model and refresh trace_*.md for the new configs",
+    "F3: run tests/test_celery_retry_idempotency.py scenarios against a real Celery broker + PostgreSQL (not available in this environment)",
+    "CANDIDATES C2, C5, C6 remain unmodelled side observations"
   ],
   "wdlab": {
     "project": "TruthLens",
     "level_achieved": "L2",
     "verdict": "FIXED",
-    "bounds": {"workers": 2, "versions": 2, "max_swaps": 2, "num_calls": 2, "states": 15856, "depth": 23},
-    "hitl_approvals": ["G2: pending Brian review", "G7 (F2 strict behaviour): pending Brian review"],
+    "bounds": {
+      "workers": 2,
+      "versions": 2,
+      "max_swaps": 2,
+      "num_calls": 2,
+      "max_reruns": 1,
+      "states": 9240,
+      "depth": 23,
+      "f1_only_states": 15856
+    },
+    "hitl_approvals": [
+      "G2: pending Brian review (incl. the 2026-11-26 amendment of NoMixedVerdictStrict + new AbstainCarriesNoVerdict)",
+      "G7 (F2): design chosen by the owner's hardening instruction of 2026-11-26 — re-run (bounded), then abstain; frozen-property amendment pending review"
+    ],
     "risk_domain": "deepfake-detection / forensic-audit-integrity",
     "one_cycle_stage": "dev → LLMOps-eval",
     "standard": "WDLAB-STD-VERIFY-001 v1.0",
     "report": "/home/ubuntu-02/ai_project/Proof-Skills/TruthLens_ProofSkills_Report_2026-10-29.docx",
-    "w5_ci": {"workflow": ".github/workflows/formal.yml", "registered": "2026-11-16", "jobs": ["three-config-gate", "drift-check"], "policy": "fail-closed"}
-  }
+    "w5_ci": {
+      "workflow": ".github/workflows/formal.yml",
+      "registered": "2026-11-16",
+      "jobs": [
+        "three-config-gate",
+        "drift-check"
+      ],
+      "policy": "fail-closed"
+    },
+    "updated": "2026-11-26"
+  },
+  "updated_at": "2026-11-26T07:00:00+09:00"
 }

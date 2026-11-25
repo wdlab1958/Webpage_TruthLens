@@ -1,10 +1,12 @@
 {
   "name": "@truthlens/sdk",
-  "version": "2.0.0",
+  "version": "4.5.0",
   "description": "TruthLens Deepfake Detection SDK for JavaScript/TypeScript",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
     "prepublishOnly": "npm run build"
@@ -16,6 +18,13 @@
     "typescript": "^5.3.3",
     "@types/node": "^20.11.0"
   },
-  "keywords": ["truthlens", "deepfake", "detection", "ai"],
-  "license": "MIT"
+  "keywords": [
+    "truthlens",
+    "deepfake",
+    "detection",
+    "ai"
+  ],
+  "author": "WDLAB",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true
 }

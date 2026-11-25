@@ -92,6 +92,10 @@ def _setup_matplotlib_korean():
 _setup_matplotlib_korean()
 
 
+from core import usage_notice as _usage_notice  # T5: 판정 보조 고지 단일 출처
+from core.version import __version__ as _PRODUCT_VERSION
+
+
 class XAIImageGenerator:
     """Generates XAI visualization images from analysis result data."""
 
@@ -1921,7 +1925,18 @@ class ReportGenerator:
             "딥페이크 탐지 분석 보고서" if ko else "Deepfake Detection Analysis Report",
             styles["KoreanTitle"]
         ))
-        elements.append(Spacer(1, 2 * cm))
+        # T5: usage-limit notice on the cover (also repeated in every page footer)
+        styles.add(ParagraphStyle(
+            name="UsageNotice", fontName=font_bold, fontSize=11, leading=15, alignment=1,
+            textColor=colors.Color(0.55, 0.2, 0.0), borderColor=colors.Color(0.7, 0.3, 0.0),
+            borderWidth=1.2, borderPadding=8, backColor=colors.Color(1.0, 0.98, 0.9), spaceBefore=10, spaceAfter=10,
+        ))
+        elements.append(Spacer(1, 0.6 * cm))
+        elements.append(Paragraph(
+            f"{_usage_notice.NOTICE_KO}<br/><font size=9>{_usage_notice.NOTICE_DETAIL_KO}</font>" if ko else
+            f"{_usage_notice.NOTICE_EN}<br/><font size=9>{_usage_notice.NOTICE_DETAIL_EN}</font>",
+            styles["UsageNotice"]))
+        elements.append(Spacer(1, 1.0 * cm))
 
         cover_data = [
             ["분석 ID" if ko else "Analysis ID", job_id],
@@ -2403,14 +2418,19 @@ class ReportGenerator:
             canvas.drawString(2 * cm, 1.5 * cm, f"SHA256: {file_hash}")
             canvas.drawRightString(
                 A4[0] - 2 * cm, 1.5 * cm,
-                f"TruthLens Rev2.0 | {str(created_at)[:10]} | Page {doc.page}"
+                f"TruthLens {_PRODUCT_VERSION} | {str(created_at)[:10]} | Page {doc.page}"
             )
+            # T5: every page carries the usage-limit notice
+            canvas.setFillColor(colors.Color(0.55, 0.2, 0.0))
+            canvas.drawCentredString(A4[0] / 2, 1.05 * cm,
+                                     _usage_notice.NOTICE_KO if ko else _usage_notice.NOTICE_EN)
             canvas.restoreState()
 
         doc.build(elements, onFirstPage=add_footer, onLaterPages=add_footer)
         return buffer.getvalue()
 
     def _generate_html(self, job, language: str) -> bytes:
+        import html as _html
         verdict = getattr(job, 'verdict', 'UNCERTAIN') or "UNCERTAIN"
         confidence = getattr(job, 'confidence_score', 0.0) or 0.0
         html = f"""<!DOCTYPE html>
@@ -2422,10 +2442,12 @@ table{{border-collapse:collapse;width:100%}}td,th{{border:1px solid #ddd;padding
 th{{background:#2d3748;color:white}}</style></head>
 <body>
 <h1>TruthLens 분석 보고서</h1>
-<h2 class="verdict-{verdict}">판정: {verdict} ({confidence*100:.1f}%)</h2>
-<p>분석 ID: {getattr(job, 'id', 'N/A')}</p>
-<p>파일: {getattr(job, 'file_name', 'N/A')}</p>
-<p>일시: {getattr(job, 'created_at', 'N/A')}</p>
+{_usage_notice.notice_html()}
+<h2 class="verdict-{_html.escape(str(verdict))}">판정: {_html.escape(str(verdict))} ({confidence*100:.1f}%)</h2>
+<p>분석 ID: {_html.escape(str(getattr(job, 'id', 'N/A')))}</p>
+<p>파일: {_html.escape(str(getattr(job, 'file_name', 'N/A')))}</p>
+<p>일시: {_html.escape(str(getattr(job, 'created_at', 'N/A')))}</p>
+<p style="color:#666;font-size:12px">TruthLens {_PRODUCT_VERSION}</p>
 </body></html>"""
         return html.encode("utf-8")
 
@@ -2444,6 +2466,10 @@ th{{background:#2d3748;color:white}}</style></head>
         ws.append(["신뢰도", f"{(getattr(job, 'confidence_score', 0.0) or 0.0) * 100:.1f}%"])
         ws.append(["파일명", getattr(job, 'file_name', 'N/A')])
         ws.append(["SHA256", getattr(job, 'file_hash', 'N/A')])
+        # T5: usage-limit notice
+        ws.append(["사용 한계 고지" if language == "ko" else "Usage notice",
+                   _usage_notice.NOTICE_KO if language == "ko" else _usage_notice.NOTICE_EN])
+        ws.append(["", _usage_notice.NOTICE_DETAIL_KO if language == "ko" else _usage_notice.NOTICE_DETAIL_EN])
 
         buf = io.BytesIO()
         wb.save(buf)

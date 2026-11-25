@@ -91,12 +91,12 @@ resources:
       nvidia.com/gpu: "1"
 
 env:
-  DATABASE_URL: postgresql://truthlens:truthlens@truthlens-postgresql:5432/truthlens
+  DATABASE_URL: ""   # REQUIRED: full URL including the database password (no default)
   REDIS_URL: redis://truthlens-redis-master:6379/0
   MINIO_ENDPOINT: truthlens-minio:9000
   MINIO_ACCESS_KEY: truthlens
-  MINIO_SECRET_KEY: truthlens_secret
-  JWT_SECRET: change-me-in-production
+  MINIO_SECRET_KEY: ""   # REQUIRED: --set env.MINIO_SECRET_KEY=... (no default)
+  JWT_SECRET: ""   # REQUIRED: --set env.JWT_SECRET=... (>= 32 random chars; no default)
   OLLAMA_HOST: http://ollama:11434
   SMTP_HOST: ""
   SMTP_PORT: "587"
@@ -111,7 +111,7 @@ postgresql:
   auth:
     database: truthlens
     username: truthlens
-    password: truthlens
+    password: ""   # REQUIRED: --set postgresql.auth.password=... (no default)
   primary:
     persistence:
       size: 20Gi
@@ -136,7 +136,7 @@ minio:
   enabled: true
   auth:
     rootUser: truthlens
-    rootPassword: truthlens_secret
+    rootPassword: ""   # REQUIRED: --set minio.auth.rootPassword=... (no default)
   defaultBuckets: "uploads,reports,models,tgd-reports"
   persistence:
     size: 50Gi

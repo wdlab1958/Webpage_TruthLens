@@ -169,6 +169,7 @@ def test_api_key_header_authenticates():
     del server._dev_api_keys[TEST_ANALYST_ID]
 
 
+@pytest.mark.usefixtures("open_registration")
 def test_register_never_grants_admin():
     import uuid
     r = client.post("/auth/register", json={"email": f"reg_{uuid.uuid4().hex[:6]}@t.test",

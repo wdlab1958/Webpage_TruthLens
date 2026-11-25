@@ -183,7 +183,7 @@ export default function ModelDistillationPage() {
         },
         recommendation: res.data?.note ||
           (Number.isFinite(retention) && retention > 95
-            ? 'Student 모델이 Teacher 대비 95% 이상 정확도를 유지할 것으로 추정됩니다 (시뮬레이션).'
+            ? '정확도는 측정되지 않았습니다 (실제 학습 미수행 — 추정 화면).'
             : '추정치입니다. 실제 KD 학습/ONNX/TensorRT 내보내기는 수행되지 않았습니다.'),
       };
       setReport(distReport);
@@ -260,7 +260,7 @@ export default function ModelDistillationPage() {
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div>
                     <div className="text-xs text-gray-500">Accuracy</div>
-                    <div className="text-sm font-bold text-green-600">{((t.accuracy ?? 0) * 100).toFixed(1)}%</div>
+                    <div className="text-sm font-bold text-gray-500">{typeof t.accuracy === 'number' ? `${(t.accuracy * 100).toFixed(1)}%` : '미측정'}</div>
                   </div>
                   <div>
                     <div className="text-xs text-gray-500">Size</div>
@@ -429,9 +429,9 @@ export default function ModelDistillationPage() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <div className="w-16 bg-gray-200 dark:bg-gray-600 rounded-full h-2">
-                          <div className="h-2 rounded-full bg-green-500" style={{ width: `${m.accuracy * 100}%` }} />
+                          <div className="h-2 rounded-full bg-green-500" style={{ width: `${(typeof m.accuracy === 'number' ? m.accuracy : 0) * 100}%` }} />
                         </div>
-                        <span className="font-mono text-gray-700 dark:text-gray-300">{((m.accuracy ?? 0) * 100).toFixed(1)}%</span>
+                        <span className="font-mono text-gray-700 dark:text-gray-300">{typeof m.accuracy === 'number' ? `${(m.accuracy * 100).toFixed(1)}%` : '미측정'}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">{new Date(m.timestamp).toLocaleDateString()}</td>
@@ -482,7 +482,7 @@ export default function ModelDistillationPage() {
                     </tr></thead>
                     <tbody className="divide-y dark:divide-gray-700">
                       {[
-                        { label: '정확도', teacher: `${((report.results.teacher_accuracy ?? 0) * 100).toFixed(1)}%`, student: `${((report.results.student_accuracy ?? 0) * 100).toFixed(1)}%`, change: `${report.results.accuracy_retention ?? 0}% 유지`, good: (report.results.accuracy_retention ?? 0) >= 95 },
+                        { label: '정확도', teacher: Number.isFinite(report.results.teacher_accuracy) ? `${(report.results.teacher_accuracy * 100).toFixed(1)}%` : '미측정', student: Number.isFinite(report.results.student_accuracy) ? `${(report.results.student_accuracy * 100).toFixed(1)}%` : '미측정', change: Number.isFinite(report.results.accuracy_retention) ? `${report.results.accuracy_retention}% 유지` : '미측정', good: (report.results.accuracy_retention ?? 0) >= 95 },
                         { label: '모델 크기', teacher: `${report.results.teacher_size_mb} MB`, student: `${report.results.student_size_mb} MB`, change: `${report.results.size_reduction}% 감소`, good: true },
                         { label: '추론 레이턴시', teacher: `${report.results.teacher_latency_ms} ms`, student: `${report.results.student_latency_ms} ms`, change: `${report.results.speedup}x 가속`, good: true },
                         { label: '학습 Loss', teacher: '-', student: `${report.results.training_loss_final}`, change: '-', good: report.results.training_loss_final < 0.05 },

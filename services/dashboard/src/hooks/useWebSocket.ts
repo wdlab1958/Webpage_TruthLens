@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
+import { useAuthStore } from '../stores/authStore';
 
 interface WSMessage {
   type: string;
@@ -41,7 +42,11 @@ export function useTaskWebSocket(taskId: string | undefined, options: UseTaskWeb
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host; // includes port — proxied through Vite/Nginx
-    const url = `${protocol}//${host}/ws/task/${taskId}`;
+    // WebSockets are authenticated (2026-11-26). Browsers cannot set headers on a WebSocket, so the
+    // session JWT travels as the `token` query parameter.
+    const token = useAuthStore.getState().token;
+    if (!token) return;
+    const url = `${protocol}//${host}/ws/task/${taskId}?token=${encodeURIComponent(token)}`;
 
     try {
       const ws = new WebSocket(url);

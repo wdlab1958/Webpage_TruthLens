@@ -2071,6 +2071,61 @@ def build_detection_workflow(
 # ============================================
 # 메인 탐지기 클래스
 # ============================================
+def _model_swap_max_reruns() -> int:
+    """F2: how many times detect() re-runs the pipeline when the model configuration changed
+    during a run (TRUTHLENS_MODEL_SWAP_MAX_RERUNS, default 2, minimum 0)."""
+    try:
+        return max(0, int(_os.getenv("TRUTHLENS_MODEL_SWAP_MAX_RERUNS", "2")))
+    except ValueError:
+        return 2
+
+
+def _model_swap_abstain_result(media_path: str, input_sha256: str, model_versions_now: Dict[str, Any],
+                               cfg_hash: str, reruns: int) -> Dict[str, Any]:
+    """F2: explicit abstention returned when every (re)run was overlapped by a model swap.
+
+    It carries NO module output, score or evidence from the discarded runs — only the
+    INCONCLUSIVE/UNCERTAIN verdict, so a mixed-model verdict can never reach a client. Never cached."""
+    reason = ("분석 중 모델 구성이 변경되어 판정을 보류했습니다 (혼합 모델 판정 방지). "
+              "모델 설정 변경이 끝난 뒤 다시 분석하십시오.")
+    return convert_to_serializable({
+        "verdict": "UNCERTAIN",
+        "verdict_v2": "INCONCLUSIVE",
+        "p_fake": 0.5,
+        "uncertainty": 0.99,
+        "confidence": 0.0,
+        "insufficient_evidence": True,
+        "human_review_required": True,
+        "review_reason": "MODEL_SWAP_DURING_RUN",
+        "abstained": True,
+        "abstain_reason": "MODEL_SWAP_DURING_RUN",
+        "llm_opinion": None,
+        "module_results": {},
+        "pipeline_version": PIPELINE_VERSION,
+        "config_hash": cfg_hash,
+        "model_versions": model_versions_now,
+        "input_sha256": input_sha256,
+        "cache_key": None,
+        "cache_hit": False,
+        "model_swap_during_run": True,
+        "model_swap_reruns": reruns,
+        "analysis_frame_indices": [],
+        "evidence": [],
+        "explanation": reason,
+        "fusion_scores": {},
+        "media_path": media_path,
+        "details": {},
+        "tracking_report": "",
+        "c2pa_result": {},
+        "synthid_result": {},
+        "forensic_result": {},
+        "debate_result": None,
+        "crewai_verdict": None,
+        "errors": [reason],
+    })
+
+
+
 class TruthLensDeepfakeDetector:
     """TruthLens 딥페이크 탐지 시스템"""
 
@@ -2193,136 +2248,148 @@ class TruthLensDeepfakeDetector:
 
             # Phase 1-3: content hash → deterministic thread id + result cache key
             input_sha256 = sha256_file(media_path)
-            _mv = _model_versions()
-            _gen0 = _model_generation()  # F1: fencing token for the cache put below
-            _cfg = _config_hash()
-            cache_key = result_cache_key(input_sha256, _mv, _cfg)
-            if not _options.get("force_reanalyze") and _result_cache.enabled():
-                cached = _result_cache.get(cache_key)
-                if cached is not None:
-                    logger.info(f"Result cache HIT {cache_key[:12]} (sha256={input_sha256[:12]}, "
-                                f"pipeline={PIPELINE_VERSION}) — returning identical result")
-                    cached["cache_hit"] = True
-                    cached["media_path"] = media_path
-                    return cached
+            _max_swap_reruns = _model_swap_max_reruns()
+            _swap_attempt = 0
+            while True:
+                _mv = _model_versions()
+                _gen0 = _model_generation()  # F1: fencing token for the cache put below
+                _cfg = _config_hash()
+                cache_key = result_cache_key(input_sha256, _mv, _cfg)
+                if not _options.get("force_reanalyze") and _result_cache.enabled():
+                    cached = _result_cache.get(cache_key)
+                    if cached is not None:
+                        logger.info(f"Result cache HIT {cache_key[:12]} (sha256={input_sha256[:12]}, "
+                                    f"pipeline={PIPELINE_VERSION}) — returning identical result")
+                        cached["cache_hit"] = True
+                        cached["media_path"] = media_path
+                        return cached
 
-            initial_state: DetectionState = {
-                "media_path": media_path,
-                "media_type": media_type,
-                "download_metadata": download_metadata,
-                "options": _options,
-                "input_sha256": input_sha256,
-                "module_results": {},
-                "verdict_v2": "INCONCLUSIVE",
-                "p_fake": 0.5,
-                "uncertainty": 0.99,
-                "insufficient_evidence": False,
-                "human_review_required": False,
-                "review_reason": "",
-                "llm_opinion": None,
-                "analysis_frame_indices": [],
-                "frames": [],
-                "audio_data": {},
-                "face_regions": [],
-                "metadata": {},
-                "fps": 30.0,
-                "visual_result": {},
-                "audio_result": {},
-                "biological_result": {},
-                "av_sync_result": {},
-                "ocr_result": {},
-                "text_forensics_result": {},
-                "cross_modal_result": {},
-                "few_shot_result": {},
-                "c2pa_result": {},
-                "synthid_result": {},
-                "forensic_result": {},
-                "debate_result": None,
-                "crewai_verdict": None,
-                "fusion_scores": {},
-                "verdict": "UNCERTAIN",
-                "confidence": 0.0,
-                "evidence": [],
-                "explanation": "",
-                "tracking_report": "",
-                "errors": [],
-                "audit_log": []
-            }
+                initial_state: DetectionState = {
+                    "media_path": media_path,
+                    "media_type": media_type,
+                    "download_metadata": download_metadata,
+                    "options": _options,
+                    "input_sha256": input_sha256,
+                    "module_results": {},
+                    "verdict_v2": "INCONCLUSIVE",
+                    "p_fake": 0.5,
+                    "uncertainty": 0.99,
+                    "insufficient_evidence": False,
+                    "human_review_required": False,
+                    "review_reason": "",
+                    "llm_opinion": None,
+                    "analysis_frame_indices": [],
+                    "frames": [],
+                    "audio_data": {},
+                    "face_regions": [],
+                    "metadata": {},
+                    "fps": 30.0,
+                    "visual_result": {},
+                    "audio_result": {},
+                    "biological_result": {},
+                    "av_sync_result": {},
+                    "ocr_result": {},
+                    "text_forensics_result": {},
+                    "cross_modal_result": {},
+                    "few_shot_result": {},
+                    "c2pa_result": {},
+                    "synthid_result": {},
+                    "forensic_result": {},
+                    "debate_result": None,
+                    "crewai_verdict": None,
+                    "fusion_scores": {},
+                    "verdict": "UNCERTAIN",
+                    "confidence": 0.0,
+                    "evidence": [],
+                    "explanation": "",
+                    "tracking_report": "",
+                    "errors": [],
+                    "audit_log": []
+                }
 
-            config = {"configurable": {"thread_id": f"detection_{input_sha256[:24]}"}}
+                config = {"configurable": {"thread_id": f"detection_{input_sha256[:24]}"}}
 
-            final_state = await self.workflow.ainvoke(initial_state, config)
+                final_state = await self.workflow.ainvoke(initial_state, config)
 
-            # HITL auto-resume: if graph was interrupted before make_verdict,
-            # automatically resume so the verdict is always computed.
-            # The interrupt_before mechanism is designed for interactive use
-            # (dashboard HITL review), not for API batch analysis.
-            if (self.human_review
-                    and final_state.get("verdict") == "UNCERTAIN"
-                    and final_state.get("confidence") == 0.0
-                    and final_state.get("fusion_scores", {}).get("final") is not None):
-                logger.info("HITL interrupt detected — auto-resuming pipeline to compute verdict")
-                final_state = await self.workflow.ainvoke(None, config)
+                # HITL auto-resume: if graph was interrupted before make_verdict,
+                # automatically resume so the verdict is always computed.
+                # The interrupt_before mechanism is designed for interactive use
+                # (dashboard HITL review), not for API batch analysis.
+                if (self.human_review
+                        and final_state.get("verdict") == "UNCERTAIN"
+                        and final_state.get("confidence") == 0.0
+                        and final_state.get("fusion_scores", {}).get("final") is not None):
+                    logger.info("HITL interrupt detected — auto-resuming pipeline to compute verdict")
+                    final_state = await self.workflow.ainvoke(None, config)
 
-            # 에러가 있는 경우 로깅
-            if final_state.get("errors"):
-                logger.warning(f"Errors during detection: {final_state['errors']}")
+                # 에러가 있는 경우 로깅
+                if final_state.get("errors"):
+                    logger.warning(f"Errors during detection: {final_state['errors']}")
 
-            _out = convert_to_serializable({
-                "verdict": final_state["verdict"],
-                "verdict_v2": final_state.get("verdict_v2", "INCONCLUSIVE"),
-                "p_fake": float(final_state.get("p_fake", final_state.get("fusion_scores", {}).get("final", 0.5))),
-                "uncertainty": float(final_state.get("uncertainty", 0.99)),
-                "confidence": float(final_state["confidence"]),
-                "insufficient_evidence": bool(final_state.get("insufficient_evidence", False)),
-                "human_review_required": bool(final_state.get("human_review_required", False)),
-                "review_reason": final_state.get("review_reason", ""),
-                "llm_opinion": final_state.get("llm_opinion"),
-                "module_results": final_state.get("module_results", {}),
-                "pipeline_version": PIPELINE_VERSION,
-                "config_hash": _cfg,
-                "model_versions": _mv,
-                "input_sha256": input_sha256,
-                "cache_key": cache_key,
-                "cache_hit": False,
-                "analysis_frame_indices": final_state.get("analysis_frame_indices", []),
-                "evidence": final_state["evidence"],
-                "explanation": final_state["explanation"],
-                "fusion_scores": final_state["fusion_scores"],
-                "media_path": final_state.get("media_path", media_path),
-                "details": {
-                    "visual": final_state.get("visual_result"),
-                    "audio": final_state.get("audio_result"),
-                    "biological": final_state.get("biological_result"),
-                    "av_sync": final_state.get("av_sync_result"),
-                    "ocr": final_state.get("ocr_result"),
-                    "text_forensics": final_state.get("text_forensics_result"),
-                    "cross_modal": final_state.get("cross_modal_result"),
-                    "few_shot": final_state.get("few_shot_result"),
-                },
-                "tracking_report": final_state.get("tracking_report", ""),
-                "c2pa_result": final_state.get("c2pa_result", {}),
-                "synthid_result": final_state.get("synthid_result", {}),
-                "forensic_result": final_state.get("forensic_result", {}),
-                "debate_result": final_state.get("debate_result"),
-                "crewai_verdict": final_state.get("crewai_verdict"),
-                "errors": final_state.get("errors", [])
-            })
-            # F1 (formal/result-cache-model-swap): the nodes above fetched their LLM/VLM from the
-            # shared OllamaModelManager at call time, while _mv was snapshotted before the first
-            # await. If PUT /ai/ollama/config (save_config + reload_models) landed in between, the
-            # result was produced by a different or mixed model set and must not be stored under
-            # the pre-swap model_versions label (docs/VERDICT_SEMANTICS.md §6 cache key contract).
-            _mv_end = _model_versions()
-            _swap_during_run = (_mv_end != _mv) or (_model_generation() != _gen0)
-            _out["model_swap_during_run"] = _swap_during_run
-            if _swap_during_run:
-                _out["model_versions_at_end"] = _mv_end
+                _out = convert_to_serializable({
+                    "verdict": final_state["verdict"],
+                    "verdict_v2": final_state.get("verdict_v2", "INCONCLUSIVE"),
+                    "p_fake": float(final_state.get("p_fake", final_state.get("fusion_scores", {}).get("final", 0.5))),
+                    "uncertainty": float(final_state.get("uncertainty", 0.99)),
+                    "confidence": float(final_state["confidence"]),
+                    "insufficient_evidence": bool(final_state.get("insufficient_evidence", False)),
+                    "human_review_required": bool(final_state.get("human_review_required", False)),
+                    "review_reason": final_state.get("review_reason", ""),
+                    "llm_opinion": final_state.get("llm_opinion"),
+                    "module_results": final_state.get("module_results", {}),
+                    "pipeline_version": PIPELINE_VERSION,
+                    "config_hash": _cfg,
+                    "model_versions": _mv,
+                    "input_sha256": input_sha256,
+                    "cache_key": cache_key,
+                    "cache_hit": False,
+                    "analysis_frame_indices": final_state.get("analysis_frame_indices", []),
+                    "evidence": final_state["evidence"],
+                    "explanation": final_state["explanation"],
+                    "fusion_scores": final_state["fusion_scores"],
+                    "media_path": final_state.get("media_path", media_path),
+                    "details": {
+                        "visual": final_state.get("visual_result"),
+                        "audio": final_state.get("audio_result"),
+                        "biological": final_state.get("biological_result"),
+                        "av_sync": final_state.get("av_sync_result"),
+                        "ocr": final_state.get("ocr_result"),
+                        "text_forensics": final_state.get("text_forensics_result"),
+                        "cross_modal": final_state.get("cross_modal_result"),
+                        "few_shot": final_state.get("few_shot_result"),
+                    },
+                    "tracking_report": final_state.get("tracking_report", ""),
+                    "c2pa_result": final_state.get("c2pa_result", {}),
+                    "synthid_result": final_state.get("synthid_result", {}),
+                    "forensic_result": final_state.get("forensic_result", {}),
+                    "debate_result": final_state.get("debate_result"),
+                    "crewai_verdict": final_state.get("crewai_verdict"),
+                    "errors": final_state.get("errors", [])
+                })
+                # F1 (formal/result-cache-model-swap): the nodes above fetched their LLM/VLM from the
+                # shared OllamaModelManager at call time, while _mv was snapshotted before the first
+                # await. If PUT /ai/ollama/config (save_config + reload_models) landed in between, the
+                # result was produced by a different or mixed model set and must not be stored under
+                # the pre-swap model_versions label (docs/VERDICT_SEMANTICS.md §6 cache key contract).
+                _mv_end = _model_versions()
+                _swap_during_run = (_mv_end != _mv) or (_model_generation() != _gen0)
+                if not _swap_during_run:
+                    _out["model_swap_during_run"] = False
+                    _out["model_swap_reruns"] = _swap_attempt
+                    if _result_cache.enabled():
+                        _result_cache.put(cache_key, _out)
+                    return _out
+                # F2 (2026-11-26, strict §11 "no mixed verdict is ever returned"): a possibly-mixed
+                # result is DISCARDED, never handed to the client. The pipeline is re-run under a fresh
+                # snapshot (bounded); if the configuration keeps changing we abstain explicitly.
                 logger.warning(f"Model configuration changed during detection {input_sha256[:12]} "
-                               f"({_mv} → {_mv_end}); result NOT cached under {cache_key[:12]}")
-            elif _result_cache.enabled():
-                _result_cache.put(cache_key, _out)
-            return _out
+                               f"({_mv} → {_mv_end}); result discarded, NOT cached under {cache_key[:12]} "
+                               f"(attempt {_swap_attempt + 1}/{_max_swap_reruns + 1})")
+                del _out, final_state
+                if _swap_attempt >= _max_swap_reruns:
+                    return _model_swap_abstain_result(media_path, input_sha256, _mv_end, _config_hash(),
+                                                      _swap_attempt)
+                _swap_attempt += 1
 
         except (FileNotFoundError, ValueError) as e:
             # 파일 검증 오류는 그대로 전파

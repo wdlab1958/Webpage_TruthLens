@@ -52,3 +52,14 @@
 | C1 | `TypeOK` | code | 모델 자체 | — |
 
 `hitl_approvals: ["G2: pending Brian review"]` — 동결 승인은 받지 못했으며 약화·CONSTRAINT·fairness 추가 없음.
+
+## 2026-11-26 갱신 (F2 수정 반영)
+
+- **In scope 추가**: `detect()` 의 재실행 루프 — 교체 감지 시 결과 폐기, 새 스냅샷 + 캐시 조회, 재실행 한도(`MaxReruns`), 명시적 판정 보류.
+- **Abstracted 추가**: `MaxReruns=1`(실코드 기본 2). 판정 보류의 내용은 "모델 산출물 없음"(`returned = {}`)으로만 표현.
+- **Out of scope 변경**: 캐시 디스크 파일의 비원자 쓰기(C4)는 코드에서 수정됨(모델 밖, pytest 로 검증). Celery 경로(C3)도 코드에서 수정됨(모델 밖).
+- **Bounds**: `MC.cfg`(F1+F2) 20,314 states generated, **9,240 distinct**, depth 23, PASS · `MC_f1only.cfg` 34,734 / 15,856 / 23, PASS ·
+  `MC_strict.cfg`(F1 만) `NoMixedVerdictStrict` 위반 · `MC_sanity_abstain.cfg`, `MC_sanity_rerun.cfg` 도달성 위반(정상).
+- **Properties**: P2s `NoMixedVerdictStrict` 는 판정 보류 허용 절을 추가해 **fix ON 에서 성립**(문면 수정 — `formal/README.md` "모델 변경 보고").
+  P3 `AbstainCarriesNoVerdict` 신규. S3 `SanityNoAbstain`, S4 `SanityNoSuccessfulRerun` 신규(반드시 실패).
+- `hitl_approvals`: G2 재검토 필요(동결 속성 수정). G7(F2)은 2026-11-26 소유자 지시로 "재실행 후 판정 보류"로 확정.

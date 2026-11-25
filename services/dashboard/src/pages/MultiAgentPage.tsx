@@ -481,22 +481,22 @@ export default function MultiAgentPage() {
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2 mb-4">
               <BarChart3 className="w-5 h-5 text-primary-600" />
-              Expected Improvement Matrix
+              Expected Improvement Matrix (목표치 — 미검증)
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-200">
                     <th className="text-left py-2 px-3 text-gray-600 font-medium">Metric</th>
-                    <th className="text-center py-2 px-3 text-gray-600 font-medium">Before</th>
-                    <th className="text-center py-2 px-3 text-gray-600 font-medium">Target</th>
+                    <th className="text-center py-2 px-3 text-gray-600 font-medium">Before (미측정)</th>
+                    <th className="text-center py-2 px-3 text-gray-600 font-medium">Target (미검증 목표치)</th>
                     <th className="text-center py-2 px-3 text-gray-600 font-medium">Framework</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  <tr><td className="py-2 px-3">Detection Accuracy</td><td className="text-center py-2 px-3 text-gray-500">~85%</td><td className="text-center py-2 px-3 font-semibold text-green-600">92-95%</td><td className="text-center py-2 px-3"><span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">DSPy + LlamaIndex</span></td></tr>
-                  <tr><td className="py-2 px-3">Output Parse Success</td><td className="text-center py-2 px-3 text-gray-500">~80-85%</td><td className="text-center py-2 px-3 font-semibold text-green-600">99-100%</td><td className="text-center py-2 px-3"><span className="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded">PydanticAI</span></td></tr>
-                  <tr><td className="py-2 px-3">Hallucination Rate</td><td className="text-center py-2 px-3 text-gray-500">Unknown</td><td className="text-center py-2 px-3 font-semibold text-green-600">&lt;1%</td><td className="text-center py-2 px-3"><span className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">Guardrails</span></td></tr>
+                  <tr><td className="py-2 px-3">Detection Accuracy</td><td className="text-center py-2 px-3 text-gray-500">미측정</td><td className="text-center py-2 px-3 font-semibold text-gray-500">미검증 (벤치마크 측정 후 기재)</td><td className="text-center py-2 px-3"><span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">DSPy + LlamaIndex</span></td></tr>
+                  <tr><td className="py-2 px-3">Output Parse Success</td><td className="text-center py-2 px-3 text-gray-500">미측정</td><td className="text-center py-2 px-3 font-semibold text-gray-500">목표 99% 이상 (미검증)</td><td className="text-center py-2 px-3"><span className="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded">PydanticAI</span></td></tr>
+                  <tr><td className="py-2 px-3">Hallucination Rate</td><td className="text-center py-2 px-3 text-gray-500">미측정</td><td className="text-center py-2 px-3 font-semibold text-gray-500">목표 1% 미만 (미검증)</td><td className="text-center py-2 px-3"><span className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">Guardrails</span></td></tr>
                   <tr><td className="py-2 px-3">External AI Interop</td><td className="text-center py-2 px-3 text-gray-500">None</td><td className="text-center py-2 px-3 font-semibold text-green-600">A2A Standard</td><td className="text-center py-2 px-3"><span className="text-xs bg-rose-50 text-rose-700 px-2 py-0.5 rounded">A2A Protocol</span></td></tr>
                   <tr><td className="py-2 px-3">Prompt Optimization</td><td className="text-center py-2 px-3 text-gray-500">Manual</td><td className="text-center py-2 px-3 font-semibold text-green-600">Auto (Eval)</td><td className="text-center py-2 px-3"><span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">DSPy</span></td></tr>
                 </tbody>

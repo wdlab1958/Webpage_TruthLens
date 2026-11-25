@@ -15,14 +15,14 @@ services:
       ollama:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-truthlens}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}@postgres:5432/${POSTGRES_DB:-truthlens}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
       - OLLAMA_HOST=http://ollama:11434
       - MINIO_ENDPOINT=minio:9000
-      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in infra/.env (no default — see docs/INSTALL.md)}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}
       - CORS_ORIGINS=http://localhost:3000,http://dashboard:3000,http://gateway:3001
       - UPLOAD_DIR=/app/uploads
       - PYTHONPATH=/app/src
@@ -63,12 +63,12 @@ services:
       ai-core:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-truthlens}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}@postgres:5432/${POSTGRES_DB:-truthlens}
       - REDIS_URL=redis://redis:6379/0
       - OLLAMA_HOST=http://ollama:11434
       - MINIO_ENDPOINT=minio:9000
-      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in infra/.env (no default — see docs/INSTALL.md)}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}
       - PYTHONPATH=/app/src
     command: ["python", "-m", "api.ui_gradio"]
     volumes:
@@ -93,9 +93,9 @@ services:
       redis:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-truthlens}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}@postgres:5432/${POSTGRES_DB:-truthlens}
       - REDIS_URL=redis://redis:6379/0
-      - JWT_SECRET=${JWT_SECRET:-truthlens-jwt-secret-change-me}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in infra/.env (no default — see docs/INSTALL.md)}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}
       - AI_CORE_URL=http://ai-core:8000
       - SMTP_HOST=${SMTP_HOST:-}
@@ -138,14 +138,14 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-truthlens}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-truthlens}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}@postgres:5432/${POSTGRES_DB:-truthlens}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
       - OLLAMA_HOST=http://ollama:11434
       - MINIO_ENDPOINT=minio:9000
-      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in infra/.env (no default — see docs/INSTALL.md)}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}
       - PYTHONPATH=/app/src
     command: ["celery", "-A", "core.celery_app", "worker", "--loglevel=info", "--concurrency=4", "-Q", "default,analysis,reports,notifications"]
     volumes:
@@ -189,7 +189,7 @@ services:
     container_name: truthlens-postgres
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-truthlens}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-changeme}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}
       - POSTGRES_DB=${POSTGRES_DB:-truthlens}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -228,8 +228,8 @@ services:
     image: minio/minio:latest
     container_name: truthlens-minio
     environment:
-      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in infra/.env (no default — see docs/INSTALL.md)}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in infra/.env (no default — see docs/INSTALL.md)}
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data

@@ -6,6 +6,7 @@ ADAG Agent Harness — Trace Logger
 필요한 불변(immutable) 감사 로그를 생성한다.
 """
 
+import os
 import hashlib
 import json
 from datetime import datetime
@@ -24,7 +25,10 @@ class TraceLogger:
     """
 
     def __init__(self, log_dir: Optional[Path] = None):
-        self.log_dir = log_dir or Path(__file__).resolve().parents[4] / "logs" / "adag_traces"
+        # TRUTHLENS_ADAG_DATA_DIR (2026-11-26): lets tests/deployments move ADAG artifacts out of the source tree
+        self.log_dir = log_dir or (
+            Path(os.environ["TRUTHLENS_ADAG_DATA_DIR"]) / "adag_traces" if os.environ.get("TRUTHLENS_ADAG_DATA_DIR")
+            else Path(__file__).resolve().parents[4] / "logs" / "adag_traces")
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self._prev_hashes: Dict[str, str] = {}
 

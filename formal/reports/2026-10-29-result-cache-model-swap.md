@@ -269,3 +269,11 @@ venv/bin/python -m pytest services/ai-core/tests/test_module_result.py services/
 | 형식 검증 | `formal/README.md`, `formal/CANDIDATES.md`, `formal/TOOLCHAIN.lock`, `formal/run_all.sh`, `formal/findings.json`, `formal/result-cache-model-swap/{SCOPE.md, CORRESPONDENCE.md, tla/*, evidence/*}`, `formal/reports/2026-10-29-result-cache-model-swap.md` |
 | 문서 | `README.md` (상단 "형식 검증 — Oct.29, 2026" 섹션, 배지·날짜) |
 | 미접촉 | 사용자 사전 변경분 6개(`config/agents_config.yaml`, `logs/*.json` 3, `services/logs/adag_results.json`, `services/dashboard/.runall.vite.config.mjs`) |
+
+---
+
+## 추록 — 2026-11-26
+
+이 보고서(2026-10-29)의 "F2 미해결(HITL)", "F3·F4 suspected" 기술은 더 이상 현재 상태가 아니다.
+2026-11-26 에 F2(재실행 후 판정 보류), F3(Celery 상태 단조화·멱등), F4(원자적 캐시 쓰기)를 수정했다.
+현재 상태·증거·동결 속성 수정 내역은 `formal/README.md` "2026-11-26 갱신"과 `formal/findings.json` 을 따른다.

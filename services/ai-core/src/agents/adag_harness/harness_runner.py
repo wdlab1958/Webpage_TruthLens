@@ -13,6 +13,7 @@ FIX-01 (2026-10-29, ADR-001/006/032):
 FIX-02: 실행 전에 에이전트 media_types 와 입력 미디어 타입을 대조한다 (unsupported_media_type → failed).
 """
 
+import os
 import asyncio
 import json
 import time
@@ -177,7 +178,8 @@ class TruthLensHarness:
         self.evaluator = EvaluatorSuite()
         self._detector = None
         self._results_file = Path(results_file) if results_file else (
-            Path(__file__).resolve().parents[4] / "logs" / "adag_results.json")
+            Path(os.environ["TRUTHLENS_ADAG_DATA_DIR"]) / "adag_results.json" if os.environ.get("TRUTHLENS_ADAG_DATA_DIR")
+            else Path(__file__).resolve().parents[4] / "logs" / "adag_results.json")
         self._results_file.parent.mkdir(parents=True, exist_ok=True)
         self._register_agents()
 

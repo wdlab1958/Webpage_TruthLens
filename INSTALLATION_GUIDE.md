@@ -1,5 +1,8 @@
 # TruthLens DeepFake Detection - 설치 가이드
 
+> ⚠️ **구판 (2026-11-26)** — 현행 기준 문서는 [`docs/INSTALL.md`](docs/INSTALL.md) 다 (사양, 필수 비밀값, 첫 관리자 생성, 백업·복구).
+> 아래 내용 중 사양과 보안 설정은 `docs/INSTALL.md` 가 우선한다. 라이선스: WDLAB Commercial Software License — Copyright © 2026 WDLAB
+
 ## 시스템 요구사항
 
 ### 최소 요구사항
@@ -13,7 +16,7 @@
 ### 권장 요구사항
 - **CPU**: 16코어 이상
 - **RAM**: 32GB 이상
-- **GPU**: NVIDIA RTX 3080 이상 (10GB VRAM)
+- **GPU**: NVIDIA 12GB VRAM (개발·평가, Ollama) / 24GB+ VRAM (운영, vLLM) — `docs/INSTALL.md` §1
 - **Storage**: 100GB SSD
 
 ---
@@ -55,7 +58,7 @@ pip install -r requirements.txt
 ```
 
 **주의사항:**
-- `mediapipe`, `insightface` 등 일부 패키지는 설치 시간이 오래 걸릴 수 있습니다
+- `mediapipe` 등 일부 패키지는 설치 시간이 오래 걸릴 수 있습니다
 - CUDA가 있는 경우 PyTorch GPU 버전이 자동 설치됩니다
 - M1/M2 Mac의 경우 일부 패키지 컴파일이 필요할 수 있습니다
 

@@ -46,13 +46,15 @@ class TestDMDetection:
         assert "total" in data
 
     def test_dm_detail(self):
+        # 2026-11-26: the fixed synthetic detail (dire 0.78 / sedid 0.72 / heatmap) was removed —
+        # the panel abstains explicitly instead of returning any score.
         r = client.get("/ai/detection/dm/test-job-123")
         assert r.status_code == 200
         data = r.json()
-        assert "dire" in data
-        assert "sedid" in data
-        assert "diffusion_fake" in data
-        assert "heatmap" in data
+        assert data["status"] == "MODEL_NOT_INSTALLED" and data["abstain"] is True
+        assert data["job_id"] == "test-job-123"
+        for fabricated in ("dire", "sedid", "diffusion_fake", "heatmap"):
+            assert fabricated not in data
 
 
 # ============================================================================
@@ -70,9 +72,9 @@ class TestAudioForensics:
         r = client.get("/ai/detection/audio-forensics/test-job-456")
         assert r.status_code == 200
         data = r.json()
-        assert "ssl_scores" in data
-        assert "e2e_scores" in data
-        assert "vocoder" in data
+        assert data["status"] == "MODEL_NOT_INSTALLED" and data["message"] == "모델 미설치 — 판정 불가"
+        for fabricated in ("ssl_scores", "e2e_scores", "vocoder"):
+            assert fabricated not in data
 
 
 # ============================================================================
@@ -100,10 +102,12 @@ class TestXAI:
         assert r.status_code == 200
 
     def test_xai_bayesian(self):
+        # 2026-11-26: no made-up posterior (0.5 / 0.1 / [0.3, 0.7]) for an unknown job
         r = client.get("/ai/xai/bayesian/test-job")
         assert r.status_code == 200
         data = r.json()
-        assert "posterior_mean" in data
+        assert data["available"] is False and data["bayesian"] == []
+        assert "posterior_mean" not in data
 
 
 # ============================================================================
@@ -218,19 +222,15 @@ class TestThreeClass:
         r = client.get("/ai/detection/three-class")
         assert r.status_code == 200
         data = r.json()
-        assert "classes" in data
-        assert "REAL" in data["classes"]
-        assert "FAKE" in data["classes"]
-        assert "ANTI_FORENSIC" in data["classes"]
+        assert data["status"] == "MODEL_NOT_INSTALLED" and data["results"] == []
+        assert "classes" not in data and data["summary"] is None
 
     def test_three_class_detail(self):
         r = client.get("/ai/detection/three-class/test-job")
-        # 정직성 수정 후: 존재하지 않는 job 은 합성 확률 대신 404 반환이 정상
-        assert r.status_code in (200, 404)
-        if r.status_code == 200:
-            data = r.json()
-            assert "class_probabilities" in data
-            assert "predicted_class" in data
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "MODEL_NOT_INSTALLED"
+        assert "class_probabilities" not in data and "predicted_class" not in data
 
 
 # ============================================================================
@@ -326,7 +326,7 @@ class TestProxyPathMapping:
         "/ai/detection/audio-forensics/test-job": 200,
         # Rev 3.0 Phase 5: Three-Class
         "/ai/detection/three-class": 200,
-        "/ai/detection/three-class/test-job": 404,  # 미존재 job 은 404 (정직성 수정)
+        "/ai/detection/three-class/test-job": 200,  # 2026-11-26: 명시적 판정 보류(MODEL_NOT_INSTALLED) 본문
         # Rev 3.0 Phase 6: XAI
         "/ai/xai/deep-dive": 200,
         "/ai/xai/shap/test-job": 200,

@@ -348,7 +348,7 @@ All implemented features follow the original plan specifications. Each module is
 
 ## License
 
-MIT License (inherited from main project)
+WDLAB Commercial Software License — Copyright © 2026 WDLAB (저장소 루트 `LICENSE` 참조)
 
 ---
 

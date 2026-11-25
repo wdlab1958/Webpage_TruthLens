@@ -9,6 +9,7 @@ Supports hybrid operation: Ollama (dev) ↔ vLLM (production) via INFERENCE_ENGI
 - INFERENCE_ENGINE=vllm → vLLM OpenAI-compatible API (CUDA 프로덕션)
 """
 
+import os
 from pathlib import Path
 from typing import Dict, Any, Optional
 import yaml
@@ -25,12 +26,15 @@ class OllamaModelManager:
     """
 
     def __init__(self, config_path: str = "config/ollama_models.yaml"):
-        config_p = Path(config_path)
+        config_p = Path(os.getenv("TRUTHLENS_MODELS_CONFIG") or config_path)
         if not config_p.is_absolute() and not config_p.exists():
-            project_root = Path(__file__).resolve().parent.parent
-            alt_path = project_root / config_path
-            if alt_path.exists():
-                config_p = alt_path
+            # 2026-11-26: resolve independent of the working directory (src/, then the ai-core dir).
+            # Started from another directory the manager used to fall back silently to built-in defaults.
+            src_dir = Path(__file__).resolve().parent.parent
+            for base in (src_dir, src_dir.parent):
+                if (base / config_path).exists():
+                    config_p = base / config_path
+                    break
         self.config_path = config_p
         self.config = self._load_config()
         self.models_cache: Dict[str, Any] = {}

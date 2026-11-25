@@ -60,18 +60,65 @@ def modality_from_ext(path: str) -> str:
     return "auto"
 
 
+_LABEL_WORDS = {
+    "1": 1, "fake": 1, "manipulated": 1, "synthetic": 1, "spoof": 1, "deepfake": 1, "generated": 1,
+    "0": 0, "real": 0, "authentic": 0, "bonafide": 0, "genuine": 0, "original": 0,
+}
+
+
+def parse_label(raw) -> int:
+    """1 = fake/manipulated, 0 = real/authentic. Accepts 0/1 or the usual words; anything else is an error
+    (a silently mis-read label would corrupt every metric)."""
+    key = str(raw).strip().lower()
+    if key not in _LABEL_WORDS:
+        raise ValueError(f"unknown label {raw!r} (use 1/fake or 0/real)")
+    return _LABEL_WORDS[key]
+
+
+def _resolve(path: str, base: Path) -> str:
+    p = Path(path).expanduser()
+    return str(p if p.is_absolute() else (base / p))
+
+
+def _sample_from_row(d: Dict, i: int, base: Path) -> Sample:
+    if not d.get("path"):
+        raise ValueError(f"manifest row {i}: missing 'path'")
+    modality = (d.get("modality") or "").strip().lower() or modality_from_ext(d["path"])
+    if modality not in ("video", "image", "audio", "auto"):
+        raise ValueError(f"manifest row {i}: unknown modality {modality!r}")
+    return Sample(path=_resolve(str(d["path"]).strip(), base), label=parse_label(d.get("label")), modality=modality,
+                  source=d.get("source", "") or "", generator=d.get("generator", "") or "",
+                  lang=d.get("lang", "") or "", id=str(d.get("id") or d["path"]))
+
+
 def read_manifest(path: str) -> List[Sample]:
+    """Read a labelled manifest.
+
+    * `.csv`  — header row required: `path,label,modality` (+ optional id,source,generator,lang)
+    * otherwise JSONL — one object per line with the same keys
+    Relative media paths are resolved against the manifest's directory. Blank lines and `#` comments
+    are skipped."""
+    base = Path(path).resolve().parent
     out: List[Sample] = []
+    if str(path).lower().endswith(".csv"):
+        import csv
+        with open(path, "r", encoding="utf-8-sig", newline="") as f:
+            rows = [r for r in csv.reader(f) if r and not r[0].lstrip().startswith("#")]
+        if not rows:
+            return out
+        header = [h.strip().lower() for h in rows[0]]
+        for need in ("path", "label"):
+            if need not in header:
+                raise ValueError(f"CSV manifest needs a header with at least path,label (got {header})")
+        for i, r in enumerate(rows[1:], start=1):
+            out.append(_sample_from_row({k: (r[j].strip() if j < len(r) else "") for j, k in enumerate(header)}, i, base))
+        return out
     with open(path, "r", encoding="utf-8") as f:
         for i, line in enumerate(f):
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            d = json.loads(line)
-            s = Sample(path=d["path"], label=int(d["label"]), modality=d.get("modality") or modality_from_ext(d["path"]),
-                       source=d.get("source", ""), generator=d.get("generator", ""), lang=d.get("lang", ""),
-                       id=d.get("id") or f"{i}")
-            out.append(s)
+            out.append(_sample_from_row(json.loads(line), i, base))
     return out
 
 

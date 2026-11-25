@@ -31,7 +31,8 @@ einops>=0.8.0
 opencv-python>=4.10.0
 opencv-contrib-python>=4.10.0
 mediapipe==0.10.18
-insightface>=0.7.3
+# insightface: removed 2026-11-26 — never imported by the code; its pretrained model packs are licensed for
+# non-commercial research only (see THIRD_PARTY_LICENSES.md §4). Face landmarks use MediaPipe (Apache-2.0).
 dlib>=19.24.6
 albumentations>=1.4.21
 
@@ -51,7 +52,7 @@ openai-whisper>=20231117  # Audio transcription
 pytesseract>=0.3.10  # Fallback OCR
 
 # === Biological Signal Processing ===
-heartpy>=1.2.7
+# heartpy: removed 2026-11-26 — never imported by the code; its package metadata declares GPL.
 neurokit2>=0.2.10
 scipy>=1.14.1
 biosppy>=2.2.2
@@ -109,3 +110,6 @@ scikit-learn>=1.5.0
 pytest>=8.3.4
 pytest-asyncio>=0.24.0
 pytest-cov>=6.0.0
+
+# JWT (core/auth.py) — imported by the code, previously undeclared
+PyJWT>=2.8.0

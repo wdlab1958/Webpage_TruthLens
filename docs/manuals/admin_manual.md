@@ -7,12 +7,14 @@
 
 ## 1. 시스템 요구사항
 
+> 2026-11-26: 사양·비밀값·첫 관리자 생성·백업의 기준 문서는 `docs/INSTALL.md` 다. Docker 기반 절차는 이 릴리스에서 검증되지 않았다.
+
 ### 최소 사양
 | 항목 | 요구 사양 |
 |------|----------|
 | CPU | 8 코어 이상 |
 | RAM | 32GB 이상 |
-| GPU | NVIDIA RTX 3060 이상 (CUDA 11.8+) |
+| GPU | NVIDIA 12GB VRAM (예: RTX 4070/5070) — 개발·평가(Ollama). 기준: `docs/INSTALL.md` §1 |
 | 스토리지 | 500GB SSD |
 | OS | Ubuntu 22.04 LTS / CentOS 8+ |
 | Docker | 24.0+ |
@@ -23,7 +25,7 @@
 |------|----------|
 | CPU | 16 코어 |
 | RAM | 64GB |
-| GPU | NVIDIA A100 / RTX 4090 |
+| GPU | NVIDIA 24GB+ VRAM (예: RTX 4090, A100) — 운영(vLLM) |
 | 스토리지 | 2TB NVMe SSD |
 
 ---

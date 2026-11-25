@@ -154,8 +154,9 @@ def test_F1_cache_label_faithful_under_mid_run_model_swap(swap_env):
     """P1 CacheLabelFaithful + P2 NoUnflaggedMixedVerdict (formal/result-cache-model-swap/tla/Properties.tla)."""
     label_old, res = _run_detection_with_mid_run_swap(swap_env, NEW)
     assert res["cache_hit"] is False
-    assert res["model_versions"] == label_old, "the result is labelled with the snapshot taken at start"
     assert label_old["vlm_primary"] == OLD["vlm"]
+    # F2 (2026-11-26): the swapped run is discarded and re-run, so the returned result is labelled
+    # with the snapshot of the run that actually produced it (see the F2 tests below).
 
     # P1 — whatever is stored under cache_key(label_old) must have been produced solely by label_old.
     cached = swap_env["result_cache"].get(res["cache_key"])
@@ -192,3 +193,73 @@ def test_F1_symptom_reverted_config_is_served_the_other_models_verdict(swap_env)
     assert second["verdict"] == "REAL", (
         f"poisoned cache: cache_hit={second.get('cache_hit')} verdict={second['verdict']} "
         f"(first run: verdict={first['verdict']}, label={first['model_versions']['vlm_primary']})")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# F2 — strict §11 property NoMixedVerdictStrict (Properties.tla), fixed 2026-11-26.
+# Before the fix a swapped run was flagged + not cached but STILL RETURNED (mixed verdict
+# labelled with the pre-swap snapshot). Now detect() discards it and re-runs under a fresh
+# snapshot (bounded by TRUTHLENS_MODEL_SWAP_MAX_RERUNS); if swaps persist it abstains.
+# ─────────────────────────────────────────────────────────────────────────────
+def test_F2_swapped_run_is_never_returned_strict(swap_env):
+    """TLC trace of MC_strict_bug.cfg: StartMiss → Swap → Infer → Infer → PutSkipped returned {v2}
+    under label v1. Strict: every model that contributed to the returned result == its label."""
+    label_old, res = _run_detection_with_mid_run_swap(swap_env, NEW)
+    used = _used_versions(res)
+    assert used, "a real (re-run) result must be returned when the configuration is stable again"
+    assert all(u == res["model_versions"] for u in used), (
+        f"NoMixedVerdictStrict violated: result labelled {res['model_versions']} was produced by {used}")
+    assert res["model_versions"] != label_old and res["model_versions"]["vlm_primary"] == NEW["vlm"]
+    assert res["model_swap_during_run"] is False
+    assert res["model_swap_reruns"] == 1
+    assert not res.get("abstained")
+    # the re-run is cached under the label of the models that produced it — and only there
+    cached = swap_env["result_cache"].get(res["cache_key"])
+    assert cached is not None and cached["model_versions"] == res["model_versions"]
+    assert all(u == cached["model_versions"] for u in _used_versions(cached))
+
+
+class AlwaysSwappingWorkflow:
+    """Every pipeline run is overlapped by an admin swap (alternating OLD/NEW)."""
+
+    def __init__(self, om):
+        self.om = om
+        self.runs = 0
+
+    async def ainvoke(self, state, config):
+        from core import versioning
+        mv1 = versioning.model_versions()
+        target = NEW if mv1.get("vlm_primary") == OLD["vlm"] else OLD
+        await asyncio.sleep(0)
+        _admin_put_config(self.om, target)          # swap lands between the two nodes
+        mv2 = versioning.model_versions()
+        self.runs += 1
+        return {
+            "verdict": "FAKE", "verdict_v2": "MANIPULATED", "p_fake": 0.9, "uncertainty": 0.1,
+            "confidence": 0.9, "insufficient_evidence": False, "human_review_required": False,
+            "review_reason": "",
+            "module_results": {"visual": {"status": "OK", "p_fake": 0.9, "model_versions_used": mv1},
+                               "verdict": {"status": "OK", "p_fake": 0.9, "model_versions_used": mv2}},
+            "fusion_scores": {"final": 0.9}, "evidence": [{"type": "x", "description": "mixed"}],
+            "explanation": "mixed pipeline", "errors": [], "media_path": state["media_path"],
+        }
+
+
+@pytest.mark.parametrize("max_reruns,expected_runs", [("2", 3), ("0", 1)])
+def test_F2_abstains_when_every_run_is_swapped(swap_env, monkeypatch, max_reruns, expected_runs):
+    monkeypatch.setenv("TRUTHLENS_MODEL_SWAP_MAX_RERUNS", max_reruns)
+    wf = AlwaysSwappingWorkflow(swap_env["om"])
+    swap_env["detector"].workflow = wf
+    res = asyncio.run(swap_env["detector"].detect(swap_env["media"]))
+    assert wf.runs == expected_runs
+    # explicit abstention: no verdict, no score, no evidence from any discarded (mixed) run
+    assert res["abstained"] is True and res["abstain_reason"] == "MODEL_SWAP_DURING_RUN"
+    assert res["verdict"] == "UNCERTAIN" and res["verdict_v2"] == "INCONCLUSIVE"
+    assert res["p_fake"] == 0.5 and res["confidence"] == 0.0
+    assert res["insufficient_evidence"] is True and res["human_review_required"] is True
+    assert res["module_results"] == {} and res["evidence"] == [] and res["fusion_scores"] == {}
+    assert res["model_swap_during_run"] is True
+    assert res["cache_key"] is None
+    # nothing was cached by any of the discarded runs
+    assert swap_env["result_cache"].stats()["memory_entries"] == 0
+    assert swap_env["result_cache"].stats()["disk_entries"] == 0

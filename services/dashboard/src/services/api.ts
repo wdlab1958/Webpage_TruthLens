@@ -14,6 +14,9 @@ export function getErrorMessage(err: unknown, fallback = 'An error occurred'): s
 
   // Custom error format: {message: "..."}
   if (typeof data.message === 'string') return data.message;
+  if (data.message && typeof data.message === 'object' && typeof data.message.message === 'string') {
+    return data.message.message;
+  }
 
   // FastAPI detail: string
   if (typeof data.detail === 'string') return data.detail;

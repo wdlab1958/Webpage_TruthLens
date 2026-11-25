@@ -16,6 +16,7 @@ FIX-02 (2026-10-29, ADR-006/032):
   * 예외는 클래스명 + 메시지를 결과에 남기고 traceback 은 Loguru 로그에만 남긴다.
 """
 
+import os
 import time
 import traceback
 from pathlib import Path
@@ -28,7 +29,8 @@ from loguru import logger
 from .base_agent import AttackPayload, AgentResult, BaseADAGAgent, detect_media_type_from_path
 
 # 공격 산출물 저장 디렉토리
-_OUTPUT_DIR = Path(__file__).resolve().parents[4] / "uploads" / "adag_output"
+_OUTPUT_DIR = (Path(os.environ["TRUTHLENS_ADAG_DATA_DIR"]) / "adag_output" if os.environ.get("TRUTHLENS_ADAG_DATA_DIR")
+               else Path(__file__).resolve().parents[4] / "uploads" / "adag_output")
 _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 

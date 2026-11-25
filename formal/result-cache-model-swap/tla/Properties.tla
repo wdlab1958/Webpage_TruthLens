@@ -24,11 +24,23 @@ NoUnflaggedMixedVerdict ==
     \A w \in Workers : pc[w] = "done" => (flagged[w] \/ returned[w] = {snap[w]})
 
 \* P2-strict — the §11 wording taken literally: NO mixed verdict is ever returned,
-\*   flagged or not.  The minimal fix (skip-cache + flag) does NOT satisfy this;
-\*   satisfying it needs a re-run or abort on swap detection (design choice → HITL).
-\*   Checked in MC_strict.cfg, expected to FAIL even with BugFixEnabled = TRUE.
+\*   flagged or not.  The minimal F1 fix (skip-cache + flag) does NOT satisfy this
+\*   (MC_strict.cfg, StrictFixEnabled = FALSE, expected FAIL = F2 reproduction).
+\*   MODEL CHANGE 2026-11-26 (F2 fix, reported in formal/README.md + findings.json):
+\*   the fix discards a swapped run and either re-runs it or returns an explicit
+\*   abstention.  An abstention hands NO model-produced verdict to the client
+\*   (returned = {}), so the property now reads "a returned verdict was produced solely
+\*   by the version it is labelled with, or nothing was returned (abstained)".
+\*   The original conjunct `returned[w] = {snap[w]}` is unchanged for every non-abstained
+\*   result; AbstainCarriesNoVerdict pins what an abstention may contain.
 NoMixedVerdictStrict ==
-    \A w \in Workers : pc[w] = "done" => returned[w] = {snap[w]}
+    \A w \in Workers : pc[w] = "done" =>
+        (returned[w] = {snap[w]} \/ (abstained[w] /\ returned[w] = {}))
+
+\* P3 — an abstention carries no model output and is always flagged; a non-abstained
+\*   result under the F2 fix is never flagged (flag ≙ model_swap_during_run).
+AbstainCarriesNoVerdict ==
+    \A w \in Workers : (pc[w] = "done" /\ abstained[w]) => (returned[w] = {} /\ flagged[w])
 
 \* Sanity (must FAIL): the bug window — a worker reaches its cache-put step after a
 \*   swap happened mid-run — is reachable in the model.
@@ -38,4 +50,14 @@ SanityNoMidRunSwap ==
 \* Sanity 2 (must FAIL): a cache HIT is reachable (the cache is actually consulted).
 SanityNoHit ==
     \A w \in Workers : ~hit[w]
+
+\* Sanity 3 (must FAIL with StrictFixEnabled): the abstention path is reachable
+\*   (so RerunMiss/RerunHit/Abstain are not vacuous).
+SanityNoAbstain ==
+    \A w \in Workers : ~abstained[w]
+
+\* Sanity 4 (must FAIL with StrictFixEnabled): a re-run that completes normally
+\*   (cached, returned, unflagged) is reachable.
+SanityNoSuccessfulRerun ==
+    \A w \in Workers : ~(pc[w] = "done" /\ attempt[w] > 0 /\ ~abstained[w] /\ ~hit[w])
 =============================================================================

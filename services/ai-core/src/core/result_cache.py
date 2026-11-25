@@ -12,10 +12,13 @@ from __future__ import annotations
 import json
 import os
 import threading
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from loguru import logger
+
+from core.paths import repo_root as _repo_root
 
 _ENABLED = os.getenv("TRUTHLENS_RESULT_CACHE", "1") not in ("0", "false", "False")
 _LOCK = threading.Lock()
@@ -24,7 +27,7 @@ _MEM: Dict[str, Dict[str, Any]] = {}
 
 def _cache_dir() -> Path:
     d = Path(os.getenv("TRUTHLENS_RESULT_CACHE_DIR",
-                       str(Path(__file__).resolve().parents[4] / "logs" / "result_cache")))
+                       str(_repo_root() / "logs" / "result_cache")))
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -61,11 +64,25 @@ def put(key: str, result: Dict[str, Any]) -> None:
         return
     with _LOCK:
         _MEM[key] = payload
+    tmp = None
     try:
+        # F4 (formal/findings.json, fixed 2026-11-26): write-to-temp + fsync + os.replace so a
+        # concurrent reader (or a crash mid-write) sees either the previous complete file or the
+        # new complete file — never a truncated one. The temp name does not match "*.json".
         f = _cache_dir() / f"{key}.json"
-        f.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        tmp = f.with_name(f".{key}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, f)
     except Exception as e:
         logger.warning(f"Result cache write failed ({key[:12]}): {e}")
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 def clear() -> int:
@@ -79,7 +96,46 @@ def clear() -> int:
             n += 1
         except Exception:
             pass
+    for f in _cache_dir().glob(".*.tmp"):  # leftovers of an interrupted put()
+        try:
+            f.unlink()
+        except Exception:
+            pass
     return n
+
+
+def purge(older_than_ts: Optional[float] = None, input_sha256: Optional[str] = None) -> int:
+    """Retention/deletion support: remove cache entries older than a timestamp (file mtime) and/or
+    belonging to one media (input_sha256). Returns the number of disk entries removed."""
+    removed = 0
+    doomed_keys = set()
+    for f in _cache_dir().glob("*.json"):
+        try:
+            hit = False
+            if older_than_ts is not None and f.stat().st_mtime < older_than_ts:
+                hit = True
+            if not hit and input_sha256:
+                try:
+                    hit = json.loads(f.read_text(encoding="utf-8")).get("input_sha256") == input_sha256
+                except Exception:
+                    hit = False
+            if hit:
+                f.unlink()
+                doomed_keys.add(f.stem)
+                removed += 1
+        except OSError:
+            continue
+    with _LOCK:
+        for k in list(_MEM):
+            if k in doomed_keys or (input_sha256 and _MEM[k].get("input_sha256") == input_sha256):
+                _MEM.pop(k, None)
+        if older_than_ts is not None:
+            # memory entries without a surviving disk file are dropped too
+            alive = {f.stem for f in _cache_dir().glob("*.json")}
+            for k in list(_MEM):
+                if k not in alive:
+                    _MEM.pop(k, None)
+    return removed
 
 
 def stats() -> Dict[str, Any]:

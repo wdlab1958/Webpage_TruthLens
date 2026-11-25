@@ -52,10 +52,12 @@ class ConnectionManager:
         await self._broadcast(self._task_connections.get(task_id, set()), message)
 
     async def send_task_result(self, task_id: str, result: dict):
+        from core.usage_notice import usage_notice
         message = {
             "type": "result",
             "task_id": task_id,
             **result,
+            "usage_notice": usage_notice(),   # T5: 판정 보조 — 단독 증거로 사용할 수 없음
         }
         await self._broadcast(self._task_connections.get(task_id, set()), message)
 

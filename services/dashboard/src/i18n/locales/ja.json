@@ -329,5 +329,19 @@
     "placeholdersExcluded": "プレースホルダー {n} 件除外",
     "curated": "登録済み",
     "crawled": "HF クロール"
+  },
+  "scope": {
+    "usageNotice": "判定補助 — 単独の証拠として使用できません。分析結果は自動ツールの補助資料であり、専門家の確認と他の証拠による裏付けが必要です。",
+    "notInRelease": "リリース対象外の機能",
+    "notInReleaseDetail": "この機能は販売リリースに含まれていないため無効化されています。",
+    "modelNotInstalled": "モデル未インストール — 判定不可",
+    "modelNotInstalledDetail": "この画面に必要な検出モデルがインストールされていません。スコア・確率・ヒートマップは表示されません。",
+    "experimental": "実験機能 · リリース対象外",
+    "unmeasured": "未測定",
+    "accuracyUnverified": "精度未検証",
+    "meanConfidence": "平均信頼度(自己算出)",
+    "abstentionRate": "判定保留率",
+    "decidedRate": "判定完了率",
+    "highConfidenceRate": "高信頼率"
   }
 }

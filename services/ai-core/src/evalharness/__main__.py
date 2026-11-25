@@ -13,7 +13,8 @@ def main(argv=None) -> int:
 
     r = sub.add_parser("run", help="evaluate a manifest")
     r.add_argument("--manifest", required=True)
-    r.add_argument("--out", default=None)
+    r.add_argument("--out", default=None, help="JSON report path (a .md report is written next to it)")
+    r.add_argument("--md", default=None, help="Markdown report path (default: <out>.md)")
     r.add_argument("--api", default=None, help="use a running ai-core instead of in-process")
     r.add_argument("--token", default="", help="JWT for --api")
     r.add_argument("--force", action="store_true", help="bypass result cache")
@@ -43,8 +44,9 @@ def main(argv=None) -> int:
 
     if a.cmd == "run":
         from evalharness.runner import evaluate
-        rep = evaluate(a.manifest, a.out, a.api, a.token, a.force, a.limit)
-        print(json.dumps({k: rep[k] for k in ("pipeline_version", "n_samples", "n_errors", "overall", "by_modality")},
+        rep = evaluate(a.manifest, a.out, a.api, a.token, a.force, a.limit, md_out=a.md)
+        print(json.dumps({k: rep[k] for k in ("product_version", "pipeline_version", "dataset_sha256", "n_samples",
+                                              "n_errors", "overall", "by_modality")},
                          ensure_ascii=False, indent=1))
         return 0 if rep["n_errors"] == 0 else 2
     if a.cmd == "gate":

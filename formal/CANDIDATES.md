@@ -19,3 +19,10 @@
 **C1 → concern `result-cache-model-swap`** (`formal/result-cache-model-swap/`). 모델링 도구 TLA+/TLC (asyncio 인터리빙, §7 "async/await 인터리빙 — 캐시 채우기 vs 무효화 경합"). 패턴 출발점: proof-skills `CacheAside` (generation/lease 펜스).
 
 C2~C6는 **부수 관찰**로만 기록하며 이번 사이클에서 수정하지 않는다(표준 §5 G8).
+
+## 2026-11-26 갱신
+
+- **C3** (Celery `FAILED→DONE`, 감사로그 중복) = findings F3 — fake 기반 테스트로 **재현 후 수정** (`services/ai-core/tests/test_celery_retry_idempotency.py`).
+- **C4** (`result_cache.put` 비원자 쓰기) = findings F4 — **재현 후 수정** (`services/ai-core/tests/test_result_cache_atomic_write.py`). 위 표의 "fail-safe 방향으로 이미 닫힘" 평가는 읽기 쪽에만 해당했고, 쓰기 실패 시 기존 항목이 손상되는 경로가 있었다.
+- **C6** (실시간 모니터 전역 세션 dict) — 실시간 모니터는 판매 릴리스 범위에서 제외(`docs/RELEASE_SCOPE.md`), 미수정.
+- C2, C5 — 미수정(부수 관찰 유지).

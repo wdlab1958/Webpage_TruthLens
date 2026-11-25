@@ -17,6 +17,14 @@ Tests all API endpoints that connect the Frontend ↔ Backend:
 Tests are run against:
 - Direct backend (ai-core :7000)
 - Frontend proxy (dashboard :7001 → ai-core :7000)
+
+2026-11-26 (v4.5.0) — this suite needs a running stack and was NOT re-run during the hardening work.
+Start ai-core for it with:
+  TRUTHLENS_ALLOW_SELF_REGISTRATION=1   (the suite registers accounts; self-registration is closed by default)
+  TRUTHLENS_ENABLE_EXPERIMENTAL=1       (several checks hit screens that are outside the sellable release)
+Cases that assert pre-4.5.0 behaviour (agent benchmark "queued", analytics "accuracy", unauthenticated
+WebSocket, fixed XAI/DM detail payloads) are expected to need the same updates that were applied to the
+unit tests in services/ai-core/tests/.
 """
 
 import os
@@ -790,15 +798,22 @@ def test_c05_vlm():
     assert vlm.get("checked") is True, f"vlm capability not checked: {vlm}"
     assert vlm.get("vision_capable") is True, f"VLM slots not vision capable: {vlm.get('slots')}"
 
-@test("C-02: synthetic panels carry demo=true / implemented=false")
+@test("C-02: detection panels never return synthetic numbers (2026-11-26)")
 def test_c02_demo_flags():
+    """4.5.0: the panels are outside the release (501 FEATURE_NOT_IN_RELEASE by default). With
+    TRUTHLENS_ENABLE_EXPERIMENTAL=1 they answer 200 with an explicit abstention. Either way no score.
+    NOTE: updated for the new contract without a live run (no server was started during the hardening)."""
     for ep in ("/ai/detection/audio-ssl", "/ai/detection/vit-analysis", "/ai/detection/foundation-models",
                "/ai/detection/gaze-analysis", "/ai/detection/lip-forensics", "/ai/detection/temporal-analysis",
                "/ai/detection/frequency-analysis", "/ai/detection/three-class", "/ai/detection/dm"):
         r = requests.get(f"{AI_CORE_URL}{ep}", timeout=60)
-        assert r.status_code == 200, f"{ep}: {r.status_code}"
         d = r.json()
-        assert d.get("demo") is True and d.get("implemented") is False and d.get("data_source") == "DEMO_SYNTHETIC", f"{ep}: flags missing"
+        if r.status_code == 501:
+            assert d.get("status") == "FEATURE_NOT_IN_RELEASE", f"{ep}: {d}"
+            continue
+        assert r.status_code == 200, f"{ep}: {r.status_code}"
+        assert d.get("status") == "MODEL_NOT_INSTALLED" and d.get("abstain") is True, f"{ep}: not an abstention"
+        assert d.get("results") == [] and d.get("demo") is False and d.get("data_source") == "NONE", f"{ep}: {d}"
 
 @test("M-02: history response exposes no absolute media_path")
 def test_m02_no_abs_path():

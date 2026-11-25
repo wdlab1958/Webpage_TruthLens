@@ -329,5 +329,19 @@
     "placeholdersExcluded": "已排除 {n} 个占位条目",
     "curated": "已核验",
     "crawled": "HF 爬取"
+  },
+  "scope": {
+    "usageNotice": "判定辅助 — 不得作为单独证据使用。分析结果为自动化工具的辅助资料，需要专家审查及其他证据佐证。",
+    "notInRelease": "不在发布范围内的功能",
+    "notInReleaseDetail": "此功能未包含在商业发布版本中，已被禁用。",
+    "modelNotInstalled": "模型未安装 — 无法判定",
+    "modelNotInstalledDetail": "此页面所需的检测模型尚未安装。不显示分数、概率或热力图。",
+    "experimental": "实验功能 · 不在发布范围内",
+    "unmeasured": "未测量",
+    "accuracyUnverified": "准确率未验证",
+    "meanConfidence": "平均置信度(自报)",
+    "abstentionRate": "判定保留率",
+    "decidedRate": "判定完成率",
+    "highConfidenceRate": "高置信比例"
   }
 }

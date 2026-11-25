@@ -1,0 +1,153 @@
+TLC2 Version 2026.10.28.014557 (rev: 56d37a9)
+Running breadth-first search Model-Checking with fp 25 and seed -7309207867425396094 with 4 workers on 28 cores with 27305MB heap and 64MB offheap memory [pid: 2463765] (Linux 6.14.0-37-generic amd64, Ubuntu 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file <repo>/formal/result-cache-model-swap/tla/Properties.tla
+Parsing file <repo>/formal/result-cache-model-swap/tla/Spec.tla
+Parsing file /tmp/tlc-7062625628431322302/_TLCTrace.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/_TLCTrace.tla)
+Parsing file /tmp/tlc-7062625628431322302/Integers.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Parsing file /tmp/tlc-7062625628431322302/FiniteSets.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /tmp/tlc-7062625628431322302/Naturals.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /tmp/tlc-7062625628431322302/Sequences.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /tmp/tlc-7062625628431322302/TLC.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /tmp/tlc-7062625628431322302/TLCExt.tla (jar:file:/home/ubuntu-02/.cache/proof-skills/tla2tools.jar!/tla2sany/StandardModules/TLCExt.tla)
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module Spec
+Semantic processing of module TLC
+Semantic processing of module TLCExt
+Semantic processing of module _TLCTrace
+Semantic processing of module Properties
+Linting of module Spec
+Linting of module TLCExt
+Linting of module _TLCTrace
+Linting of module Properties
+Starting... (2026-11-26 06:48:28)
+Computing initial states...
+Finished computing initial states: 2 distinct states generated at 2026-11-26 06:48:28.
+Error: Invariant SanityNoSuccessfulRerun is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ active = v2
+/\ gen = 0
+/\ pc = (w1 :> "idle" @@ w2 :> "idle")
+/\ snap = (w1 :> None @@ w2 :> None)
+/\ used = (w1 :> {} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 0 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 2: <Swap line 218, col 5 to line 222, col 102 of module Spec>
+/\ active = v1
+/\ gen = 1
+/\ pc = (w1 :> "idle" @@ w2 :> "idle")
+/\ snap = (w1 :> None @@ w2 :> None)
+/\ used = (w1 :> {} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 0 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 3: <StartMiss(w1) line 114, col 5 to line 124, col 56 of module Spec>
+/\ active = v1
+/\ gen = 1
+/\ pc = (w1 :> "infer" @@ w2 :> "idle")
+/\ snap = (w1 :> v1 @@ w2 :> None)
+/\ used = (w1 :> {} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 0 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 4: <Infer(w1) line 131, col 5 to line 135, col 105 of module Spec>
+/\ active = v1
+/\ gen = 1
+/\ pc = (w1 :> "infer" @@ w2 :> "idle")
+/\ snap = (w1 :> v1 @@ w2 :> None)
+/\ used = (w1 :> {v1} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 0 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 5: <Swap line 218, col 5 to line 222, col 102 of module Spec>
+/\ active = v2
+/\ gen = 2
+/\ pc = (w1 :> "infer" @@ w2 :> "idle")
+/\ snap = (w1 :> v1 @@ w2 :> None)
+/\ used = (w1 :> {v1} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 0 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 6: <Infer(w1) line 131, col 5 to line 135, col 105 of module Spec>
+/\ active = v2
+/\ gen = 2
+/\ pc = (w1 :> "put" @@ w2 :> "idle")
+/\ snap = (w1 :> v1 @@ w2 :> None)
+/\ used = (w1 :> {v1, v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 0 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 7: <RerunMiss(w1) line 167, col 5 to line 176, col 81 of module Spec>
+/\ active = v2
+/\ gen = 2
+/\ pc = (w1 :> "infer" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 1 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 8: <Infer(w1) line 131, col 5 to line 135, col 105 of module Spec>
+/\ active = v2
+/\ gen = 2
+/\ pc = (w1 :> "infer" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 1 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 9: <Infer(w1) line 131, col 5 to line 135, col 105 of module Spec>
+/\ active = v2
+/\ gen = 2
+/\ pc = (w1 :> "put" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> None)
+/\ returned = (w1 :> {} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 1 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+State 10: <PutCached(w1) line 144, col 5 to line 149, col 101 of module Spec>
+/\ active = v2
+/\ gen = 2
+/\ pc = (w1 :> "done" @@ w2 :> "idle")
+/\ snap = (w1 :> v2 @@ w2 :> None)
+/\ used = (w1 :> {v2} @@ w2 :> {})
+/\ cache = (v1 :> None @@ v2 :> {v2})
+/\ returned = (w1 :> {v2} @@ w2 :> {})
+/\ flagged = (w1 :> FALSE @@ w2 :> FALSE)
+/\ attempt = (w1 :> 1 @@ w2 :> 0)
+/\ abstained = (w1 :> FALSE @@ w2 :> FALSE)
+
+2027 states generated, 1295 distinct states found, 450 states left on queue.
+The depth of the complete state graph search is 10.
+Finished in 00s at (2026-11-26 06:48:28)
+Trace exploration spec path: ./Properties_TTrace_1795643308.tla

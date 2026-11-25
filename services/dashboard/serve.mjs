@@ -9,6 +9,7 @@ import { readFileSync, statSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { request as httpRequest } from 'node:http';
+import { connect as netConnect } from 'node:net';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(__dirname, 'dist');
@@ -105,7 +106,7 @@ function proxyRequest(req, res, targetPath) {
   req.pipe(proxy);
 }
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const pathname = url.pathname;
 
@@ -141,7 +142,31 @@ createServer((req, res) => {
 
   res.writeHead(404);
   res.end('Not Found');
-}).listen(PORT, '0.0.0.0', () => {
+});
+
+// ── WebSocket upgrade proxy (/ws/*) ──────────────────────────────────
+// 2026-11-26: the request handler above never sees upgrade requests, so task-progress sockets were not
+// proxied at all. Raw TCP pass-through to the backend; the query string (?token=<JWT>) is forwarded
+// unchanged — ai-core authenticates the socket.
+server.on('upgrade', (req, socket, head) => {
+  const pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
+  if (!pathname.startsWith('/ws/')) { socket.destroy(); return; }
+  const upstream = netConnect(Number(BACKEND_PORT), BACKEND_HOST, () => {
+    const headers = { ...req.headers, host: `${BACKEND_HOST}:${BACKEND_PORT}` };
+    const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
+    for (const [k, v] of Object.entries(headers)) {
+      for (const one of Array.isArray(v) ? v : [v]) lines.push(`${k}: ${one}`);
+    }
+    upstream.write(lines.join('\r\n') + '\r\n\r\n');
+    if (head && head.length) upstream.write(head);
+    socket.pipe(upstream);
+    upstream.pipe(socket);
+  });
+  upstream.on('error', () => socket.destroy());
+  socket.on('error', () => upstream.destroy());
+});
+
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`TruthLens Dashboard ready on http://0.0.0.0:${PORT}`);
   console.log(`Proxying /api/v1/* → http://${BACKEND_HOST}:${BACKEND_PORT}`);
 });

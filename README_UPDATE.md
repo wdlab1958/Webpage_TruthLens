@@ -1,3 +1,5 @@
+> ⚠️ **미검증 고지 (2026-11-26)** — 이 문서에 나오는 정확도·탐지율·성능 수치는 재현 가능한 측정이 뒷받침되지 않는 **미검증 수치 또는 목표치**입니다. 제품의 현재 정확도는 검증되지 않았습니다. 기준 문서: `docs/ACCURACY_STATUS.md` · 릴리스 범위: `docs/RELEASE_SCOPE.md`
+
 # TruthLens DeepFake Detection - 업데이트 내역
 
 ## 🎉 1st Update 완료 (2026-01-21)
@@ -284,7 +286,7 @@ Red Team-Blue Team 피드백 루프 기반 적대적 테스트 프레임워크 �
 
 ## 📄 라이선스
 
-MIT License
+WDLAB Commercial Software License — Copyright © 2026 WDLAB (저장소 루트 `LICENSE` 참조)
 
 ---
 

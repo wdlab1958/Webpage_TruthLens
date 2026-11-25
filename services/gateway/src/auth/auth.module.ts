@@ -7,14 +7,15 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { ApiKeyStrategy } from './api-key.strategy';
 import { EmailVerificationService } from './email-verification.service';
+import { getJwtSecret } from '../config/secrets';
 
 @Module({
   imports: [
     UsersModule,
     PassportModule,
-    JwtModule.register({
-      secret: process.env.JWT_SECRET || 'truthlens-jwt-secret-change-me',
-      signOptions: { expiresIn: '24h' },
+    JwtModule.registerAsync({
+      // resolved at bootstrap: a missing/weak JWT_SECRET aborts start-up (no default secret)
+      useFactory: () => ({ secret: getJwtSecret(), signOptions: { expiresIn: '24h' } }),
     }),
   ],
   providers: [AuthService, JwtStrategy, ApiKeyStrategy, EmailVerificationService],

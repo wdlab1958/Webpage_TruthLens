@@ -437,13 +437,16 @@ export default function ForensicReportPage() {
         { template_id: selectedTemplate, analysis_id: selectedAnalysis },
         { responseType: 'blob' },
       );
-      const url = window.URL.createObjectURL(new Blob([res.data]));
+      // The server states the real format (PDF, or a complete HTML document when the PDF renderer is
+      // not installed) — never save non-PDF bytes under a .pdf name.
+      const fmt = String(res.headers['x-truthlens-export-format'] || 'pdf');
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: String(res.headers['content-type'] || '') }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `forensic_report_${selectedAnalysis}.pdf`;
+      link.download = `forensic_report_${selectedAnalysis}.${fmt}`;
       link.click();
       window.URL.revokeObjectURL(url);
-      toast.success('PDF 내보내기 완료');
+      toast.success(fmt === 'pdf' ? 'PDF 내보내기 완료' : `PDF 렌더러 미설치 — ${fmt.toUpperCase()} 문서로 내보냈습니다`);
     } catch (err) {
       toast.error(getErrorMessage(err, 'PDF 내보내기 실패'));
     } finally {

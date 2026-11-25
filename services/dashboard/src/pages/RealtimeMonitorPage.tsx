@@ -714,8 +714,8 @@ export default function RealtimeMonitorPage() {
                   </div>
                   <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 dark:text-gray-400">
                     <span>{m.size_mb}MB</span>
-                    <span>{m.latency_ms}ms</span>
-                    <span>정확도 {(m.accuracy * 100).toFixed(0)}%</span>
+                    <span>{m.latency_ms != null ? `${m.latency_ms}ms` : '지연 미측정'}</span>
+                    <span>{typeof m.accuracy === 'number' ? `정확도 ${(m.accuracy * 100).toFixed(0)}%` : '정확도 미측정'}</span>
                   </div>
                 </button>
               ))}

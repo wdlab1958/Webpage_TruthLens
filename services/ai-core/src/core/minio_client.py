@@ -16,8 +16,11 @@ except ImportError:
 
 
 MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
-MINIO_ACCESS_KEY = os.getenv("MINIO_ROOT_USER", "minioadmin")
-MINIO_SECRET_KEY = os.getenv("MINIO_ROOT_PASSWORD", "minioadmin")
+# 2026-11-26: no default credentials. MinIO is used only when both variables are set explicitly;
+# otherwise the client runs on the local-disk fallback (and says so in the boot log).
+MINIO_ACCESS_KEY = os.getenv("MINIO_ROOT_USER", "").strip()
+MINIO_SECRET_KEY = os.getenv("MINIO_ROOT_PASSWORD", "").strip()
+MINIO_CONFIGURED = bool(MINIO_ACCESS_KEY and MINIO_SECRET_KEY)
 MINIO_SECURE = os.getenv("MINIO_SECURE", "false").lower() == "true"
 
 BUCKET_UPLOADS = "truthlens-uploads"
@@ -25,7 +28,8 @@ BUCKET_REPORTS = "truthlens-reports"
 BUCKET_EVIDENCE = "truthlens-evidence"
 BUCKET_BACKUPS = "truthlens-backups"
 
-LOCAL_STORAGE_PATH = Path(os.getenv("LOCAL_STORAGE_PATH", "/app/data/storage"))
+LOCAL_STORAGE_PATH = Path(os.getenv("LOCAL_STORAGE_PATH") or ("/app/data/storage" if Path("/app").exists()
+                                                              else str(Path.home() / "ai_project/TruthLens/data/storage")))
 
 
 class StorageClient:
@@ -47,6 +51,14 @@ class StorageClient:
 
         if not MINIO_AVAILABLE:
             logger.info("Using local file storage")
+            return
+        if not MINIO_CONFIGURED:
+            logger.warning("MINIO_ROOT_USER / MINIO_ROOT_PASSWORD not set — object storage disabled, "
+                           "using local file storage (no default credentials are tried)")
+            return
+        if MINIO_ACCESS_KEY.lower() == "minioadmin" and MINIO_SECRET_KEY.lower() == "minioadmin":
+            logger.error("MinIO is configured with the vendor default credentials (minioadmin/minioadmin) — "
+                         "refusing to use them; using local file storage. Set real credentials.")
             return
 
         try:
@@ -169,6 +181,41 @@ class StorageClient:
 
 
 _storage_client: Optional[StorageClient] = None
+
+
+def _storage_purge(self, bucket: str, prefix: str = "", older_than_ts: Optional[float] = None) -> int:
+    """Retention/deletion support (T6): remove objects under `prefix` and/or older than a timestamp,
+    from MinIO when connected and always from the local fallback directory. Returns objects removed."""
+    self._ensure_client()
+    removed = 0
+    if self._client:
+        try:
+            for obj in self._client.list_objects(bucket, prefix=prefix or None, recursive=True):
+                lm = getattr(obj, "last_modified", None)
+                if older_than_ts is not None and (lm is None or lm.timestamp() >= older_than_ts):
+                    continue
+                self._client.remove_object(bucket, obj.object_name)
+                removed += 1
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Storage purge on MinIO bucket {bucket} failed: {e}")
+    base = (LOCAL_STORAGE_PATH / bucket).resolve() if LOCAL_STORAGE_PATH else None
+    root = (base / prefix).resolve() if (base is not None and prefix) else base
+    if base is not None and root is not None and (root == base or base in root.parents) and root.exists():
+        for f in ([root] if root.is_file() else sorted(root.rglob("*"), reverse=True)):
+            try:
+                if f.is_file():
+                    if older_than_ts is not None and f.stat().st_mtime >= older_than_ts:
+                        continue
+                    f.unlink()
+                    removed += 1
+                elif f.is_dir() and not any(f.iterdir()):
+                    f.rmdir()
+            except OSError:
+                continue
+    return removed
+
+
+StorageClient.purge = _storage_purge
 
 
 def get_storage_client() -> StorageClient:

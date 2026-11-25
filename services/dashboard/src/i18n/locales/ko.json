@@ -392,5 +392,19 @@
     "placeholdersExcluded": "플레이스홀더 {n}개 제외",
     "curated": "검증 등록",
     "crawled": "HF 크롤링"
+  },
+  "scope": {
+    "usageNotice": "판정 보조 — 단독 증거로 사용할 수 없음. 분석 결과는 자동화 도구의 보조 자료이며 전문가 검토와 다른 증거의 보강이 필요합니다.",
+    "notInRelease": "릴리스 범위 외 기능",
+    "notInReleaseDetail": "이 기능은 판매 릴리스에 포함되지 않아 비활성화되어 있습니다.",
+    "modelNotInstalled": "모델 미설치 — 판정 불가",
+    "modelNotInstalledDetail": "이 화면이 요구하는 탐지 모델이 설치되어 있지 않습니다. 점수·확률·히트맵은 표시되지 않습니다.",
+    "experimental": "실험 기능 · 릴리스 범위 외",
+    "unmeasured": "미측정",
+    "accuracyUnverified": "정확도 미검증",
+    "meanConfidence": "평균 신뢰도(자체 산출)",
+    "abstentionRate": "판정 보류율",
+    "decidedRate": "판정 완료율",
+    "highConfidenceRate": "고신뢰 비율"
   }
 }

@@ -32,6 +32,9 @@ NANUM_GOTHIC_PATH = "/usr/share/fonts/truetype/nanum/NanumGothic.ttf"
 NANUM_GOTHIC_BOLD_PATH = "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf"
 
 
+from core import usage_notice as _usage_notice
+
+
 class TGDForensicReportGenerator:
     """T-GD 포렌식 리포트 생성기
 
@@ -114,6 +117,7 @@ class TGDForensicReportGenerator:
                 ),
             },
             "adversarial_flags": tgd_result.get("adversarial_flags", []),
+            "usage_notice": _usage_notice.usage_notice(),  # T5: 판정 보조 — 단독 증거로 사용할 수 없음
             "integrity": {
                 "report_hash": "",  # 아래에서 계산
             },
@@ -302,6 +306,11 @@ class TGDForensicReportGenerator:
             ]
             for item in compliance_items:
                 elements.append(Paragraph(f"  - {item}", body_style))
+
+            # T5: usage-limit notice (판정 보조 — 단독 증거로 사용할 수 없음)
+            elements.append(Spacer(1, 6 * mm))
+            elements.append(Paragraph(f"<b>{_usage_notice.NOTICE_KO}</b>", heading_style))
+            elements.append(Paragraph(_usage_notice.NOTICE_DETAIL_KO, body_style))
 
             doc.build(elements)
             logger.info(f"T-GD forensic PDF report saved: {output_path}")

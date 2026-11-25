@@ -246,4 +246,4 @@ detector = TruthLensDeepfakeDetector(max_file_size_mb=1000)
 
 ---
 
-© 2024 TruthLens DeepFake Detection System
+WDLAB Commercial Software License — Copyright © 2026 WDLAB

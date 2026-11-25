@@ -26,7 +26,36 @@ _TMP_ADMIN_DIR = tempfile.mkdtemp(prefix="truthlens-pytest-admin-")
 _TMP_ADMIN_DB = os.path.join(_TMP_ADMIN_DIR, "admin_db.json")
 if os.path.exists(_REAL_ADMIN_DB):
     shutil.copy2(_REAL_ADMIN_DB, _TMP_ADMIN_DB)
+# agents_config.yaml is rewritten by config endpoints (PUT /ai/*/config, POST /ai/mc-fusion/apply):
+# tests work on a temp copy, never on the live config/agents_config.yaml.
+_REAL_AGENTS_CFG = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'config', 'agents_config.yaml')
+_TMP_AGENTS_CFG = os.path.join(_TMP_ADMIN_DIR, "agents_config.yaml")
+if os.path.exists(_REAL_AGENTS_CFG):
+    shutil.copy2(_REAL_AGENTS_CFG, _TMP_AGENTS_CFG)
+os.environ["TRUTHLENS_AGENTS_CONFIG_PATH"] = _TMP_AGENTS_CFG
 os.environ["TRUTHLENS_ADMIN_DB_PATH"] = _TMP_ADMIN_DB
+
+# 2026-11-26: unit tests must not read or write ANY live data directory (uploads, reports, history,
+# result cache, JWT/bootstrap secrets). Everything below points into the per-session temp dir.
+_REAL_HISTORY = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'logs', 'analysis_history.json')
+_TMP_HISTORY = os.path.join(_TMP_ADMIN_DIR, "analysis_history.json")
+if os.path.exists(_REAL_HISTORY):
+    shutil.copy2(_REAL_HISTORY, _TMP_HISTORY)
+os.environ["TRUTHLENS_HISTORY_PATH"] = _TMP_HISTORY
+os.environ["UPLOAD_DIR"] = os.path.join(_TMP_ADMIN_DIR, "uploads")
+os.environ["PDF_REPORT_DIR"] = os.path.join(_TMP_ADMIN_DIR, "pdf-reports")
+os.environ["LOCAL_STORAGE_PATH"] = os.path.join(_TMP_ADMIN_DIR, "storage")
+os.environ["TRUTHLENS_ADAG_DATA_DIR"] = os.path.join(_TMP_ADMIN_DIR, "adag")   # traces / results / attack outputs
+for _k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "DATABASE_URL"):
+    os.environ.pop(_k, None)   # never talk to a live object store / database from unit tests
+os.environ.setdefault("TRUTHLENS_RESULT_CACHE_DIR", os.path.join(_TMP_ADMIN_DIR, "result_cache"))
+os.environ["TRUTHLENS_JWT_SECRET"] = "pytest-only-" + uuid.uuid4().hex + uuid.uuid4().hex
+os.environ.pop("TRUTHLENS_BOOTSTRAP_TOKEN", None)
+os.environ.pop("TRUTHLENS_ALLOW_SELF_REGISTRATION", None)
+os.environ.pop("WDLAB_API_KEY_ADMIN", None)
+# Legacy routing tests exercise screens that are excluded from the sellable release; they run with the
+# explicit experimental flag. The DEFAULT (flag off → 501) is asserted in tests/test_release_scope.py.
+os.environ["TRUTHLENS_ENABLE_EXPERIMENTAL"] = "1"
 
 TEST_ADMIN_ID = "00000000-0000-4000-8000-00000000adm1"
 TEST_ANALYST_ID = "00000000-0000-4000-8000-00000000ana1"
@@ -83,6 +112,24 @@ def _patch_testclient_default_auth():
 
 
 _patch_testclient_default_auth()
+
+
+@pytest.fixture
+def open_registration(monkeypatch):
+    """Self-registration is CLOSED by default (2026-11-26). Tests that exercise the registration flow
+    opt in explicitly and make sure the store is past the first-admin bootstrap stage."""
+    server = _ensure_test_users()
+    monkeypatch.setenv("TRUTHLENS_ALLOW_SELF_REGISTRATION", "1")
+    placeholder = "00000000-0000-4000-8000-0000000real1"
+    added = False
+    if not server._has_real_users():
+        server._dev_users[placeholder] = {"id": placeholder, "email": "existing-admin@truthlens.test",
+                                          "name": "existing admin", "password": "x", "role": "ADMIN",
+                                          "isActive": False, "createdAt": "2026-01-01T00:00:00"}
+        added = True
+    yield
+    if added:
+        server._dev_users.pop(placeholder, None)
 
 
 @pytest.fixture(scope="session", autouse=True)

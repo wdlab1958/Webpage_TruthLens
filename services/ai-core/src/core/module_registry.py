@@ -3,9 +3,10 @@ core/module_registry.py — Phase 0-4 / 0-5
 
 * 40개 탐지 모듈 레지스트리: 파일 경로, 파이프라인 노드, implemented 플래그
 * 기동 시 모듈 로드 self-test (import 실패 = 해당 모듈 명시적 비활성; TRUTHLENS_STRICT_MODULES=1 이면 기동 거부)
-* 합성(DEMO) 대시보드 패널 격리: 실제 추론 출력이 없는 /ai/detection/* 패널에 demo 플래그를 강제한다.
-    TRUTHLENS_DEMO_PANELS=badge (기본) → 응답에 demo:true, implemented:false, data_source:"DEMO_SYNTHETIC"
-    TRUTHLENS_DEMO_PANELS=off          → 501 Not Implemented (판정 근거로 사용 불가 명시)
+* 모델 미설치 패널: 실제 추론 출력이 없는 /ai/detection/* 패널은 **항상** 명시적 판정 보류
+  ("모델 미설치 — 판정 불가", status=MODEL_NOT_INSTALLED, results=[])만 반환한다 (2026-11-26).
+  과거의 해시 기반 합성(DEMO) 수치와 TRUTHLENS_DEMO_PANELS=badge 모드는 제거되었다 — 어떤 설정으로도
+  합성 점수는 생성되지 않는다. TRUTHLENS_DEMO_PANELS=off 는 호환용으로 남아 501 을 반환한다.
 """
 from __future__ import annotations
 
@@ -66,7 +67,8 @@ MODULES: List[Dict[str, Any]] = [
     {"id": 40, "name": "T-GD Enhanced Detector",   "domain": "tgd",        "file": "detectors/tgd_enhanced_detector.py",              "node": "tgd_analysis",      "wired": True},
 ]
 
-# 대시보드 패널 → 데이터 출처. "demo" 패널은 분석 이력의 file_name 해시에서 파생된 합성값을 보여준다 (C-02).
+# 대시보드 패널 → 필요한 탐지 모듈. 이 패널들은 실제 모델 추론과 연결되어 있지 않으므로
+# 판정 보류(abstain) 응답만 반환한다. (이름 DEMO_PANELS 는 /health/modules 호환을 위해 유지)
 DEMO_PANELS: Dict[str, Dict[str, Any]] = {
     "/ai/detection/dm":                 {"module_ids": [2, 3, 5, 4], "page": "/dm-detection"},
     "/ai/detection/vit-analysis":       {"module_ids": [1],          "page": "/vit-analysis"},
@@ -144,42 +146,49 @@ def strict_modules() -> bool:
 
 
 def demo_panel_mode() -> str:
-    mode = os.getenv("TRUTHLENS_DEMO_PANELS", "badge").lower()
-    return mode if mode in ("badge", "off") else "badge"
+    """'abstain' (default, 200 + explicit abstention) or 'off' (501). There is no synthetic mode."""
+    mode = os.getenv("TRUTHLENS_DEMO_PANELS", "abstain").lower()
+    if mode == "badge":
+        logger.warning("TRUTHLENS_DEMO_PANELS=badge is no longer supported (synthetic demo scores were "
+                       "removed 2026-11-26); panels return the explicit abstention instead.")
+    return "off" if mode == "off" else "abstain"
+
+
+def unavailable_panel_response(path: str, **extra: Any) -> Dict[str, Any]:
+    """Explicit abstention body for a panel whose detector model is not installed / not wired."""
+    from core import model_inventory as inv
+    meta = DEMO_PANELS.get(path, {})
+    try:
+        inventory = inv.build_inventory(self_test=_SELF_TEST)
+    except Exception as e:  # noqa: BLE001 - the abstention must be returned even if the inventory fails
+        logger.warning(f"model inventory unavailable: {e}")
+        inventory = None
+    return inv.abstain_payload(path, meta.get("module_ids", []), inventory, **extra)
 
 
 def demo_flags(path: str) -> Dict[str, Any]:
-    meta = DEMO_PANELS.get(path, {})
-    return {
-        "demo": True,
-        "implemented": False,
-        "data_source": "DEMO_SYNTHETIC",
-        "notice": "이 패널의 수치는 실제 모델 추론이 아닌 합성값입니다. 판정·감사·법적 근거로 사용할 수 없습니다.",
-        "module_ids": meta.get("module_ids", []),
-    }
+    """Deprecated name kept for imports: flags of an unavailable panel (never demo/synthetic)."""
+    body = unavailable_panel_response(path)
+    return {k: body[k] for k in ("status", "abstain", "message", "implemented", "demo", "data_source", "module_ids")}
 
 
 def demo_panel(path: str) -> Callable:
-    """Decorator for FastAPI endpoints that serve synthetic showcase data.
+    """Decorator for `/ai/detection/*` endpoints that have no real model inference behind them.
 
-    Place *below* @app.get(...) so the wrapped function is what gets registered.
+    The wrapped function is NEVER called: the endpoint always answers with the explicit abstention
+    ("모델 미설치 — 판정 불가"). Path/query parameters of the endpoint are echoed (e.g. job_id) so
+    clients can correlate, but no score of any kind is produced.
     """
     def deco(fn: Callable) -> Callable:
         @functools.wraps(fn)
         async def wrapper(*args, **kwargs):
             if demo_panel_mode() == "off":
                 from fastapi import HTTPException
-                raise HTTPException(status_code=501, detail={
-                    "error": "NotImplemented",
-                    "message": "이 패널은 실제 모델 추론과 연결되어 있지 않아 비활성화되었습니다 (TRUTHLENS_DEMO_PANELS=off).",
-                    **demo_flags(path),
-                })
-            out = await fn(*args, **kwargs)
-            if isinstance(out, dict):
-                out = {**out, **demo_flags(path)}
-                for r in out.get("results", []) if isinstance(out.get("results"), list) else []:
-                    if isinstance(r, dict):
-                        r["demo"] = True
-            return out
+                raise HTTPException(status_code=501, detail=unavailable_panel_response(path))
+            echo = {k: v for k, v in kwargs.items() if isinstance(v, (str, int)) and k in ("job_id",)}
+            return unavailable_panel_response(path, **echo)
         return wrapper
     return deco
+
+
+unavailable_panel = demo_panel

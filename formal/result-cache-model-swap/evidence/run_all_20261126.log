@@ -1,0 +1,10 @@
+[result-cache-model-swap] TLC three-config gate (workers=4)
+  MC.cfg                   exit 0   (expected 0  ) OK   20314 states
+  MC_bug.cfg               exit 12  (expected 12 ) OK   300 states
+  MC_f1only.cfg            exit 0   (expected 0  ) OK   34734 states
+  MC_strict.cfg            exit 12  (expected 12 ) OK   288 states
+  MC_sanity.cfg            exit 12  (expected 12 ) OK   123 states
+  MC_sanity_hit.cfg        exit 12  (expected 12 ) OK   402 states
+  MC_sanity_abstain.cfg    exit 12  (expected 12 ) OK   2925 states
+  MC_sanity_rerun.cfg      exit 12  (expected 12 ) OK   2027 states
+RESULT: all configs matched expectations

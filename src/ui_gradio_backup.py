@@ -476,7 +476,7 @@ def main():
         ---
         **주의**: 이 시스템은 딥페이크 탐지를 위한 참고 도구입니다. 최종 판단은 전문가와 함께 하시기 바랍니다.
 
-        © 2024 TruthLens DeepFake Detection System
+        WDLAB Commercial Software License — Copyright © 2026 WDLAB
         """)
 
     # 앱 실행

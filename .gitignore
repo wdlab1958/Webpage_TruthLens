@@ -32,3 +32,9 @@ services/gateway/dist/
 logs/.jwt_secret
 logs/result_cache/
 logs/*.bak-*.json
+
+# 2026-11-26: credentials / one-time tokens must never be part of the deliverable
+logs/admin_db.json
+logs/.bootstrap_token
+# local evaluation outputs (reports that should be kept are copied to docs/eval/ explicitly)
+eval/results/

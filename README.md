@@ -3,19 +3,20 @@
 <div align="center">
 
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![Version](https://img.shields.io/badge/version-4.4.4-blue.svg)
+![Version](https://img.shields.io/badge/version-4.5.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10--3.13-blue.svg)
-![License](https://img.shields.io/badge/license-WDLAB-blue.svg)
+![License](https://img.shields.io/badge/license-WDLAB%20Commercial-blue.svg)
 ![AI](https://img.shields.io/badge/AI-Multi--Agentic-purple.svg)
 ![Inference](https://img.shields.io/badge/Inference-Ollama%20%7C%20vLLM-orange.svg)
 ![ADAG](https://img.shields.io/badge/ADAG-Red%20Team-red.svg)
 ![Dashboard](https://img.shields.io/badge/Dashboard-React%2FVite-61dafb.svg)
-![Test](https://img.shields.io/badge/tests-E2E%2056%2F56%20%C2%B7%20Unit%20103%2F103%20%C2%B7%20Chaos%2010%2F10-brightgreen.svg)
+![Test](https://img.shields.io/badge/unit%20tests-960%20passed%20%C2%B7%201%20skipped%20(2026--11--26)-brightgreen.svg)
+![Accuracy](https://img.shields.io/badge/accuracy-%EB%AF%B8%EA%B2%80%EC%A6%9D%20(unverified)-lightgrey.svg)
 ![Frameworks](https://img.shields.io/badge/Multi--Agent-8%20Frameworks-ff69b4.svg)
-![Detectors](https://img.shields.io/badge/detectors-40-blueviolet.svg)
+![Detectors](https://img.shields.io/badge/detector%20modules-40%20(verdict--capable%3A%20see%20%2Fhealth%2Fmodels)-blueviolet.svg)
 ![Coverage](https://img.shields.io/badge/coverage-187%20features-green.svg)
-![Updated](https://img.shields.io/badge/updated-2026--10--29-green.svg)
-![Formal](https://img.shields.io/badge/Formal%20Verification-TLA%2B%20L2%20FIXED-0A7E8C.svg)
+![Updated](https://img.shields.io/badge/updated-2026--11--26-green.svg)
+![Formal](https://img.shields.io/badge/Formal%20Verification-TLA%2B%20L2%20F1--F4%20FIXED-0A7E8C.svg)
 ![FaceMesh](https://img.shields.io/badge/FaceMesh-468%20Landmarks-00BCD4.svg)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20API-4285F4.svg)
 ![DnCNN](https://img.shields.io/badge/DnCNN-Phase%201%2B2-00C853.svg)
@@ -41,16 +42,67 @@
 [사용자 가이드 Rev4](TruthLens_Guide_Rev4.md) •
 [사용자 가이드 Rev4.1](TruthLens_Guide_Rev4-1_v441.docx)
 
-**WDLAB@2023-2026 Co., Ltd.  |  AI/ML/AX Research Division**
+**WDLAB Commercial Software License — Copyright © 2026 WDLAB**
 **Research Director: Brian Lee  |  Investigator: Younghune Han**
 
-**2026-10-29 | Brian Lee@WDLAB2023-2026**
+**2026-11-26 | v4.5.0**
 
 </div>
 
 ---
 
-## 🔬 형식 검증 (Formal Verification) — Oct.29, 2026
+## 🛡️ 상용화 하드닝 (v4.5.0) — Nov.26, 2026
+
+> **판정 보조 — 단독 증거로 사용할 수 없음.** TruthLens 의 판정은 자동화 도구의 보조 자료이며, **탐지 정확도는 검증되지 않았다**
+> (`docs/ACCURACY_STATUS.md`). 모든 판정 응답과 보고서에 이 고지가 들어간다.
+
+| 문서 | 내용 |
+|---|---|
+| `docs/RELEASE_READINESS.md` | 출시 준비 체크리스트 (항목 / 상태 / 근거 파일·테스트) |
+| `docs/RELEASE_SCOPE.md` | 판매 릴리스 포함·제외 범위 (Phase 3~7 미구현분, C2PA/SynthID, i18n) |
+| `docs/ACCURACY_STATUS.md` | 정확도 현황(미검증), 삭제·정정한 수치, 재현 가능한 평가 절차 |
+| `docs/INSTALL.md` | 사양, 필수 비밀값, 첫 관리자 생성, 백업·복구, 업그레이드 주의 |
+| `docs/DATA_RETENTION.md` | 개인정보 보존기간·삭제 |
+| `THIRD_PARTY_LICENSES.md` | 제3자 라이선스, 상업 이용 제한·카피레프트 구성요소 |
+| `CHANGELOG.md` | 변경 이력 (버전 단일 출처: `VERSION`) |
+
+### 보안 기본값 (secure by default)
+
+- **인증은 항상 켜져 있다** — 끄는 설정이 없다. 공개 경로는 `/`, `/health*`, `/metrics`, `/auth/{login,register,request-code,verify-code}`, `/docs`·`/redoc`·`/openapi.json` 뿐이다.
+- **기본 계정·기본 비밀번호·기본 서명키가 없다.** `TRUTHLENS_JWT_SECRET` 미설정 시 `logs/.jwt_secret`(0600)에 무작위 키를 만들고, 32자 미만이거나 `changeme` 류의 값이면 **기동을 거부**한다. 게이트웨이는 `JWT_SECRET`·`DB_PASSWORD` 가 없으면 기동하지 않는다(과거 기본값 `truthlens-jwt-secret-change-me` 제거).
+- **첫 관리자**는 1회용 부트스트랩 토큰(`logs/.bootstrap_token` 또는 `TRUTHLENS_BOOTSTRAP_TOKEN`)으로만 만든다. 이후 자가 가입은 기본적으로 닫혀 있다(`TRUTHLENS_ALLOW_SELF_REGISTRATION=1` 로 허용, ADMIN 부여 불가). 절차: `docs/INSTALL.md` §4.3.
+- **WebSocket(`/ws/*`) 인증** — 과거에는 인증 없이 열려 있었다. 이제 `?token=<JWT>` 또는 `Authorization` 헤더가 필요하다.
+- **와일드카드 CORS 금지** — `CORS_ORIGINS` 의 `*` 는 무시된다(개발용 플래그 `TRUTHLENS_DEV_ALLOW_WILDCARD_CORS=1` 은 경고 로그와 함께 자격증명 전송을 끈다).
+- **URL 분석 SSRF 방어** — `POST /detect/url` 은 http/https·허용 포트만 받고, 해석된 주소가 사설·루프백·링크로컬(169.254.169.254 포함)이면 거부한다. 리다이렉트는 홉마다 재검증하고 본문 크기를 제한한다.
+- `DATABASE_URL`·MinIO·LLMOps 추적 키의 기본 자격증명 제거, Compose/Helm 기본 비밀값 제거.
+
+### 이번에 고친 결함
+
+| 구분 | 결함 | 조치 | 회귀 테스트 |
+|---|---|---|---|
+| 합성 수치 | `/ai/detection/*` 14+1개 패널이 파일명 해시로 만든 점수를 반환(기본 `badge` 모드) | 본문 삭제 → 항상 `모델 미설치 — 판정 불가`(`MODEL_NOT_INSTALLED`). `GET /health/models` 모델 인벤토리 추가 | `tests/test_model_inventory_abstain.py` |
+| 합성 수치 | XAI Grad-CAM 격자·"Bayesian" 분산이 작업 ID 해시 난수, 이력 폴백 점수도 해시 | 삭제(히트맵 없음, std/CI = null) | 同 |
+| 수치 오표기 | BI `accuracy`/`f1_score`/`precision` 이 실제로는 신뢰도 통계. 에이전트 비교·증류·실시간 모델에 고정 정확도 | `accuracy: null`, 키 정정, 고정 수치 삭제 | 同 |
+| F2 (형식 검증) | 모델 교체가 끼어든 분석 결과가 플래그만 달고 **그대로 반환**(혼합 판정) | 결과 폐기 → 새 스냅샷으로 재실행(기본 2회) → 계속 교체되면 명시적 판정 보류 | `tests/test_result_cache_model_swap.py::test_F2_*` + TLC |
+| F3 | Celery 재시도 시 작업 상태 `FAILED → DONE` 역전이, 재전달 시 감사·결과 행 중복 | 상태 단조화(최종 실패만 FAILED), 작업 단위 멱등 | `tests/test_celery_retry_idempotency.py` |
+| F4 | 결과 캐시 디스크 쓰기 비원자적(읽는 쪽이 잘린 파일 관측, 실패 시 기존 항목 손상) | 임시 파일 + fsync + `os.replace` | `tests/test_result_cache_atomic_write.py` |
+| 보안 | 위 "보안 기본값" 항목 전부 (WebSocket 미인증, 기본 서명키, 무제한 가입, SSRF, 인증코드가 `hash()` 기반) | — | `tests/security/test_secure_defaults.py`, `services/gateway/test/secrets.test.js` |
+| 보고서 | 포렌식 보고서 내보내기가 존재하지 않는 메서드를 호출해 항상 4줄 텍스트만 반환 | PDF(reportlab) / HTML / JSON / TXT 로 실제 내용 내보내기, 전 형식에 사용 한계 고지 | `tests/test_usage_notice.py` |
+| 개인정보 | 업로드 미디어 자동 삭제가 Celery 전용(72h)·미디어만 대상, 이력 삭제가 파일을 남김 | 보존기간(30/365/1095일) 자동 삭제, 분석 건 단위 삭제가 미디어·보고서·캐시·객체저장소 사본까지 삭제 | `tests/test_retention.py` |
+| 배포 | 컨테이너 배치(`/app/src`)에서 `parents[4]` IndexError 로 import 실패, 모델 설정 경로가 작업 디렉터리 의존 | `core/paths.py` / 경로 해석 보강 | `tests/test_paths_version.py` |
+
+### 남아 있는 한계 (알고 출하할 것)
+
+- **정확도 미검증.** 라벨이 있는 벤치마크 측정이 없다. 2026-11-26 스모크 실행은 표본 1건(판정 보류)이다.
+- **학습된 탐지 체크포인트 없음** — ViT/DIRE/SeDID/블렌딩/오디오 E2E/보코더/T-GD 등 17~18개 모듈이 `NOT_INSTALLED`. 판정은 VLM(Ollama)·생체신호·A/V 동기화·OCR·CLIP few-shot 에 의존한다.
+- **Phase 3~7 미구현**, C2PA 서명 검증·SynthID 검증 없음(휴리스틱/매니페스트 판독에 그침), 다국어 UI 미완 — `docs/RELEASE_SCOPE.md`.
+- Docker Compose·Helm 배포는 이 릴리스에서 빌드·기동 검증을 하지 않았다. PostgreSQL `analysis_jobs`·핑거프린트 DB·감사 로그의 자동 삭제는 없다.
+- 제3자 라이선스: Gemma·Llama(맞춤 약관), GPL 빌드 FFmpeg, AGPL MinIO, MiniCPM-V(미확인) 등 법무 검토가 필요한 항목이 남아 있다 — `THIRD_PARTY_LICENSES.md` §4~5.
+- `.docx`/`.pdf`/`.pptx` 기획·마케팅 문서의 정확도 수치는 정정하지 않았다.
+
+---
+
+## 🔬 형식 검증 (Formal Verification) — Oct.29, 2026 (F2~F4: Nov.26, 2026)
 
 | 항목 | 내용 |
 |---|---|
@@ -58,19 +110,21 @@
 | concern | `result-cache-model-swap` — 분석 진행 중 `PUT /ai/ollama/config`로 LLM/VLM 모델을 교체하면, 교체 **전** `model_versions` 라벨로 계산된 결정론 캐시 키에 교체 **후**(또는 혼합) 모델이 만든 판정이 저장·감사기록되는 경합 |
 | 판정 | **FIXED** (F1) · 달성 레벨 **L2** (TLA+ BOUNDED-PASS) · 경계 `Workers=2, Versions=2, MaxSwaps=2, NumCalls=2` → 15,856 distinct states, depth 23 · 신뢰 기반: TLC 2026.10.28 + 추상화(모델버전 dict→라벨 1개, 캐시=원자 레지스터, 판정=사용 모델버전의 함수; `formal/result-cache-model-swap/SCOPE.md`) |
 | 수정 | `core/ollama_client.py` `reload_generation` 펜스 + `core/versioning.py` `model_generation()` + `agents/langgraph_orchestrator.py::detect()` 가 `ainvoke` 후 모델버전/세대를 재확인해 바뀌었으면 **캐시에 쓰지 않고** `model_swap_during_run=true` 플래그 (3파일 +33/−2). 재현 테스트 `services/ai-core/tests/test_result_cache_model_swap.py` (수정 전 2 FAIL → 수정 후 2 PASS, 관련 기존 테스트 88 PASS) |
-| 미해결(HITL) | F2: 교체 감지 시 결과를 재실행/중단/HITL 큐로 보낼지는 설계 결정 → 보류. F3·F4: Celery `FAILED→DONE` 재시도 전이, `result_cache` 비원자 디스크 쓰기 — 부수 관찰만 기록 |
-| 실행 | `TLC_WORKERS=4 ./formal/run_all.sh` (5 config 기대값 단언) · `venv/bin/python -m pytest services/ai-core/tests/test_result_cache_model_swap.py -v` |
+| F2~F4 (2026-11-26) | **F2 FIXED**: 교체가 감지된 실행은 폐기하고 새 스냅샷으로 재실행(`TRUTHLENS_MODEL_SWAP_MAX_RERUNS`, 기본 2), 계속 교체되면 명시적 판정 보류 — 엄격 속성 `NoMixedVerdictStrict` 가 fix ON 에서 성립(`MC.cfg`, 9,240 distinct states), F1 만 적용한 모델에서는 여전히 위반(`MC_strict.cfg`). **F3 FIXED**(재현됨): Celery 작업 상태 단조화 + 멱등. **F4 FIXED**(재현됨): 결과 캐시 원자적 쓰기. 속성 정의 변경(판정 보류 허용 절 추가)은 `formal/README.md` 에 모델 변경으로 보고 |
+| 실행 | `TLC_WORKERS=4 ./formal/run_all.sh` (8 config 기대값 단언) · `venv/bin/python -m pytest services/ai-core/tests/test_result_cache_model_swap.py -v` |
 | 산출물 | `formal/` (CANDIDATES, SCOPE, CORRESPONDENCE, Spec/Properties.tla, 5 cfg, evidence/, findings.json) · 보고서 `formal/reports/2026-10-29-result-cache-model-swap.md` / `~/ai_project/Proof-Skills/TruthLens_ProofSkills_Report_2026-10-29.docx` |
 
 > "검증됨"은 위 **레벨 + 경계 + 신뢰 기반**과 함께만 유효하다 (표준 §16).
 
 ### W5 CI 회귀 가드 — Nov.16, 2026
-- `.github/workflows/formal.yml` (`formal-verification`, fail-closed): `formal/**` 또는 CORRESPONDENCE.md가 가리키는 소스(`langgraph_orchestrator.py`, `core/{ollama_client,result_cache,versioning}.py`, `api/{server,tasks}.py`, `vlm_analyzer.py`, `docs/VERDICT_SEMANTICS.md`, `docs/ADR_INDEX.md`) 변경 PR/push마다 **Three-Config 게이트**(MC PASS / MC_bug·MC_sanity·MC_sanity_hit·MC_strict FAIL(12) 기대값 단언, `formal/run_all.sh`)와 **W6 드리프트 검사**(`formal/tools/correspondence_check.py` — 모델→코드 포인터 깨짐 0)를 실행하며, 하나라도 어긋나면 머지를 막는다. nightly 03:17 KST.
+- `.github/workflows/formal.yml` (`formal-verification`, fail-closed): `formal/**` 또는 CORRESPONDENCE.md가 가리키는 소스(`langgraph_orchestrator.py`, `core/{ollama_client,result_cache,versioning}.py`, `api/{server,tasks}.py`, `vlm_analyzer.py`, `docs/VERDICT_SEMANTICS.md`, `docs/ADR_INDEX.md`) 변경 PR/push마다 **Three-Config 게이트**(2026-11-26 부터 8 config: MC·MC_f1only PASS / MC_bug·MC_strict·MC_sanity·MC_sanity_hit·MC_sanity_abstain·MC_sanity_rerun FAIL(12)) (구 5 config: MC PASS / MC_bug·MC_sanity·MC_sanity_hit·MC_strict FAIL(12) 기대값 단언, `formal/run_all.sh`)와 **W6 드리프트 검사**(`formal/tools/correspondence_check.py` — 모델→코드 포인터 깨짐 0)를 실행하며, 하나라도 어긋나면 머지를 막는다. nightly 03:17 KST.
 - CORRESPONDENCE.md 대상 파일을 바꾸는 PR은 `formal/result-cache-model-swap/{Spec.tla,CORRESPONDENCE.md}` 갱신 여부를 함께 확인한다 (drift-check의 "Mapped source files changed" 단계가 목록을 출력).
 
 ---
 
-## 최근 업데이트 (2026-10-29 기준)
+## 최근 업데이트 (2026-11-26 기준)
+
+### 2026-11-26 — v4.5.0 상용화 하드닝 — 위 "상용화 하드닝" 섹션과 `CHANGELOG.md` 참조
 
 ### 2026-10-29 — 형식 검증 1차 사이클 (`formal/`), 결과 캐시 모델 교체 경합 F1 수정 — 위 "형식 검증" 섹션 참조
 
@@ -159,6 +213,7 @@
 - E2E 스위트 결함 교정: 게이트웨이 register 경로, WebSocket URL 하드코딩 (G-93)
 - 정직성 수정 이전 기대값을 쓰던 단위 테스트 8건 현행화 (G-94)
 
+> (2026-11-26 갱신: `/ai/detection/*` hash 기반 수치(G-31~40)는 **삭제**되어 판정 보류 응답으로 대체됨. 아래는 2026-06-10 당시 기록.)
 > 미해결 잔여(모델/인프라 필요): 딥러닝 검출기 학습 체크포인트(G-87), `/ai/detection/*` 쇼케이스 hash 기반 수치(G-31~40), C2PA/SynthID 실검증(G-65/66), i18n 30페이지(G-77), MinIO. 상세는 `AUDIT_GAP_REPORT_20260610.md` §5.
 
 ---
@@ -334,7 +389,7 @@ v4.4.1: FAKE (100%) → v4.4.2 1차: UNCERTAIN (91%) → 2차: UNCERTAIN (98%) �
 | Image | **17** | SD, SDXL, FLUX, DALL-E 3, Midjourney, StyleGAN2/3, IP-Adapter, InstantID 등 |
 | Audio | **17** | XTTS, OpenVoice, ElevenLabs, RVC, GPT-SoVITS, Fish Speech, VITS 등 |
 
-- 커버리지: **45종 covered + 7종 partial** (평균 탐지율 88.9%)
+- 커버리지: **45종 covered + 7종 partial** (매트릭스상의 분류이며 탐지율은 **미검증** — 과거 표기 "평균 탐지율 88.9%"는 측정 근거가 없어 삭제)
 - 크롤링 데이터 연동으로 `last_seen` 자동 갱신
 
 #### 7. 관리자 패널 — CRUD 영속성 수정 (Critical Fix)
@@ -464,8 +519,8 @@ TruthLens v4.4.1은 **42개 대시보드 워크스페이스 전체의 실데이�
 "탐지 모델 선택" 패널을 추가하여 증류된 경량 모델로 실시간 탐지가 가능합니다.
 
 ```
-기본 모듈 (450MB, 1200ms, 94%)  ←→  경량 Student (67.5MB, 96ms, 88%)
-                                     속도 12.5배 향상
+기본 모듈 (450MB)  ←→  경량 Student (추정 67.5MB)
+   ※ 정확도·지연 수치는 측정되지 않았다(미검증) — 과거 표기 94%/88%/12.5배는 삭제. 이 화면은 릴리스 범위 외.
 ```
 
 #### 10. 테이블 정렬 교정 (6개 워크스페이스)
@@ -645,7 +700,7 @@ TruthLens v4.3.0은 **Module #40 T-GD**를 구현하여 40번째 탐지 모듈�
 │                    ▼             ▼                      │
 │           ┌──────────────┐  ┌──────────────┐           │
 │           │ Detection    │  │ Attribution  │           │
-│           │ Head (95%+)  │  │ Head (500+)  │           │
+│           │ Head (미검증)│  │ Head (500+)  │           │
 │           └──────┬───────┘  └──────┬───────┘           │
 │                  └────────┬────────┘                    │
 │                           ▼                             │
@@ -949,12 +1004,14 @@ LangGraph StateGraph (13 노드 + v4.0 통합 레이어)
 | 테스트 | 103 | **144** (78 API + 52 오케스트레이션 + 14 동기화) |
 | 신규 Python 코드 | — | **+7,346줄** (5개 에이전트 모듈) |
 
-#### 기대 효과
+#### 기대 효과 (목표치 — 미검증)
 
-| 개선 영역 | 현재 | 목표 | 핵심 프레임워크 |
+> 아래 "현재"·"목표" 수치는 측정값이 아니다. 실측은 `docs/ACCURACY_STATUS.md` 의 절차로만 인용한다.
+
+| 개선 영역 | 현재 (미측정) | 목표 (미검증) | 핵심 프레임워크 |
 |-----------|------|------|---------------|
-| 탐지 정확도 | ~85% | **92-95%** | DSPy + LlamaIndex |
-| 에이전트 출력 파싱 | ~80-85% | **99-100%** | PydanticAI |
+| 탐지 정확도 | 미측정 | 미검증 (벤치마크 측정 후 기재) | DSPy + LlamaIndex |
+| 에이전트 출력 파싱 | 미측정 | 목표 99% 이상 (미검증) | PydanticAI |
 | Hallucination 방지 | 없음 | **Guardrails** | Handoff Router |
 | 외부 AI 연동 | 불가 | **A2A 표준** | A2A Protocol |
 
@@ -969,7 +1026,7 @@ TruthLens v3.0.0은 **세계 최고 수준의 다층 방어 딥페이크 대응 
 #### Phase 1: 공간·주파수 도메인 고도화
 - **Swin Transformer V2 + Cross-Efficient ViT**: CNN 로컬 + ViT 글로벌 하이브리드 탐지
 - **SBI 블렌딩 경계 분석**: CVPR 2022 Oral 기반 — 블렌딩 아티팩트 자동 탐지
-- **SA3WT 적응 웨이블릿**: 다해상도 주파수 분석 + GAN 핑거프린트 97%+ 분류
+- **SA3WT 적응 웨이블릿**: 다해상도 주파수 분석 + GAN 핑거프린트 분류 (정확도 미검증 · 학습 가중치 미설치)
 - **양안 불일치 분석**: 동공 반사광/시선 추적/홍채 텍스처 이상 탐지
 - **Foundation Model 적응**: UniFD + LNCLIP-DF(LoRA 0.03%) + DINOv2
 
@@ -990,11 +1047,11 @@ TruthLens v3.0.0은 **세계 최고 수준의 다층 방어 딥페이크 대응 
 - **Wav2Vec2/HuBERT/WavLM**: SSL 기반 음성 클론 탐지 (EER 0.42% 목표)
 - **AASIST/RawNet2/RawGAT-ST**: End-to-End 원시 파형 분석
 - **보코더 핑거프린트**: 12종 보코더 식별 → TTS 시스템 역추적
-- **SAFF 멀티모달 정합성**: 98%+ 정확도 오디오-비주얼 분석
+- **SAFF 멀티모달 정합성**: 오디오-비주얼 분석 (정확도 미검증)
 - **환경 일관성**: 조명/그림자/노이즈 물리적 검증
 
 #### Phase 5: 적대적 방어 + 역추적
-- **Proactive Defense**: 비가시 교란 주입으로 딥페이크 생성 품질 80%+ 저하
+- **Proactive Defense**: 비가시 교란 주입으로 딥페이크 생성 품질 저하를 목표 (효과 미검증 · 릴리스 범위 외)
 - **3-Class 분류**: Real/Fake/Anti-Forensic (ADAG 회피 공격 자체 탐지)
 - **DeepReversion**: 딥페이크 원본 얼굴 복원 + 프라이버시 보호 모드
 
@@ -1567,7 +1624,7 @@ Factory: get_inference_provider()  ← 런타임 os.getenv() 조회
 | GPU 병렬 | 단일 GPU | Tensor Parallelism |
 | API 형식 | Ollama REST API | OpenAI-compatible |
 | 모델 관리 | `ollama pull/rm` | HuggingFace 모델 직접 로드 |
-| 적합 GPU | RTX 3060~4070 (12GB) | RTX 4090/A100 (24GB+) |
+| 적합 GPU | 12GB VRAM (RTX 4070/5070) | 24GB+ VRAM (RTX 4090/A100) |
 
 ### 사용법
 
@@ -1698,7 +1755,7 @@ docker-compose logs -f detector
 
 - CPU: 8코어 (Intel i7 12세대 이상)
 - RAM: 32GB
-- GPU: NVIDIA RTX 3080 (10GB VRAM) - 선택사항
+- GPU: NVIDIA 12GB VRAM (예: RTX 4070/5070) — Ollama 추론 기준 (`docs/INSTALL.md` §1)
 - 저장공간: 500GB SSD
 - OS: Linux (Ubuntu 20.04+), macOS 11+, Windows 10+
 
@@ -1706,7 +1763,7 @@ docker-compose logs -f detector
 
 - CPU: 16+ 코어
 - RAM: 64GB+
-- GPU: NVIDIA RTX 4090 (24GB) 또는 A100
+- GPU: NVIDIA 24GB+ VRAM (예: RTX 4090, A100) — vLLM 추론 기준
 - 저장공간: 2TB NVMe SSD
 
 ### Python 환경 설정
@@ -2229,15 +2286,19 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 | AutoGen 토론 | - | ~19초 | ~500MB |
 | API 비동기 응답 | - | < 1초 | - |
 
-### 정확도 (실험 데이터셋)
+### 정확도 — 미검증
 
-| 데이터셋 | 정확도 | 정밀도 | 재현율 | F1-Score |
-|---------|-------|-------|-------|----------|
-| FaceForensics++ | 92.5% | 90.2% | 93.1% | 0.916 |
-| Celeb-DF | 88.1% | 87.5% | 91.3% | 0.893 |
-| DFDC (Preview) | 85.7% | 84.1% | 88.9% | 0.864 |
+> **TruthLens 의 탐지 정확도는 검증되지 않았다.** 과거 이 자리에 있던 표(FaceForensics++ 92.5% · Celeb-DF 88.1% · DFDC 85.7%)는
+> 재현 가능한 측정 기록이 없어 2026-11-26 에 삭제했다. 저장소에 남아 있는 유일한 과거 측정은 2026-04-13 의 6건 테스트
+> (실질 정확도 16.7%, 구버전)이고, 2026-11-26 스모크 실행은 표본 1건(판정 보류)이다.
 
-개선 요인: VLM 통합 + A/V 동기화 + CrewAI 합의 + AutoGen 토론
+정확도는 평가 하네스로만 측정·인용한다 (표본 수·데이터셋 해시·버전·판정 보류율을 함께 표기):
+
+```bash
+venv/bin/python scripts/run_eval.py --manifest eval/my_set.csv --out eval/results/my_set.json   # JSON + Markdown
+```
+
+상세: `docs/ACCURACY_STATUS.md`
 
 ---
 
@@ -2385,7 +2446,7 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 - AutoGen Debate 페이지 React key prop 수정
 - i18n 4개국어 MC Fusion 번역 추가
 - TruthLens Users Guide Rev2 전면 개정
-- 라이선스 MIT → WDLAB License 변경
+- 라이선스 MIT → WDLAB License 변경 (2026-11-26: WDLAB Commercial Software License 로 다시 변경)
 
 ---
 
@@ -2448,7 +2509,7 @@ ADAG(Anti-Detection Adversarial Generator)는 TruthLens 탐지 시스템의 견�
 ### v2.0.1 (2026-01-22) - 안정성 개선
 
 - VLM 모델 전환: llava-next:34b → llama3.2-vision:latest (59% 경량화)
-- VLM JSON 파싱 성공률 99% 달성
+- VLM JSON 파싱 성공률 개선 (과거 표기 "99% 달성"은 측정 기록이 없어 미검증)
 - Fallback 메커니즘 강화 (VLM → OpenCV)
 
 ---
@@ -2524,53 +2585,25 @@ ollama pull llama3.2-vision:latest
 
 ---
 
-## 면책 조항
+## 면책 조항 · 사용 한계
 
-이 시스템은 딥페이크 탐지를 위한 참고 도구입니다. 다음 사항을 유의하세요:
+**판정 보조 — 단독 증거로 사용할 수 없음.**
 
-1. **완벽하지 않음**: 100% 정확도를 보장하지 않습니다.
-2. **전문가 확인 필요**: 중요한 결정에는 반드시 전문가 검증이 필요합니다.
-3. **법적 증거 불가**: 법적 절차에서 단독 증거로 사용할 수 없습니다.
-4. **연구 목적**: 주로 연구 및 교육 목적으로 설계되었습니다.
-5. **윤리적 사용**: 악의적인 목적으로 사용하지 마세요.
+1. **정확도 미검증**: 공인 벤치마크로 검증되지 않았으며 오탐·미탐이 발생한다 (`docs/ACCURACY_STATUS.md`).
+2. **전문가 확인 필요**: 중요한 결정에는 반드시 자격 있는 전문가의 검토와 다른 증거의 보강이 필요하다.
+3. **단독 증거 불가**: 법적·징계·보도 등 절차에서 단독 증거로 사용할 수 없다. 이 고지는 모든 판정 응답(`usage_notice`)과 보고서에 포함된다.
+4. **판정 보류**: 근거가 부족하거나 모델이 설치되지 않은 경우 시스템은 점수를 만들지 않고 판정을 보류한다.
+5. **윤리적 사용**: 악의적인 목적으로 사용하지 않는다.
 
 ---
 
 ## 라이선스
 
-이 프로젝트는 WDLAB License 하에 배포됩니다.
+**WDLAB Commercial Software License — Copyright © 2026 WDLAB**
 
-```
-WDLAB License
-
-Copyright (c) 2024-2026 WDLAB / TruthLens Team
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to use,
-copy, modify, and distribute the Software for non-commercial research and
-educational purposes, subject to the following conditions:
-
-1. The above copyright notice and this permission notice shall be included in
-   all copies or substantial portions of the Software.
-
-2. Commercial use of this Software requires a separate written license
-   agreement from WDLAB.
-
-3. Redistribution of the Software in source or binary forms must retain the
-   above copyright notice and this list of conditions.
-
-4. The Software shall not be used for malicious purposes, including but not
-   limited to deepfake generation, disinformation campaigns, or any activity
-   that violates applicable laws.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+본 소프트웨어는 WDLAB 또는 WDLAB 이 권한을 준 공급사와 맺은 서면 계약의 범위 안에서만 설치·사용할 수 있다.
+전문은 저장소 루트의 [`LICENSE`](LICENSE), 제3자 구성요소의 라이선스는 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) 를 본다.
+(과거 이 자리에 있던 "WDLAB License"(비상업 연구·교육용 무상 허용 조항 포함)는 2026-11-26 에 위 라이선스로 대체되었다.)
 
 ---
 
@@ -2606,7 +2639,7 @@ SOFTWARE.
 
 Made with care by TruthLens Team | WDLAB@2023-2026 WDLAB@2023-2026 Working Group
 
-**2026-10-15 | Brian Lee@WDLAB2023-2026**
+**WDLAB Commercial Software License — Copyright © 2026 WDLAB** · 2026-11-26
 
 [맨 위로](#truthlens-deepfake-detection-system)
 

@@ -111,3 +111,71 @@ def summarize(labels: Sequence[int], scores: Sequence[float], latencies_ms: Sequ
         "mean_coverage": (float(np.mean([float(x) for x in coverage])) if len(coverage) else None),
     }
     return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in out.items()}
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Verdict-level metrics with abstention (2026-11-26)
+# ──────────────────────────────────────────────────────────────────────
+FAKE, REAL, ABSTAIN, ERROR = "FAKE", "REAL", "ABSTAIN", "ERROR"
+
+
+def normalize_verdict(verdict: str, abstained: bool = False, error: bool = False) -> str:
+    """Map a pipeline verdict onto FAKE / REAL / ABSTAIN / ERROR.
+
+    ABSTAIN ("판정 보류") = UNCERTAIN / INCONCLUSIVE / insufficient evidence / explicit abstention /
+    anything that is not a clear FAKE or REAL."""
+    if error:
+        return ERROR
+    v = str(verdict or "").strip().upper()
+    if abstained:
+        return ABSTAIN
+    if v in ("FAKE", "MANIPULATED", "LIKELY_MANIPULATED"):
+        return FAKE
+    if v in ("REAL", "AUTHENTIC", "LIKELY_AUTHENTIC"):
+        return REAL
+    return ABSTAIN
+
+
+def _div(a: float, b: float) -> Optional[float]:
+    return round(a / b, 4) if b else None
+
+
+def confusion(labels: Sequence[int], predictions: Sequence[str]) -> Dict[str, object]:
+    """Confusion matrix + accuracy / precision / recall / F1 (positive class = FAKE).
+
+    Two accuracies are reported on purpose:
+      * accuracy_overall  = correct / all samples   (abstentions and errors count as NOT correct)
+      * accuracy_decided  = correct / decided       (only samples with a FAKE/REAL verdict)
+    recall uses ALL fake samples in the denominator (an abstained fake is a miss);
+    recall_decided uses only decided fakes."""
+    m = {"fake": {FAKE: 0, REAL: 0, ABSTAIN: 0, ERROR: 0}, "real": {FAKE: 0, REAL: 0, ABSTAIN: 0, ERROR: 0}}
+    for y, p in zip(labels, predictions):
+        m["fake" if int(y) == 1 else "real"][p if p in (FAKE, REAL, ABSTAIN, ERROR) else ABSTAIN] += 1
+    tp, fn = m["fake"][FAKE], m["fake"][REAL]
+    fp, tn = m["real"][FAKE], m["real"][REAL]
+    n = sum(sum(r.values()) for r in m.values())
+    n_fake, n_real = sum(m["fake"].values()), sum(m["real"].values())
+    abstain = m["fake"][ABSTAIN] + m["real"][ABSTAIN]
+    errors = m["fake"][ERROR] + m["real"][ERROR]
+    decided = tp + fn + fp + tn
+    precision = _div(tp, tp + fp)
+    recall = _div(tp, n_fake)
+    recall_decided = _div(tp, tp + fn)
+    f1 = (round(2 * precision * recall / (precision + recall), 4)
+          if precision is not None and recall is not None and (precision + recall) > 0 else
+          (0.0 if precision is not None and recall is not None else None))
+    return {
+        "matrix": m,   # rows = true label, columns = predicted
+        "n": n, "n_fake": n_fake, "n_real": n_real,
+        "tp": tp, "fn": fn, "fp": fp, "tn": tn,
+        "n_decided": decided, "n_abstained": abstain, "n_errors": errors,
+        "accuracy_overall": _div(tp + tn, n),
+        "accuracy_decided": _div(tp + tn, decided),
+        "precision": precision,
+        "recall": recall,
+        "recall_decided": recall_decided,
+        "specificity": _div(tn, n_real),
+        "f1": f1,
+        "abstention_rate": _div(abstain, n),
+        "error_rate": _div(errors, n),
+    }

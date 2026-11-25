@@ -402,8 +402,8 @@ http://localhost:7860
 
 ## 📄 라이선스
 
-이 추적 시스템은 TruthLens DeepFake Detection System의 일부로,
-법 집행 기관 및 연구 목적으로만 사용되어야 합니다.
+WDLAB Commercial Software License — Copyright © 2026 WDLAB (저장소 루트 `LICENSE` 참조).
+이 추적 시스템은 TruthLens 의 일부이며, 계약이 정한 범위 안에서만 사용할 수 있습니다.
 
 ---
 

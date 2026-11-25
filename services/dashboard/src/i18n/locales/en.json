@@ -392,5 +392,19 @@
     "placeholdersExcluded": "{n} placeholders excluded",
     "curated": "Curated",
     "crawled": "HF crawled"
+  },
+  "scope": {
+    "usageNotice": "Decision support only — must not be used as sole evidence. Results are output of an automated tool and require expert review and corroboration.",
+    "notInRelease": "Not part of this release",
+    "notInReleaseDetail": "This feature is not included in the commercial release and is disabled.",
+    "modelNotInstalled": "Model not installed — no verdict",
+    "modelNotInstalledDetail": "The detection model required by this screen is not installed. No score, probability or heat map is shown.",
+    "experimental": "Experimental · outside release scope",
+    "unmeasured": "Unmeasured",
+    "accuracyUnverified": "Accuracy not verified",
+    "meanConfidence": "Mean confidence (self-reported)",
+    "abstentionRate": "Abstention rate",
+    "decidedRate": "Decided rate",
+    "highConfidenceRate": "High-confidence rate"
   }
 }

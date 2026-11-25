@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
-import DemoBadge from './DemoBadge';
+import { useReleaseScope, matchesPage, ScopeBadge, FeatureUnavailable, UsageNoticeBar, MODEL_NOT_INSTALLED_PAGES } from './ReleaseScope';
 import {
   Shield,
   Upload,
@@ -210,6 +210,10 @@ export default function Layout() {
   const { user, logout } = useAuthStore();
   const t = useT();
   const { locale, setLocale } = useI18nStore();
+  // Release scope: pages outside the sellable release are hidden from the menu and never rendered.
+  const scope = useReleaseScope();
+  const isHidden = (path: string) => matchesPage(scope.hiddenPages, path);
+  const pageUnavailable = isHidden(location.pathname) || matchesPage(MODEL_NOT_INSTALLED_PAGES, location.pathname);
   const [langOpen, setLangOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(
     location.pathname.startsWith('/admin'),
@@ -263,6 +267,7 @@ export default function Layout() {
     labelKey: string;
     icon: React.ElementType;
   }) => {
+    if (isHidden(item.path)) return null;
     const Icon = item.icon;
     const active = isActive(item.path);
     return (
@@ -291,6 +296,9 @@ export default function Layout() {
     isAnyChildActive: boolean,
   ) => {
     const Icon = icon;
+    // a section whose every entry is outside the release disappears entirely (no empty accordions)
+    const kids = Array.isArray(children) ? children.flat().filter(Boolean) : children;
+    if (Array.isArray(kids) && kids.length === 0) return null;
     return (
       <>
         <button
@@ -573,7 +581,7 @@ export default function Layout() {
                 </>
               )}
               <span className="font-semibold text-gray-800">{t(pageTitleKey)}</span>
-              <DemoBadge pathname={location.pathname} />
+              <ScopeBadge pathname={location.pathname} />
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -589,9 +597,10 @@ export default function Layout() {
           </div>
         </header>
 
+        <UsageNoticeBar />
         <main className="flex-1 overflow-auto">
           <div className="p-4 sm:p-6 lg:p-8 max-w-screen-2xl mx-auto">
-            <Outlet />
+            {pageUnavailable ? <FeatureUnavailable pathname={location.pathname} /> : <Outlet />}
           </div>
         </main>
       </div>

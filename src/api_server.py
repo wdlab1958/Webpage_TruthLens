@@ -614,12 +614,28 @@ async def general_exception_handler(request, exc):
     )
 
 
+def _require_legacy_dev_flag(what: str) -> None:
+    """2026-11-26 (secure by default): this legacy entry point has NO authentication and is not part of
+    the sellable release (docs/RELEASE_SCOPE.md). It only starts when the operator opts in explicitly."""
+    import os as _os
+    import sys as _sys
+    if _os.getenv("TRUTHLENS_DEV_ENABLE_LEGACY_UI", "0").strip().lower() not in ("1", "true", "yes"):
+        _sys.stderr.write(
+            f"[TruthLens] {what} is a legacy, UNAUTHENTICATED entry point and is disabled by default.\n"
+            "Use the authenticated API (services/ai-core/src/api/server.py) and the React dashboard instead.\n"
+            "For local development only: TRUTHLENS_DEV_ENABLE_LEGACY_UI=1 (binds to 127.0.0.1).\n")
+        raise SystemExit(2)
+    _sys.stderr.write(f"!!! [DEV] {what}: legacy UNAUTHENTICATED entry point enabled by "
+                      "TRUTHLENS_DEV_ENABLE_LEGACY_UI=1 — never expose this to a network !!!\n")
+
+
 if __name__ == "__main__":
     import uvicorn
 
+    _require_legacy_dev_flag("legacy API server (src/api_server.py)")
     uvicorn.run(
         "api_server:app",
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=8000,
         reload=True,
         log_level="info"

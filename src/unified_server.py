@@ -43,14 +43,20 @@ app = create_unified_app()
 
 if __name__ == "__main__":
     import uvicorn
-    
-    logger.info("Starting TruthLens Unified Server on http://0.0.0.0:8000")
+
+    # 2026-11-26: legacy unauthenticated entry point — disabled unless explicitly enabled for development
+    if os.getenv("TRUTHLENS_DEV_ENABLE_LEGACY_UI", "0").strip().lower() not in ("1", "true", "yes"):
+        sys.stderr.write("[TruthLens] src/unified_server.py is a legacy, UNAUTHENTICATED entry point and is disabled "
+                         "by default. For local development only: TRUTHLENS_DEV_ENABLE_LEGACY_UI=1\n")
+        raise SystemExit(2)
+    logger.warning("!!! [DEV] legacy UNAUTHENTICATED unified server enabled — never expose this to a network !!!")
+    logger.info("Starting TruthLens Unified Server on http://127.0.0.1:8000")
     logger.info("Gradio UI: http://localhost:8000/")
     logger.info("API Docs: http://localhost:8000/docs")
     
     uvicorn.run(
         "unified_server:app",
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=8000,
         reload=True,
         log_level="info"

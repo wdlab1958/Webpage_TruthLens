@@ -9,6 +9,11 @@ from typing import Optional, List, Dict, Any, Literal
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
 
+def _usage_notice_factory() -> Dict[str, Any]:
+    from core.usage_notice import usage_notice
+    return usage_notice()
+
+
 class DetectionRequest(BaseModel):
     """Request model for file upload detection"""
 
@@ -101,6 +106,10 @@ class DetectionResponse(BaseModel):
     completed_at: Optional[datetime] = Field(None, description="Task completion timestamp")
     error_message: Optional[str] = Field(None, description="Error message if failed")
     audit_record_id: Optional[str] = Field(None, description="Audit log record ID")
+    # T5 (2026-11-26): every verdict-bearing response carries the usage-limit notice
+    usage_notice: Dict[str, Any] = Field(
+        default_factory=_usage_notice_factory,
+        description="판정 보조 — 단독 증거로 사용할 수 없음 (decision support only, not sole evidence)")
     # Phase 1-6 VerdictV2 (docs/VERDICT_SEMANTICS.md) — additive, legacy fields unchanged
     verdict_v2: Optional[str] = Field(None, description="AUTHENTIC | LIKELY_AUTHENTIC | INCONCLUSIVE | LIKELY_MANIPULATED | MANIPULATED")
     p_fake: Optional[float] = Field(None, description="Fused manipulation probability, clipped to [0.01, 0.99]")

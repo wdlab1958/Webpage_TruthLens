@@ -4,13 +4,19 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { attachTaskWebSocketServer } from './ws/task-ws-server';
+import { getJwtSecret, getCorsOrigins } from './config/secrets';
 
 async function bootstrap() {
+  // Secure by default (2026-11-26): fail fast on a missing/weak signing secret or wildcard CORS,
+  // before any port is opened.
+  getJwtSecret();
+  const corsOrigins = getCorsOrigins();
+
   const app = await NestFactory.create(AppModule);
 
   app.use(helmet());
   app.enableCors({
-    origin: process.env.CORS_ORIGINS?.split(',') || ['http://localhost:5173', 'http://localhost:7001'],
+    origin: corsOrigins,
     credentials: true,
   });
 
@@ -25,7 +31,7 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('TruthLens API')
     .setDescription('TruthLens Deepfake Detection API Gateway')
-    .setVersion('2.0')
+    .setVersion(process.env.npm_package_version || require('../package.json').version)
     .addBearerAuth()
     .addApiKey({ type: 'apiKey', name: 'X-API-Key', in: 'header' }, 'api-key')
     .build();

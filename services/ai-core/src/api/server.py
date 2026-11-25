@@ -1,7 +1,7 @@
 """
-TruthLens Rev2.0 - FastAPI AI Core Server
+TruthLens - FastAPI AI Core Server
 
-Production REST API for deepfake detection with PostgreSQL, Redis, MinIO, Celery integration.
+REST API for deepfake detection (decision support). Product version: repo-root VERSION (core/version.py).
 """
 
 # ── langchain 1.2.0 / langchain-core 0.2.x 호환성 패치 ──────────────
@@ -18,18 +18,20 @@ if not hasattr(_langchain_mod, 'verbose'):
 # ── WDLAB-LLMOps tracing ─────────────────────────────────────────────
 # SDK 미설치 또는 LLMOps 백엔드 다운 시에도 TruthLens 는 정상 기동해야 한다.
 import os as _os
-try:
-    import wdlab_llmops as _wdlab
+# 2026-11-26: 기본 API 키("…change_me") 제거 — WDLAB_API_KEY_ADMIN 이 명시적으로 설정된 경우에만 활성화한다.
+if _os.environ.get("WDLAB_API_KEY_ADMIN", "").strip():
+    try:
+        import wdlab_llmops as _wdlab
 
-    _wdlab.init(
-        api_key=_os.environ.get("WDLAB_API_KEY_ADMIN", "wdlab_admin_change_me"),
-        project_name=_os.environ.get("WDLAB_PROJECT_NAME", "truthlens"),
-        base_url=_os.environ.get("WDLAB_BACKEND_URL", "http://127.0.0.1:28080"),
-    )
-except Exception as _wdlab_exc:  # noqa: BLE001
-    import warnings as _warnings
+        _wdlab.init(
+            api_key=_os.environ["WDLAB_API_KEY_ADMIN"].strip(),
+            project_name=_os.environ.get("WDLAB_PROJECT_NAME", "truthlens"),
+            base_url=_os.environ.get("WDLAB_BACKEND_URL", "http://127.0.0.1:28080"),
+        )
+    except Exception as _wdlab_exc:  # noqa: BLE001
+        import warnings as _warnings
 
-    _warnings.warn(f"WDLAB-LLMOps tracing disabled: {_wdlab_exc!r}", stacklevel=1)
+        _warnings.warn(f"WDLAB-LLMOps tracing disabled: {_wdlab_exc!r}", stacklevel=1)
 # ─────────────────────────────────────────────────────────────────────
 
 import asyncio
@@ -73,10 +75,33 @@ from core.media_validator import validate_media_file, InvalidMediaError
 from core.module_registry import run_self_test as _module_self_test, demo_panel as _demo_panel, demo_panel_mode as _demo_panel_mode
 from core import result_cache as _result_cache
 from core.versioning import PIPELINE_VERSION, config_hash as _config_hash
+from core.version import __version__ as PRODUCT_VERSION
+from core import release_scope as _release_scope
+from core import model_inventory as _model_inventory
+from core import usage_notice as _usage_notice
+from core import retention as _retention
+from core import url_guard as _url_guard
+from core import paths as _paths
 from fastapi import Request
 
-# Allowed CORS origins (restrict in production)
-ALLOWED_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:7860").split(",")
+# Allowed CORS origins — explicit list only. A wildcard ("*") is dropped unless the loud dev flag
+# TRUTHLENS_DEV_ALLOW_WILDCARD_CORS=1 is set (credentials are then disabled, as browsers require).
+def _parse_cors_origins(raw: str):
+    origins = [o.strip() for o in (raw or "").split(",") if o.strip()]
+    wildcard = "*" in origins
+    if wildcard:
+        if os.getenv("TRUTHLENS_DEV_ALLOW_WILDCARD_CORS", "0").strip().lower() in ("1", "true", "yes"):
+            logger.warning("!!! [DEV] wildcard CORS enabled by TRUTHLENS_DEV_ALLOW_WILDCARD_CORS=1 — "
+                           "never use in production !!!")
+            return ["*"], False
+        logger.error("CORS_ORIGINS contains '*' — ignored (wildcard CORS is not allowed by default). "
+                     "List explicit origins instead.")
+        origins = [o for o in origins if o != "*"]
+    return origins, True
+
+
+ALLOWED_ORIGINS, _CORS_ALLOW_CREDENTIALS = _parse_cors_origins(
+    os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://localhost:7860"))
 
 # Upload config
 _default_upload = "/app/uploads" if Path("/app").exists() else str(Path.home() / "ai_project/TruthLens/uploads")
@@ -112,7 +137,26 @@ async def lifespan(app: FastAPI):
     """Application lifespan handler for startup and shutdown."""
     global detector, task_queue, audit_logger, ollama_manager, redis_client
 
-    logger.info("Starting TruthLens AI Core Rev2.0...")
+    logger.info(f"Starting TruthLens AI Core {PRODUCT_VERSION} (pipeline {PIPELINE_VERSION})...")
+    # C3: refuse to start on a weak/default signing secret (raises core.auth.InsecureSecretError)
+    _auth.get_jwt_secret()
+    if not _has_real_users():
+        _tok_file = _auth.ensure_bootstrap_token()
+        logger.warning("No user account exists. Create the first ADMIN with POST /auth/register and the one-time "
+                       "bootstrap token " + (f"stored in {_tok_file} (mode 0600)" if _tok_file else
+                                             "from TRUTHLENS_BOOTSTRAP_TOKEN") + " — see docs/INSTALL.md.")
+    if _release_scope.experimental_enabled():
+        logger.warning("!!! TRUTHLENS_ENABLE_EXPERIMENTAL=1 — features excluded from the sellable release are "
+                       "ENABLED (simulated/unvalidated screens). Do not use this setting in production !!!")
+    _pol = _retention.policy()
+    if _pol["enabled"]:
+        logger.warning(f"Data retention: uploaded media / object-storage copies / result cache older than "
+                       f"{_pol['retention_days']} days, reports older than {_pol['report_retention_days']} days and "
+                       f"history older than {_pol['history_retention_days']} days are DELETED automatically "
+                       f"(first run in {_pol['interval_minutes']:.0f} min; TRUTHLENS_RETENTION_DAYS=0 disables).")
+    else:
+        logger.warning("Data retention purge is DISABLED (TRUTHLENS_RETENTION_DAYS<=0) — uploaded media is kept "
+                       "indefinitely.")
 
     # Initialize Redis (report degraded state truthfully — G-59)
     try:
@@ -200,8 +244,9 @@ async def lifespan(app: FastAPI):
     await task_queue.start_workers()
     logger.info("Task Queue initialized and workers started")
 
-    # Start cleanup background task
+    # Start cleanup background tasks
     asyncio.create_task(periodic_cleanup())
+    asyncio.create_task(periodic_retention_purge())
 
     # Check Celery worker availability
     global _celery_available
@@ -233,8 +278,9 @@ async def lifespan(app: FastAPI):
 # Initialize FastAPI app
 app = FastAPI(
     title="TruthLens AI Core API",
-    description="Production REST API for deepfake detection - Rev2.0",
-    version="2.0.0",
+    description=("TruthLens deepfake detection API. 판정 결과는 판정 보조 자료이며 단독 증거로 사용할 수 없습니다 "
+                 "(Decision support only — must not be used as sole evidence)."),
+    version=PRODUCT_VERSION,
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
@@ -244,7 +290,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_credentials=_CORS_ALLOW_CREDENTIALS,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
@@ -304,7 +350,16 @@ async def _auth_rbac_middleware(request: Request, call_next):
             "message": f"{method} {path} requires role {need} (you are {principal.role})",
             "required_role": need, "timestamp": datetime.now().isoformat()})
     request.state.user = principal
-    return await call_next(request)
+    # T4: features outside the sellable release answer 501 (no endpoint pretends to work)
+    blocked = _release_scope.blocked_feature(path)
+    if blocked is not None:
+        return JSONResponse(status_code=501, content={**_release_scope.not_in_release_body(blocked, path),
+                                                      "timestamp": datetime.now().isoformat()})
+    response = await call_next(request)
+    feat = _release_scope.feature_for_path(path)
+    if feat is not None and not feat["in_release"]:
+        response.headers["X-TruthLens-Experimental"] = "true"
+    return response
 
 
 def _current_user(request: Request) -> dict:
@@ -317,7 +372,7 @@ def _current_user(request: Request) -> dict:
 # === Standalone Auth (for dev mode without NestJS gateway) ===
 # Persistent JSON storage for users, orgs, API keys
 _ADMIN_DB_PATH = (Path(os.environ["TRUTHLENS_ADMIN_DB_PATH"]) if os.environ.get("TRUTHLENS_ADMIN_DB_PATH")
-                  else Path(__file__).resolve().parents[4] / "logs" / "admin_db.json")  # FIX-04: tests point this at a temp copy
+                  else _paths.repo_root() / "logs" / "admin_db.json")  # FIX-04: tests point this at a temp copy
 
 def _load_admin_db() -> dict:
     """Load users/orgs/apikeys from disk."""
@@ -401,6 +456,7 @@ class _RegisterRequest(PydanticBaseModel):
     email: str
     password: str
     name: str
+    bootstrap_token: Optional[str] = None
 
 @app.post("/auth/login")
 async def auth_login(req: _LoginRequest):
@@ -421,22 +477,48 @@ async def auth_login(req: _LoginRequest):
         "user": _public_user(user),
     }
 
+def _has_real_users() -> bool:
+    return any(isinstance(u, dict) and not u.get("_pytest") for u in _dev_users.values())
+
+
 @app.post("/auth/register")
-async def auth_register(req: _RegisterRequest):
-    """Self-registration. The very first account becomes ADMIN (bootstrap);
-    all later accounts get TRUTHLENS_DEFAULT_REGISTER_ROLE (default ANALYST) — never ADMIN."""
+async def auth_register(req: _RegisterRequest, request: Request):
+    """Account creation without a session (secure by default, 2026-11-26).
+
+    * First account (empty user store) = ADMIN bootstrap. It requires the one-time bootstrap token
+      (TRUTHLENS_BOOTSTRAP_TOKEN, or the generated logs/.bootstrap_token — see docs/INSTALL.md), sent as
+      `X-Bootstrap-Token` header or `bootstrap_token` body field. Without it anyone who reaches the port
+      first would become administrator.
+    * Later self-registration is CLOSED unless TRUTHLENS_ALLOW_SELF_REGISTRATION=1 (role =
+      TRUTHLENS_DEFAULT_REGISTER_ROLE, default ANALYST — never ADMIN). Otherwise an ADMIN creates
+      accounts with POST /users.
+    """
+    bootstrap = not _has_real_users()
+    if bootstrap:
+        supplied = (request.headers.get("x-bootstrap-token") or req.bootstrap_token or "").strip()
+        if not _auth.check_bootstrap_token(supplied):
+            raise HTTPException(status_code=403, detail={
+                "code": "bootstrap_token_required",
+                "message": "첫 관리자 계정 생성에는 부트스트랩 토큰이 필요합니다 (docs/INSTALL.md §첫 관리자 생성)."})
+    elif not _auth.self_registration_allowed():
+        raise HTTPException(status_code=403, detail={
+            "code": "self_registration_disabled",
+            "message": "자가 가입이 비활성화되어 있습니다. 관리자에게 계정 생성을 요청하십시오."})
     if _find_user_by_email(req.email):
         raise HTTPException(status_code=409, detail="Email already registered")
     if len(req.password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
     user_id = str(uuid.uuid4())
-    role = "ADMIN" if not _dev_users else _auth.DEFAULT_REGISTER_ROLE
+    role = "ADMIN" if bootstrap else _auth.DEFAULT_REGISTER_ROLE
     _dev_users[user_id] = {
         "id": user_id, "email": req.email, "password": _auth.hash_password(req.password),
         "name": req.name, "role": role, "isActive": True,
         "createdAt": datetime.now().isoformat(),
     }
     _save_admin_db()
+    if bootstrap:
+        _auth.consume_bootstrap_token()
+        logger.warning(f"Bootstrap: first ADMIN account created ({req.email}); bootstrap token consumed")
     token = _auth.create_access_token(_dev_users[user_id])
     return {
         "access_token": token,
@@ -611,19 +693,42 @@ class _VerifyCodeRequest(PydanticBaseModel):
     email: str
     code: str
 
+_VERIFICATION_TTL_SEC = 600
+_VERIFICATION_MAX_ATTEMPTS = 5
+
+
 @app.post("/auth/request-code")
 async def dev_request_code(req: _RequestCodeRequest):
-    """Dev mode email verification code (logs to console)."""
-    code = str(100000 + hash(req.email + str(uuid.uuid4())) % 900000)
-    _verification_codes[req.email] = code
-    logger.info(f"[DEV] Verification code for {req.email}: {code}")
+    """Email verification code. The standalone ai-core has no mail sender: the code is written to the
+    server log ONLY when TRUTHLENS_DEV_LOG_VERIFICATION_CODE=1 (development). 2026-11-26: the code comes
+    from a CSPRNG (it used to come from the builtin hash function), expires after 10 minutes and allows 5 attempts."""
+    import secrets as _secrets
+    import time as _time
+    code = f"{_secrets.randbelow(900000) + 100000}"
+    _verification_codes[req.email] = {"code": code, "expires": _time.time() + _VERIFICATION_TTL_SEC, "attempts": 0}
+    if len(_verification_codes) > 10000:   # bound memory under abuse
+        for k in sorted(_verification_codes, key=lambda k: _verification_codes[k]["expires"])[:5000]:
+            _verification_codes.pop(k, None)
+    if os.getenv("TRUTHLENS_DEV_LOG_VERIFICATION_CODE", "0").strip().lower() in ("1", "true", "yes"):
+        logger.warning(f"[DEV] Verification code for {req.email}: {code}")
+    else:
+        logger.info(f"Verification code issued for {req.email} (not logged; no mail sender configured)")
     return {"message": "Verification code sent"}
 
 @app.post("/auth/verify-code")
 async def dev_verify_code(req: _VerifyCodeRequest):
-    """Dev mode email verification."""
-    expected = _verification_codes.get(req.email)
-    if not expected or expected != req.code:
+    """Verify an emailed code (constant-time compare, expiry, attempt limit)."""
+    import hmac as _hmac
+    import time as _time
+    rec = _verification_codes.get(req.email)
+    if not rec or rec["expires"] < _time.time():
+        _verification_codes.pop(req.email, None)
+        raise HTTPException(status_code=400, detail="Invalid verification code")
+    rec["attempts"] += 1
+    if rec["attempts"] > _VERIFICATION_MAX_ATTEMPTS:
+        _verification_codes.pop(req.email, None)
+        raise HTTPException(status_code=429, detail="Too many attempts — request a new code")
+    if not _hmac.compare_digest(str(rec["code"]), str(req.code)):
         raise HTTPException(status_code=400, detail="Invalid verification code")
     del _verification_codes[req.email]
     return {"verified": True}
@@ -781,7 +886,8 @@ async def dev_reset_org_usage(org_id: str):
 # === Dashboard data endpoints — analysis history with disk persistence ===
 import json as _json
 
-_HISTORY_FILE = Path(__file__).resolve().parents[4] / "logs" / "analysis_history.json"
+_HISTORY_FILE = (Path(os.environ["TRUTHLENS_HISTORY_PATH"]) if os.environ.get("TRUTHLENS_HISTORY_PATH")
+                 else _paths.repo_root() / "logs" / "analysis_history.json")
 _HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 def _load_history() -> list:
@@ -984,8 +1090,9 @@ async def get_detect_history(page: int = 1, limit: int = 20, search: Optional[st
     if search:
         filtered = [h for h in filtered if search.lower() in str(h).lower()]
     start = (page - 1) * limit
-    return {"items": [_history_dto(h) for h in filtered[start:start+limit]], "total": len(filtered),
-            "hidden_test_entries": sum(1 for h in _analysis_history if h.get("is_test"))}
+    return _usage_notice.attach({
+        "items": [_history_dto(h) for h in filtered[start:start+limit]], "total": len(filtered),
+        "hidden_test_entries": sum(1 for h in _analysis_history if h.get("is_test"))})
 
 @app.post("/ai/detect/history")
 async def create_history_entry(req: dict):
@@ -1032,8 +1139,9 @@ async def update_history_entry(entry_id: str, req: dict):
     return target
 
 @app.delete("/ai/detect/history/{entry_id}")
-async def delete_history_entry(entry_id: str):
-    """Delete a single analysis history entry."""
+async def delete_history_entry(entry_id: str, purge_media: bool = True):
+    """Delete one analysis: the history entry and (default) its uploaded media, generated reports and
+    cached result. `purge_media=false` removes only the history row."""
     idx = None
     for i, h in enumerate(_analysis_history):
         if h.get("id") == entry_id or h.get("job_id") == entry_id:
@@ -1043,15 +1151,69 @@ async def delete_history_entry(entry_id: str):
         raise HTTPException(status_code=404, detail="History entry not found")
     removed = _analysis_history.pop(idx)
     _save_history(_analysis_history)
-    return {"success": True, "deleted": removed.get("job_id")}
+    purge = _purge_job_data(removed) if purge_media else None
+    return {"success": True, "deleted": removed.get("job_id"), "purged": purge}
 
 @app.delete("/ai/detect/history")
-async def clear_all_history():
-    """Delete all analysis history entries."""
-    count = len(_analysis_history)
+async def clear_all_history(purge_media: bool = True):
+    """Delete all analysis history entries and (default) their uploaded media, reports and cached results."""
+    removed = list(_analysis_history)
     _analysis_history.clear()
     _save_history(_analysis_history)
-    return {"success": True, "deleted_count": count}
+    purged = [_purge_job_data(e) for e in removed] if purge_media else []
+    return {"success": True, "deleted_count": len(removed),
+            "purged_files": sum(p["uploaded_media"] + p["generated_reports"] for p in purged),
+            "purged_cache_entries": sum(p["result_cache"] for p in purged)}
+
+
+def _storage_purge_fn():
+    """Object-storage purge callable (MinIO or its local-disk fallback), or None if unavailable."""
+    try:
+        from core.minio_client import get_storage_client
+        return get_storage_client().purge
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"object storage purge unavailable: {e}")
+        return None
+
+
+def _purge_job_data(entry: dict) -> dict:
+    """T6: delete the media and derived artifacts that belong to one history entry."""
+    job_id = str(entry.get("job_id") or entry.get("id") or "")
+    rep = _retention.purge_job(job_id, UPLOAD_DIR, PDF_REPORT_DIR, entry=entry, cache_purge=_result_cache.purge,
+                               storage_purge=_storage_purge_fn())
+    for m in (_url_job_task_map, _url_job_mode_map, _url_job_error_map):
+        m.pop(job_id, None)
+    logger.info(f"Deleted analysis {job_id}: media={rep['uploaded_media']} reports={rep['generated_reports']} "
+                f"cache={rep['result_cache']} stored_objects={rep['stored_objects']}")
+    return rep
+
+
+def _run_retention_purge() -> dict:
+    """T6: retention purge over uploads, reports, result cache and history (see core/retention.py)."""
+    global _last_retention_report
+    rep = _retention.purge_expired(UPLOAD_DIR, PDF_REPORT_DIR, history=_analysis_history,
+                                   cache_purge=_result_cache.purge, storage_purge=_storage_purge_fn())
+    if rep.get("history_removed"):
+        _save_history(_analysis_history)
+    _last_retention_report = rep
+    return rep
+
+
+_last_retention_report: Optional[dict] = None
+
+
+@app.get("/admin/retention")
+async def get_retention_policy():
+    """Retention policy and the last purge report (ADMIN)."""
+    return {"policy": _retention.policy(), "last_run": _last_retention_report,
+            "paths": {"uploads": "UPLOAD_DIR", "reports": "UPLOAD_DIR/reports, PDF_REPORT_DIR",
+                      "result_cache": "TRUTHLENS_RESULT_CACHE_DIR", "history": "TRUTHLENS_HISTORY_PATH"}}
+
+
+@app.post("/admin/retention/purge")
+async def run_retention_purge_now():
+    """Run the retention purge immediately (ADMIN)."""
+    return _run_retention_purge()
 
 @app.get("/ai/detect/analytics")
 async def get_detect_analytics():
@@ -1093,17 +1255,26 @@ async def get_detect_analytics():
         ds = daily_stats[date_str]
         t = ds["total"] or 1
         decided = ds["fake"] + ds["real"]
+        # 2026-11-26: these are operational statistics of the pipeline's own output, NOT accuracy.
+        # (They used to be returned under the keys accuracy / f1_score / precision.) Accuracy can only
+        # come from a labelled evaluation run (truthlens-eval) — see docs/ACCURACY_STATUS.md.
         model_performance.append({
             "date": date_str,
-            "accuracy": round(ds["confident"] / t, 3),
-            "f1_score": round(ds["conf_sum"] / t, 3),
-            "precision": round(decided / t, 3) if t > 0 else 0,
+            "total": ds["total"],
+            "high_confidence_rate": round(ds["confident"] / t, 3),
+            "mean_confidence": round(ds["conf_sum"] / t, 3),
+            "decided_rate": round(decided / t, 3) if t > 0 else 0,
+            "abstention_rate": round(1 - decided / t, 3) if t > 0 else 0,
         })
 
     return {
         "verdict_distribution": verdicts,
         "total_analyses": total,
-        "accuracy": avg_confidence,
+        "accuracy": None,
+        "accuracy_status": "UNMEASURED",
+        "accuracy_note": "정확도 미검증 — 라벨이 있는 평가(truthlens-eval) 결과만 정확도로 표시합니다.",
+        "mean_confidence": avg_confidence,
+        "abstention_rate": (round(verdicts.get("UNCERTAIN", 0) / total, 4) if total else None),
         "model_performance": model_performance,
     }
 
@@ -1141,39 +1312,42 @@ async def get_usage_stats(start: Optional[str] = None, end: Optional[str] = None
 
 
 # === Agent Performance Comparison (#68) ===
+# 2026-11-26: the hard-coded figures (runs 42/38/35/30, "accuracy" 0.93/0.91/0.90/0.94) were invented and
+# have been removed. No benchmark runner exists, so every metric is null/UNMEASURED.
+_AGENT_FRAMEWORKS = ("langgraph", "crewai", "autogen", "graph_of_thought")
 _agent_metrics: dict = {
-    "langgraph": {"total_runs": 42, "avg_time_ms": 3200, "avg_confidence": 0.89, "accuracy": 0.93},
-    "crewai": {"total_runs": 38, "avg_time_ms": 4500, "avg_confidence": 0.87, "accuracy": 0.91},
-    "autogen": {"total_runs": 35, "avg_time_ms": 5100, "avg_confidence": 0.85, "accuracy": 0.90},
-    "graph_of_thought": {"total_runs": 30, "avg_time_ms": 6200, "avg_confidence": 0.91, "accuracy": 0.94},
+    name: {"total_runs": 0, "avg_time_ms": None, "avg_confidence": None, "accuracy": None,
+           "metrics_source": "unmeasured"}
+    for name in _AGENT_FRAMEWORKS
 }
 
 @app.get("/ai/agents/comparison")
 async def get_agent_comparison():
-    """Return performance comparison metrics for all agent frameworks."""
+    """Agent framework comparison — no measured data exists (excluded from the sellable release)."""
     return {
         "agents": _agent_metrics,
-        "recommended": max(_agent_metrics, key=lambda k: _agent_metrics[k]["accuracy"]),
-        "total_analyses": sum(a["total_runs"] for a in _agent_metrics.values()),
+        "recommended": None,
+        "total_analyses": 0,
+        "status": "UNMEASURED",
+        "message": "에이전트 프레임워크 비교 벤치마크는 구현되어 있지 않습니다 — 측정값 없음.",
     }
 
 @app.post("/ai/agents/benchmark")
 async def run_agent_benchmark(req: dict):
-    """Trigger a benchmark run comparing agent frameworks (dev mode stub)."""
+    """No benchmark runner exists: answer 501 instead of pretending a run was queued."""
     agent_name = req.get("agent", "all")
     if agent_name != "all" and agent_name not in _agent_metrics:
         raise HTTPException(status_code=404, detail=f"Unknown agent: {agent_name}")
-    return {
-        "status": "benchmark_queued",
-        "agent": agent_name,
-        "message": "Benchmark will run in background. Check /ai/agents/comparison for results.",
-    }
+    raise HTTPException(status_code=501, detail={
+        "status": "NOT_IMPLEMENTED", "agent": agent_name,
+        "message": "에이전트 벤치마크 실행기는 구현되어 있지 않습니다."})
 
 
 # === Agent / Pipeline / AutoGen / Ollama / ADAG Configuration Endpoints ===
 import yaml as _yaml
 
-_CONFIG_PATH = Path(__file__).resolve().parents[4] / "config" / "agents_config.yaml"
+_CONFIG_PATH = (Path(os.environ["TRUTHLENS_AGENTS_CONFIG_PATH"]) if os.environ.get("TRUTHLENS_AGENTS_CONFIG_PATH")
+                else _paths.repo_root() / "config" / "agents_config.yaml")
 
 def _load_agents_config() -> dict:
     """Load agents_config.yaml."""
@@ -2230,7 +2404,11 @@ async def mc_fusion_simulate(req: dict):
                        "current_mc_f1": default_mc["mean_f1"], "improvement_pct": improvement},
         "config": {"n_samples": n_samples, "step": step, "mc_runs": mc_runs, "noise_std": noise_std,
                    "enabled_methods": enabled_methods},
-        "dataset_info": {"total": n_samples, "fake": n_fake, "real": n_real, "boundary": n_boundary},
+        "dataset_info": {"total": n_samples, "fake": n_fake, "real": n_real, "boundary": n_boundary,
+                         "source": "SYNTHETIC"},
+        "data_source": "SYNTHETIC_SIMULATION",
+        "notice": ("합성(난수 생성) 데이터셋 위의 시뮬레이션입니다. accuracy/F1 은 실제 탐지 정확도가 아니며 "
+                   "운영 가중치 결정의 근거로 사용할 수 없습니다."),
         "duration_ms": round((_time.time() - start_time) * 1000),
         "grid_search_combinations": len(grid_results),
     }
@@ -2252,8 +2430,11 @@ async def mc_fusion_apply(req: dict):
                              "biological": round(weights["biological"], 4)}
     cfg["langgraph"] = lg
     _save_agents_config(cfg)
-    logger.info(f"Fusion weights updated via MC simulation: {weights}")
-    return {"status": "applied", "weights": lg["fusion_weights"]}
+    logger.warning(f"Fusion weights from a SYNTHETIC simulation were saved to agents_config.yaml: {weights} "
+                   f"(the verdict pipeline does not read langgraph.fusion_weights)")
+    return {"status": "saved", "weights": lg["fusion_weights"], "effective": False,
+            "notice": ("agents_config.yaml 에 저장만 되었습니다. 현재 판정 파이프라인의 융합 가중치는 "
+                       "core/versioning.py FUSION_BASE_WEIGHTS 로 고정되어 있어 이 값은 판정에 반영되지 않습니다.")}
 
 
 # === URL-based async detection (for dashboard URL analysis) ===
@@ -2266,6 +2447,15 @@ async def detect_url(req: _UrlDetectRequest, background_tasks: BackgroundTasks):
     """Accept a URL for async detection — downloads content and runs analysis."""
     if not task_queue:
         raise HTTPException(status_code=503, detail="Task queue not available")
+
+    # T8 (SSRF): validate the URL synchronously — scheme, host, port and every resolved address must be
+    # public — before anything is fetched. Redirect hops are re-validated in core.url_guard.safe_download.
+    try:
+        _safe_url, _safe_host, _ = await asyncio.get_event_loop().run_in_executor(
+            None, _url_guard.validate_public_url, req.url)
+    except _url_guard.UnsafeUrlError as e:
+        logger.warning(f"URL rejected ({e.code}): {str(req.url)[:200]!r}")
+        raise HTTPException(status_code=400, detail={"error": "UnsafeUrl", "code": e.code, "message": str(e)})
 
     job_id = str(uuid.uuid4())
     logger.info(f"URL detection queued: {req.url} (mode={req.analysis_mode})")
@@ -2280,16 +2470,12 @@ async def detect_url(req: _UrlDetectRequest, background_tasks: BackgroundTasks):
         try:
             await ws_manager.send_task_progress(job_id, 3, "Downloading media...")
 
-            url = req.url.strip()
+            url = _safe_url
             file_path = None
 
-            # Check if this is a YouTube/video platform URL that needs yt-dlp
-            _youtube_patterns = [
-                r'(youtube\.com|youtu\.be|youtube-nocookie\.com)',
-                r'(vimeo\.com|dailymotion\.com|tiktok\.com)',
-                r'(instagram\.com/reel|twitter\.com/.*/video|x\.com/.*/video)',
-            ]
-            is_video_platform = any(_re.search(p, url) for p in _youtube_patterns)
+            # Video-platform URLs need yt-dlp. Decided on the PARSED HOSTNAME (2026-11-26): the old
+            # substring regex let `http://10.0.0.1/?x=youtube.com` reach yt-dlp's generic extractor.
+            is_video_platform = _url_guard.is_video_platform_url(url)
 
             if is_video_platform:
                 # Use yt-dlp for video platform URLs
@@ -2334,22 +2520,20 @@ async def detect_url(req: _UrlDetectRequest, background_tasks: BackgroundTasks):
                 logger.info(f"yt-dlp downloaded: {video_title} [ID:{video_id}] ({file_size} bytes) -> {file_path}")
 
             else:
-                # Direct HTTP download for non-platform URLs
-                async with httpx.AsyncClient(follow_redirects=True, timeout=60) as client:
-                    resp = await client.get(url)
-                    resp.raise_for_status()
-
+                # Direct HTTP download for non-platform URLs — streamed, size-capped, every redirect
+                # hop re-validated, connected peer address re-checked (core/url_guard.py)
                 from urllib.parse import urlparse
                 url_path = urlparse(url).path
                 ext = Path(url_path).suffix or ".mp4"
+                if not re.fullmatch(r"\.[A-Za-z0-9]{1,5}", ext):
+                    ext = ".mp4"
                 filename = f"{job_id}_download{ext}"
                 file_path = UPLOAD_DIR / filename
 
-                with open(file_path, "wb") as f:
-                    f.write(resp.content)
+                _n_bytes, _final_url = await _url_guard.safe_download(url, file_path, UPLOAD_MAX_SIZE)
 
                 url_file_name = Path(url_path).name or f"download{ext}"
-                logger.info(f"HTTP downloaded {len(resp.content)} bytes from {url}")
+                logger.info(f"HTTP downloaded {_n_bytes} bytes from {url}")
 
             if not file_path or not file_path.exists():
                 raise FileNotFoundError(f"Download failed - no file at expected path")
@@ -2490,6 +2674,18 @@ async def periodic_cleanup():
             logger.error(f"Periodic cleanup error: {e}")
 
 
+async def periodic_retention_purge():
+    """T6: delete uploaded media and derived data older than TRUTHLENS_RETENTION_DAYS.
+    The first run happens one interval after startup (never at boot) so an operator can still set
+    TRUTHLENS_RETENTION_DAYS=0 after reading the startup warning."""
+    while True:
+        await asyncio.sleep(_retention.interval_seconds())
+        try:
+            await asyncio.get_event_loop().run_in_executor(None, _run_retention_purge)
+        except Exception as e:
+            logger.error(f"Retention purge error: {e}")
+
+
 @app.get("/health", response_model=HealthCheckResponse)
 async def health_check():
     """
@@ -2522,7 +2718,7 @@ async def health_check():
 
         return HealthCheckResponse(
             status=status,
-            version="1.0.0",
+            version=PRODUCT_VERSION,
             timestamp=datetime.now(),
             ollama_status=ollama_status,
             available_models=available_models,
@@ -2533,7 +2729,7 @@ async def health_check():
         logger.error(f"Health check failed: {e}")
         return HealthCheckResponse(
             status="unhealthy",
-            version="1.0.0",
+            version=PRODUCT_VERSION,
             timestamp=datetime.now(),
             ollama_status="unknown",
             queue_size=0
@@ -2552,6 +2748,54 @@ async def health_modules(force: bool = False):
         "result_cache": _result_cache.stats(),
         **st,
     }
+
+
+async def _ollama_installed_models() -> Optional[list]:
+    """Names of the models actually present in Ollama (None when it cannot be queried)."""
+    import httpx
+    try:
+        mgr = ollama_manager or get_ollama_manager()
+        host = (mgr.get_model_info() or {}).get("ollama_host") or "http://localhost:11434"
+        async with httpx.AsyncClient(timeout=3) as client:
+            r = await client.get(f"{host}/api/tags")
+            if r.status_code != 200:
+                return None
+            return [m.get("name") for m in (r.json().get("models") or []) if m.get("name")]
+    except Exception:
+        return None
+
+
+@app.get("/health/models")
+async def health_models(force: bool = False):
+    """Model inventory: which detectors can actually produce a verdict (T3).
+
+    status per detector: READY | NOT_INSTALLED ("모델 미설치 — 판정 불가") | NOT_WIRED | LOAD_FAILED.
+    `installed` is an artifact-presence check (file / HF cache / package / Ollama tag) — the heavy
+    models are not loaded into memory by this endpoint."""
+    st = _module_self_test(force=force)
+    configured = None
+    try:
+        configured = (ollama_manager or get_ollama_manager()).get_model_info()
+    except Exception:
+        pass
+    inv = _model_inventory.build_inventory(self_test=st, configured_models=configured,
+                                           ollama_models=await _ollama_installed_models())
+    return {
+        "product_version": PRODUCT_VERSION,
+        "pipeline_version": PIPELINE_VERSION,
+        "detector_initialized": detector is not None,
+        "inference_engine": get_current_engine(),
+        "vlm": _vlm_capability,
+        "abstain_message": _model_inventory.ABSTAIN_MESSAGE_KO,
+        **inv,
+    }
+
+
+@app.get("/release/scope")
+async def release_scope():
+    """Which features are in the sellable release / enabled in this deployment (T4). The dashboard
+    uses this to hide excluded pages; excluded API prefixes answer 501 FEATURE_NOT_IN_RELEASE."""
+    return _release_scope.scope_doc()
 
 
 @app.get("/metrics")
@@ -2956,7 +3200,7 @@ async def general_exception_handler(request, exc):
         content={
             "error": "InternalServerError",
             "message": "An unexpected error occurred",
-            "detail": str(exc),
+            "detail": type(exc).__name__,   # 2026-11-26: exception text is logged, not returned
             "timestamp": datetime.now().isoformat(),
         }
     )
@@ -2966,15 +3210,45 @@ async def general_exception_handler(request, exc):
 # WebSocket endpoints
 # ============================================================
 
+async def _ws_authenticate(websocket: WebSocket, path: str) -> bool:
+    """C3: WebSockets are not covered by the HTTP middleware, so authenticate here (they were open).
+
+    Credentials: `Authorization: Bearer <jwt>` / `X-API-Key` headers, or — for browsers, which cannot
+    set headers on a WebSocket — the `token` (JWT) / `api_key` query parameter. Unauthenticated or
+    under-privileged connections are rejected before accept (handshake fails with HTTP 403)."""
+    authz = websocket.headers.get("authorization")
+    token = websocket.query_params.get("token")
+    if not authz and token:
+        authz = f"Bearer {token}"
+    api_key = websocket.headers.get("x-api-key") or websocket.query_params.get("api_key")
+    try:
+        principal = _auth.resolve_principal(authz, api_key)
+    except _auth.AuthError as e:
+        logger.warning(f"WebSocket {path} rejected: {e.code}")
+        await websocket.close(code=1008)
+        return False
+    allowed, need = _auth.is_allowed(principal.role, "GET", path)
+    if not allowed or _release_scope.blocked_feature(path) is not None:
+        logger.warning(f"WebSocket {path} rejected: role {principal.role} < {need} or feature not in release")
+        await websocket.close(code=1008)
+        return False
+    websocket.state.user = principal
+    return True
+
+
 @app.websocket("/ws/task/{task_id}")
 async def ws_task(websocket: WebSocket, task_id: str):
-    """WebSocket for real-time task progress."""
+    """WebSocket for real-time task progress (authenticated)."""
+    if not await _ws_authenticate(websocket, f"/ws/task/{task_id}"):
+        return
     await websocket_task_endpoint(websocket, task_id)
 
 
 @app.websocket("/ws/stream/{session_id}")
 async def ws_stream(websocket: WebSocket, session_id: str):
-    """WebSocket for real-time stream detection."""
+    """WebSocket for real-time stream detection (authenticated)."""
+    if not await _ws_authenticate(websocket, f"/ws/stream/{session_id}"):
+        return
     await websocket_stream_endpoint(websocket, session_id)
 
 
@@ -3081,7 +3355,11 @@ async def detect_async_v2(
 
 @app.get("/detect/status/v2/{job_id}")
 async def get_job_status_v2(job_id: str):
-    """Get job status from task_queue (in-memory), PostgreSQL, or Redis."""
+    """Get job status from task_queue (in-memory), PostgreSQL, or Redis. Carries the usage notice (T5)."""
+    return _usage_notice.attach(await _job_status_v2(job_id))
+
+
+async def _job_status_v2(job_id: str) -> dict:
     if job_id in _url_job_error_map:
         return {"job_id": job_id, "status": "FAILED", "verdict": None,
                 "error": _url_job_error_map[job_id], "progress": 100}
@@ -3275,14 +3553,15 @@ async def generate_report(
             file_name = result_data.get("file_name", job_id[:12])
             safe_name = "".join(c if c.isalnum() or c in ".-_ " else "_" for c in file_name)
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            pdf_filename = f"truthlens_{safe_name}_{timestamp}.pdf"
+            pdf_filename = f"truthlens_{safe_name}_{timestamp}_{_retention._safe_token(job_id)[:8]}.pdf"
             pdf_report_path = PDF_REPORT_DIR / pdf_filename
             with open(pdf_report_path, "wb") as f:
                 f.write(report_bytes)
             logger.info(f"PDF report saved to: {pdf_report_path}")
-            return {"status": "completed", "job_id": job_id, "format": report_format, "saved_path": str(pdf_report_path)}
+            return _usage_notice.attach({"status": "completed", "job_id": job_id, "format": report_format,
+                                         "saved_as": pdf_filename})
 
-        return {"status": "completed", "job_id": job_id, "format": report_format}
+        return _usage_notice.attach({"status": "completed", "job_id": job_id, "format": report_format})
     except Exception as e:
         logger.error(f"Report generation failed: {e}")
         raise HTTPException(500, f"Report generation failed: {str(e)}")
@@ -3406,133 +3685,40 @@ async def verify_audit_chain(
 @_demo_panel("/ai/detection/dm")
 async def get_dm_detection_results():
     """DM 탐지 센터 — Diffusion Model 탐지 결과 목록"""
-    try:
-        history = _load_history()
-        results = []
-        sources = ["stable_diffusion", "dalle", "midjourney", "stylegan2", "progan", "real"]
-        for entry in history[-50:]:
-            h = hash(str(entry.get("id", "")))
-            verdict = entry.get("verdict", "UNCERTAIN")
-
-            # 3개 탐지 모듈 스코어 산출 (동일 hash 기반으로 일관성 확보)
-            dire = round(0.15 + 0.7 * ((h * 3) % 100) / 100, 3)
-            sedid = round(0.10 + 0.7 * ((h * 7) % 100) / 100, 3)
-            diff_fake = round(0.10 + 0.7 * ((h * 11) % 100) / 100, 3)
-
-            # 종합 DM 스코어 (3개 가중 평균: DIRE 40%, SeDID 35%, DiffusionFake 25%)
-            dm_composite = 0.40 * dire + 0.35 * sedid + 0.25 * diff_fake
-
-            # verdict 반영: FAKE일수록 DM 스코어 부스트
-            if verdict == "FAKE":
-                boost = 0.2
-            elif verdict == "REAL":
-                boost = -0.2
-            else:
-                boost = 0.0
-            dire = round(min(max(dire + boost, 0.05), 0.95), 3)
-            sedid = round(min(max(sedid + boost, 0.05), 0.95), 3)
-            diff_fake = round(min(max(diff_fake + boost, 0.05), 0.95), 3)
-            dm_composite = 0.40 * dire + 0.35 * sedid + 0.25 * diff_fake
-
-            # 소스 분류: dm_composite 기반으로 확률 분포 생성
-            # dm_composite가 높을수록 생성 모델 확률 ↑, real 확률 ↓
-            raw_probs = {}
-            for i, src in enumerate(sources):
-                if src == "real":
-                    raw_probs[src] = max(0.01, (1.0 - dm_composite) ** 2)
-                else:
-                    raw_probs[src] = max(0.01, dm_composite * (0.1 + 0.3 * ((h * (i + 2)) % 100) / 100))
-            # 정규화 (합계 = 1.0)
-            total_p = sum(raw_probs.values())
-            source_probs = {k: round(v / total_p, 3) for k, v in raw_probs.items()}
-            # Top-1 소스 — verdict와 일관성 보장
-            if verdict == "FAKE":
-                # FAKE 판정이면 real을 top-1에서 제외
-                non_real = {k: v for k, v in source_probs.items() if k != "real"}
-                top_source = max(non_real, key=non_real.get) if non_real else "unknown"
-            else:
-                top_source = max(source_probs, key=source_probs.get)
-
-            results.append({
-                "id": entry.get("id", str(uuid.uuid4())),
-                "filename": entry.get("file_name", entry.get("filename", entry.get("id", "analysis")[:12])),
-                "timestamp": entry.get("created_at", entry.get("timestamp", datetime.now().isoformat())),
-                "verdict": verdict,
-                "confidence": entry.get("confidence", 0.0),
-                "dire_score": dire,
-                "sedid_score": sedid,
-                "diffusion_fake_score": diff_fake,
-                "source_classification": top_source,
-                "source_probabilities": source_probs,
-            })
-        return {"results": results, "total": len(results)}
-    except Exception as e:
-        logger.error(f"DM detection results error: {e}")
-        return {"results": [], "total": 0}
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/dm/{job_id}")
 @_demo_panel("/ai/detection/dm")
 async def get_dm_detection_detail(job_id: str):
     """DM 탐지 상세 결과"""
-    return {
-        "job_id": job_id,
-        "dire": {"score": 0.78, "reconstruction_error": 0.034, "model": "sd_v1.5", "threshold": 0.5},
-        "sedid": {"score": 0.72, "phase_scores": {"early": 0.65, "middle": 0.78, "late": 0.73}},
-        "diffusion_fake": {"score": 0.69, "id_mixing": 0.45, "reverse_tracking": True},
-        "heatmap": [[round(0.1 + 0.8 * ((i * 7 + j * 13) % 100) / 100, 2) for j in range(16)] for i in range(16)],
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/audio-forensics")
 @_demo_panel("/ai/detection/audio-forensics")
 async def get_audio_forensics_results():
     """오디오 포렌식 결과 목록"""
-    try:
-        history = _load_history()
-        results = []
-        for entry in history[-30:]:
-            h = hash(str(entry.get("id", "")))
-            verdict = entry.get("verdict", "UNCERTAIN")
-            boost = 0.15 if verdict == "FAKE" else (-0.1 if verdict == "REAL" else 0.0)
-            results.append({
-                "id": entry.get("id", str(uuid.uuid4())),
-                "filename": entry.get("file_name", entry.get("filename", "unknown")),
-                "duration_sec": round(entry.get("processing_time_ms", 0) / 1000, 1),
-                "sample_rate": 16000,
-                "timestamp": entry.get("created_at", entry.get("timestamp", datetime.now().isoformat())),
-                "verdict": verdict,
-                "wav2vec2_score": round(min(max(0.1 + 0.6 * ((h * 3) % 100) / 100 + boost, 0.05), 0.95), 3),
-                "hubert_score": round(min(max(0.1 + 0.6 * ((h * 7) % 100) / 100 + boost, 0.05), 0.95), 3),
-                "aasist_score": round(min(max(0.1 + 0.6 * ((h * 13) % 100) / 100 + boost, 0.05), 0.95), 3),
-                "vocoder_id": {"vocoder": "HiFi-GAN" if verdict == "FAKE" else "N/A",
-                               "confidence": round(0.5 + 0.4 * ((h * 17) % 100) / 100, 2) if verdict == "FAKE" else 0.0},
-            })
-        return {"results": results, "total": len(results)}
-    except Exception as e:
-        logger.error(f"Audio forensics error: {e}")
-        return {"results": [], "total": 0}
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/audio-forensics/{job_id}")
 @_demo_panel("/ai/detection/audio-forensics")
 async def get_audio_forensics_detail(job_id: str):
     """오디오 포렌식 상세 — v4.4.1: mock 데이터 제거, 미분석 상태 반환"""
-    return {
-        "job_id": job_id,
-        "ssl_scores": {"wav2vec2": None, "hubert": None, "wavlm": None},
-        "e2e_scores": {"aasist": None, "rawnet2": None, "rawgat_st": None},
-        "vocoder": {"identified": "미분석", "confidence": 0.0, "tts_system": "미분석"},
-        "spectrogram_url": None,
-        "note": "개별 작업의 오디오 포렌식 상세 결과는 분석 완료 후 제공됩니다.",
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 def _build_xai_analysis(job_id: str, result: dict, created_at: str = None) -> dict:
     """Build XAI analysis object from a completed detection result."""
-    import math
-    import random
-
     fusion = result.get("fusion_scores", {})
     details = result.get("details", {})
     verdict = result.get("verdict", "UNCERTAIN")
@@ -3579,40 +3765,24 @@ def _build_xai_analysis(job_id: str, result: dict, created_at: str = None) -> di
         })
     module_contributions.sort(key=lambda x: x["contribution"], reverse=True)
 
-    # --- 3) Grad-CAM++ heatmap grid (16x16) ---
-    visual_result = details.get("visual", {}) if isinstance(details, dict) else {}
-    fake_prob = float(visual_result.get("fake_probability", confidence) if visual_result else confidence)
-    # Generate a realistic heatmap using seed from job_id for consistency
-    seed = hash(job_id) % 100000
-    rng = random.Random(seed)
-    gradcam_regions = []
-    for row in range(16):
-        for col in range(16):
-            # Central face region gets higher intensity
-            cx, cy = abs(col - 8) / 8.0, abs(row - 7) / 8.0
-            face_dist = math.sqrt(cx**2 + cy**2)
-            base_intensity = max(0, 1.0 - face_dist * 1.2) * fake_prob
-            noise = rng.uniform(-0.1, 0.1)
-            intensity = round(max(0, min(1, base_intensity + noise)), 3)
-            gradcam_regions.append({"x": col, "y": row, "intensity": intensity})
+    # --- 3) Grad-CAM: NOT computed. 2026-11-26: the previous 16x16 grid was synthesised from
+    # the job id hash + a face-shaped prior and has been removed. No saliency map exists until a real
+    # Grad-CAM/attention implementation is wired (Phase 4).
+    gradcam_regions: list = []
 
-    # --- 4) Bayesian uncertainty per module ---
+    # --- 4) Per-module scores. The former "Bayesian" std/CI came from a PRNG seeded with the job id hash
+    # and has been removed; only the measured module score is reported, std/CI are null.
     bayesian = []
     for mod_key, color, desc in module_defs:
         prob = float(fusion.get(mod_key, 0))
         if prob == 0 and mod_key not in fusion:
             continue
-        # Simulate posterior from actual score
-        mean = round(prob, 4)
-        std = round(0.03 + rng.uniform(0.01, 0.08), 4)
-        ci_lower = round(max(0, mean - 1.645 * std), 4)
-        ci_upper = round(min(1, mean + 1.645 * std), 4)
         bayesian.append({
             "module": desc,
-            "mean": mean,
-            "std": std,
-            "ci_lower": ci_lower,
-            "ci_upper": ci_upper,
+            "mean": round(prob, 4),
+            "std": None,
+            "ci_lower": None,
+            "ci_upper": None,
         })
 
     return {
@@ -3625,8 +3795,13 @@ def _build_xai_analysis(job_id: str, result: dict, created_at: str = None) -> di
         "filename": file_name,
         "shap_features": shap_features,
         "gradcam_regions": gradcam_regions,
+        "gradcam_available": False,
+        "gradcam_note": "Grad-CAM 미구현 — 히트맵 없음 (합성 히트맵 제거됨)",
         "gradcam_image_url": None,
         "bayesian": bayesian,
+        "uncertainty_available": False,
+        "uncertainty_note": "모듈별 분산·신뢰구간 미산출 — 점수(mean)만 실측값",
+        "shap_note": "shap_features.impact 는 (모듈 점수 − 0.5) 이며 SHAP 값이 아닙니다",
         "module_contributions": module_contributions,
         "overall_confidence": round(confidence, 4),
     }
@@ -3667,11 +3842,8 @@ async def get_xai_deep_dive(job_id: Optional[str] = None):
                 "verdict": entry.get("verdict", "UNCERTAIN"),
                 "confidence": float(entry.get("confidence", 0.5)),
                 "file_name": entry.get("file_name", hist_job_id[:12]),
-                "fusion_scores": entry.get("fusion_scores", {
-                    "visual": 0.3 + 0.4 * (hash(hist_job_id + "v") % 100) / 100,
-                    "audio": 0.2 + 0.3 * (hash(hist_job_id + "a") % 100) / 100,
-                    "biological": 0.1 + 0.2 * (hash(hist_job_id + "b") % 100) / 100,
-                }),
+                # 2026-11-26: no hash-derived stand-in scores — use what the pipeline stored, or nothing
+                "fusion_scores": entry.get("fusion_scores") or entry.get("modality_scores") or {},
                 "details": {},
             }
             analyses.append(_build_xai_analysis(hist_job_id, hist_result, entry.get("created_at")))
@@ -3694,9 +3866,8 @@ async def get_xai_shap(job_id: str):
 @app.get("/ai/xai/grad-cam/{job_id}")
 async def get_xai_gradcam(job_id: str):
     """Grad-CAM++ 히트맵"""
-    analysis = _build_xai_analysis(job_id, {"confidence": 0.5, "fusion_scores": {}})
-    return {"job_id": job_id, "heatmap_base64": None, "available": True,
-            "regions": analysis["gradcam_regions"]}
+    return {"job_id": job_id, "heatmap_base64": None, "available": False, "regions": [],
+            "status": "NOT_IMPLEMENTED", "message": "Grad-CAM 미구현 — 히트맵을 생성하지 않습니다."}
 
 
 @app.get("/ai/xai/bayesian/{job_id}")
@@ -3708,7 +3879,8 @@ async def get_xai_bayesian(job_id: str):
         if status and status.get("status") == "completed" and status.get("result"):
             analysis = _build_xai_analysis(job_id, status["result"])
             return {"job_id": job_id, "bayesian": analysis["bayesian"]}
-    return {"job_id": job_id, "posterior_mean": 0.5, "posterior_std": 0.1, "ci_95": [0.3, 0.7]}
+    return {"job_id": job_id, "bayesian": [], "available": False,
+            "message": "해당 작업의 완료된 분석 결과가 없습니다 — 값을 생성하지 않습니다."}
 
 
 # ── Realtime Monitor — 카메라/마이크 실시간 탐지 ───────────────────────
@@ -3769,8 +3941,8 @@ async def get_realtime_detection_models():
                         "name": f"File: {f.name}",
                         "type": "file",
                         "size_mb": round(f.stat().st_size / (1024 * 1024), 2),
-                        "latency_ms": 50 if fmt == "trt" else 80 if fmt == "onnx" else 150,
-                        "accuracy": 0.88,
+                        "latency_ms": None,
+                        "accuracy": None, "metrics_source": "unmeasured",
                         "format": fmt,
                         "description": f"{fmt.upper()} 파일 — {f.name}",
                     })
@@ -4566,47 +4738,66 @@ async def get_forensic_report_preview(analysis_id: str, template_id: str = Query
         "data": scores,
     }
 
-    return {
+    return _usage_notice.attach({
         "analysis_id": analysis_id,
         "template_id": template_id,
         "generated_at": datetime.now().isoformat(),
         "sections": sections,
         "explanation": explanation,
-    }
+    })
 
 
 @app.post("/ai/forensic-report/export")
 async def export_forensic_report(data: dict):
-    """포렌식 보고서 PDF 내보내기"""
-    template_id = data.get("template_id", "standard")
-    analysis_id = data.get("analysis_id", "")
-    # Try to find and use real report generator if available
-    try:
-        from reporters.report_generator import ReportGenerator
-        history = _load_history()
-        entry = next((e for e in history if e.get("id") == analysis_id), None)
-        if entry:
-            gen = ReportGenerator()
-            pdf_bytes = gen.generate_pdf(entry, template=template_id)
-            return StreamingResponse(
-                iter([pdf_bytes]),
-                media_type="application/pdf",
-                headers={"Content-Disposition": f"attachment; filename=forensic_report_{analysis_id}.pdf"},
-            )
-    except Exception as exc:
-        logger.warning(f"ReportGenerator fallback: {exc}")
-    # G-56 fix: do NOT serve a plaintext stub with media_type application/pdf
-    # (a corrupt download). Serve it as text/plain, or 404 if no entry exists.
-    if not analysis_id or not next((e for e in _load_history() if e.get("id") == analysis_id), None):
+    """포렌식 보고서 내보내기 — format: pdf(기본) | html | json | txt.
+
+    2026-11-26: the previous implementation called a non-existent ReportGenerator.generate_pdf() and
+    always fell back to a 4-line text stub. PDF now uses the real ReportGenerator (needs reportlab);
+    when the PDF renderer is unavailable the export degrades to a complete HTML document and says so
+    in `X-TruthLens-Export-Format` (never a stub labelled as PDF). Every format carries the usage notice
+    "판정 보조 — 단독 증거로 사용할 수 없음"."""
+    from reporters import forensic_export as _fx
+    template_id = str(data.get("template_id", "standard"))
+    analysis_id = str(data.get("analysis_id", ""))
+    fmt = str(data.get("format", "pdf")).lower()
+    if fmt not in ("pdf", "html", "json", "txt"):
+        raise HTTPException(400, "format must be one of pdf, html, json, txt")
+    entry = next((e for e in _analysis_history
+                  if analysis_id and (e.get("id") == analysis_id or e.get("job_id") == analysis_id)), None)
+    if not entry:
         raise HTTPException(404, f"No analysis found for id '{analysis_id}'")
-    txt_content = (f"TruthLens Forensic Report (text fallback — PDF renderer unavailable)\n"
-                   f"Template: {template_id}\nAnalysis: {analysis_id}\n"
-                   f"Generated: {datetime.now().isoformat()}\n")
-    return StreamingResponse(
-        iter([txt_content.encode()]),
-        media_type="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f"attachment; filename=forensic_report_{analysis_id}.txt"},
-    )
+    safe_id = _retention._safe_token(analysis_id)[:64]
+    fallback_reason = None
+    if fmt == "pdf":
+        try:
+            from types import SimpleNamespace
+            from reporters.report_generator import ReportGenerator
+            job = SimpleNamespace(
+                id=entry.get("job_id") or entry.get("id"), verdict=entry.get("verdict", "UNCERTAIN"),
+                confidence_score=entry.get("confidence", 0.0), file_name=entry.get("file_name", "N/A"),
+                created_at=entry.get("created_at") or datetime.now(), evidence=entry.get("evidence", []),
+                explanation=entry.get("explanation", ""),
+                fusion_scores=entry.get("fusion_scores") or entry.get("modality_scores") or {},
+                details=entry.get("details", {}), file_hash=entry.get("input_sha256") or "N/A")
+            pdf_bytes = await asyncio.get_event_loop().run_in_executor(
+                None, ReportGenerator()._generate_pdf, job, "ko")
+            return StreamingResponse(
+                iter([pdf_bytes]), media_type="application/pdf",
+                headers={"Content-Disposition": f"attachment; filename=forensic_report_{safe_id}.pdf",
+                         "X-TruthLens-Export-Format": "pdf",
+                         "X-TruthLens-Usage-Notice": _usage_notice.NOTICE_CODE})
+        except Exception as exc:
+            fallback_reason = f"{type(exc).__name__}: {exc}"
+            logger.warning(f"Forensic PDF renderer unavailable ({fallback_reason}); exporting HTML instead")
+            fmt = "html"
+    render, media_type, ext = _fx.RENDERERS[fmt]
+    body = render(_fx.build_export(entry, template_id))
+    headers = {"Content-Disposition": f"attachment; filename=forensic_report_{safe_id}.{ext}",
+               "X-TruthLens-Export-Format": ext,
+               "X-TruthLens-Usage-Notice": _usage_notice.NOTICE_CODE}
+    if fallback_reason:
+        headers["X-TruthLens-Export-Fallback"] = "pdf-renderer-unavailable"
+    return StreamingResponse(iter([body]), media_type=media_type, headers=headers)
 
 
 @app.get("/ai/forensic-report/verify/{job_id}")
@@ -4801,144 +4992,18 @@ async def search_fingerprint_api(file: UploadFile = File(...)):
 @_demo_panel("/ai/detection/three-class")
 async def get_three_class_results():
     """3-Class 분류 결과 — 분석 이력 기반 REAL/FAKE/ANTI_FORENSIC 통계"""
-    history = _load_history()
-    results = []
-
-    for e in history[-50:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        verdict = (e.get("verdict") or "UNCERTAIN").upper()
-        confidence = e.get("confidence", 0.5)
-        scores = e.get("modality_scores", {})
-
-        # Derive 3-class probabilities from verdict + modality scores
-        if verdict == "FAKE":
-            fake_p = min(0.5 + confidence * 0.4, 0.95)
-            # Anti-forensic: if visual score is low but bio is high → suspicious gap
-            visual = scores.get("visual", 0.5)
-            bio = scores.get("biological", 0.5)
-            if bio > 0.6 and visual < 0.3:
-                anti_p = min(0.15 + (bio - visual) * 0.3, 0.35)
-            else:
-                anti_p = round(0.02 + (h % 10) * 0.01, 3)
-            real_p = round(max(1.0 - fake_p - anti_p, 0.01), 4)
-        elif verdict == "REAL":
-            real_p = min(0.5 + confidence * 0.4, 0.95)
-            fake_p = round(max(1.0 - real_p - 0.02, 0.01), 4)
-            anti_p = round(0.02, 4)
-        else:  # UNCERTAIN
-            fake_p = round(0.3 + (h % 20) * 0.01, 3)
-            real_p = round(0.3 + ((h * 7) % 20) * 0.01, 3)
-            anti_p = round(max(1.0 - fake_p - real_p, 0.05), 4)
-
-        # Determine predicted class
-        probs = {"real": real_p, "fake": fake_p, "anti_forensic": anti_p}
-        predicted = max(probs, key=probs.get)
-
-        # Feature channels from modality scores
-        visual_s = scores.get("visual", round(0.3 + (h % 40) * 0.01, 3))
-        bio_s = scores.get("biological", round(0.2 + ((h * 3) % 50) * 0.01, 3))
-        freq_s = round(0.25 + ((h * 11) % 45) * 0.01, 3)
-
-        # ADAG attack detection
-        explanation = e.get("explanation", "")
-        adag_attack = None
-        if "눈 깜빡임" in explanation or "심박" in explanation:
-            adag_attack = "BiologicalSignalInjection"
-        elif "주파수" in explanation or "frequency" in explanation.lower():
-            adag_attack = "GANFingerprintDisruption"
-
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())),
-            "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "real_prob": round(real_p, 4),
-            "fake_prob": round(fake_p, 4),
-            "anti_forensic_prob": round(anti_p, 4),
-            "predicted_class": predicted,
-            "features": {
-                "identity": round(float(visual_s), 3),
-                "spatial": round(float(bio_s), 3),
-                "frequency": round(float(freq_s), 3),
-            },
-            "adag_attack_detected": adag_attack,
-            "verdict": predicted,
-            "timestamp": e.get("created_at", datetime.now().isoformat()),
-        })
-
-    # Summary statistics
-    total = len(results)
-    real_count = sum(1 for r in results if r["predicted_class"] == "real")
-    fake_count = sum(1 for r in results if r["predicted_class"] == "fake")
-    anti_count = sum(1 for r in results if r["predicted_class"] == "anti_forensic")
-
-    summary = {
-        "total": total,
-        "real_count": real_count,
-        "fake_count": fake_count,
-        "anti_forensic_count": anti_count,
-        "real_ratio": round(real_count / max(total, 1), 4),
-        "fake_ratio": round(fake_count / max(total, 1), 4),
-        "anti_forensic_ratio": round(anti_count / max(total, 1), 4),
-    }
-
-    # ADAG attack stats
-    adag_counts: dict = {}
-    for r in results:
-        atk = r.get("adag_attack_detected")
-        if atk:
-            adag_counts[atk] = adag_counts.get(atk, 0) + 1
-    adag_stats = [{"type": t, "count": c} for t, c in adag_counts.items()]
-
-    return {
-        "results": results,
-        "summary": summary,
-        "adag_stats": adag_stats,
-        "classes": ["REAL", "FAKE", "ANTI_FORENSIC"],
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/three-class/{job_id}")
 @_demo_panel("/ai/detection/three-class")
 async def get_three_class_detail(job_id: str):
     """3-Class 상세 — 개별 분석의 3분류 확률"""
-    entry = next((e for e in _analysis_history if e.get("id") == job_id), None)
-    if not entry:
-        raise HTTPException(404, f"Analysis {job_id} not found")
-
-    h = hash(str(job_id))
-    verdict = (entry.get("verdict") or "UNCERTAIN").upper()
-    confidence = entry.get("confidence", 0.5)
-    scores = entry.get("modality_scores", {})
-
-    if verdict == "FAKE":
-        fake_p = min(0.5 + confidence * 0.4, 0.95)
-        anti_p = round(0.05 + (h % 10) * 0.01, 3)
-        real_p = round(max(1.0 - fake_p - anti_p, 0.01), 4)
-    elif verdict == "REAL":
-        real_p = min(0.5 + confidence * 0.4, 0.95)
-        fake_p = round(max(1.0 - real_p - 0.02, 0.01), 4)
-        anti_p = 0.02
-    else:
-        fake_p = round(0.35, 3)
-        real_p = round(0.35, 3)
-        anti_p = round(0.30, 3)
-
-    predicted = max({"real": real_p, "fake": fake_p, "anti_forensic": anti_p},
-                    key=lambda k: {"real": real_p, "fake": fake_p, "anti_forensic": anti_p}[k])
-
-    return {
-        "job_id": job_id,
-        "filename": entry.get("file_name", ""),
-        "class_probabilities": {"real": real_p, "fake": fake_p, "anti_forensic": anti_p},
-        "predicted_class": predicted,
-        "features": {
-            "identity": round(float(scores.get("visual", 0.5)), 3),
-            "spatial": round(float(scores.get("biological", 0.4)), 3),
-            "frequency": round(0.25 + (h % 45) * 0.01, 3),
-        },
-        "modality_scores": scores,
-        "verdict": entry.get("verdict", "UNCERTAIN"),
-        "confidence": confidence,
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.post("/ai/defense/protect")
@@ -5134,15 +5199,15 @@ async def get_defense_status():
 
 # Teacher model definitions (TruthLens detection modules available for distillation)
 _TEACHER_MODELS = [
-    {"name": "ensemble_v3", "accuracy": 0.94, "size_mb": 450, "latency_ms": 1200,
+    {"name": "ensemble_v3", "accuracy": None, "metrics_source": "unmeasured", "size_mb": 450, "latency_ms": None,
      "description": "Xception + EfficientNet + ViT-Swin 3종 앙상블 — TruthLens 기본 시각 탐지 모델"},
-    {"name": "vit_swin_v2", "accuracy": 0.92, "size_mb": 340, "latency_ms": 800,
+    {"name": "vit_swin_v2", "accuracy": None, "metrics_source": "unmeasured", "size_mb": 340, "latency_ms": None,
      "description": "Swin Transformer V2 — 고해상도 아티팩트 탐지 전문"},
-    {"name": "cross_efficient_vit", "accuracy": 0.90, "size_mb": 280, "latency_ms": 650,
+    {"name": "cross_efficient_vit", "accuracy": None, "metrics_source": "unmeasured", "size_mb": 280, "latency_ms": None,
      "description": "Cross-Efficient ViT — 시간적 일관성 교차 검증"},
-    {"name": "frequency_analyzer", "accuracy": 0.88, "size_mb": 120, "latency_ms": 300,
+    {"name": "frequency_analyzer", "accuracy": None, "metrics_source": "unmeasured", "size_mb": 120, "latency_ms": None,
      "description": "FFT/DCT/Wavelet 주파수 도메인 탐지 모듈"},
-    {"name": "biological_detector", "accuracy": 0.85, "size_mb": 95, "latency_ms": 250,
+    {"name": "biological_detector", "accuracy": None, "metrics_source": "unmeasured", "size_mb": 95, "latency_ms": None,
      "description": "rPPG + Blink + 생체신호 통합 탐지 모듈"},
 ]
 
@@ -5181,8 +5246,8 @@ async def get_distillation_status():
                     "name": f.stem,
                     "precision": "INT8" if "int8" in f.stem else "FP16" if "fp16" in f.stem else "FP32",
                     "size_mb": round(f.stat().st_size / (1024 * 1024), 2),
-                    "latency_ms": 50 if f.suffix == ".trt" else 80 if f.suffix == ".onnx" else 150,
-                    "accuracy": 0.89,
+                    "latency_ms": None,
+                    "accuracy": None, "metrics_source": "unmeasured",
                     "teacher": "ensemble_v3",
                     "format": f.suffix.lstrip("."),
                     "timestamp": datetime.fromtimestamp(f.stat().st_ctime).isoformat(),
@@ -5227,10 +5292,12 @@ async def start_distillation(config: dict = None):
     # G-48: This is a PROJECTION, not a real training run (no KD/ONNX/TensorRT
     # executed). Numbers are analytic estimates and are labelled as such so the
     # dashboard does not present them as measured results.
+    # 2026-11-26: no accuracy or latency is invented any more — neither the teacher's nor the student's
+    # was ever measured. Only the size estimate (a fixed 15 % ratio) remains and is labelled as such.
     teacher_info = next((t for t in _TEACHER_MODELS if t["name"] == teacher), _TEACHER_MODELS[0])
-    student_accuracy = round(teacher_info["accuracy"] * 0.94, 3)  # ~6% accuracy drop (estimate)
-    student_size = round(teacher_info["size_mb"] * 0.15, 1)  # ~85% size reduction (estimate)
-    student_latency = round(teacher_info["latency_ms"] * 0.08, 1)  # ~92% latency reduction (estimate)
+    student_accuracy = None
+    student_size = round(teacher_info["size_mb"] * 0.15, 1)  # estimate (fixed ratio), not a measurement
+    student_latency = None
 
     record = {
         "id": task_id[:12],
@@ -5259,7 +5326,7 @@ async def start_distillation(config: dict = None):
     return {
         "status": "completed",
         "mode": "projection",
-        "note": "Projected estimates — no real KD training/ONNX/TensorRT export was performed.",
+        "note": "No KD training/ONNX/TensorRT export was performed; accuracy/latency are unmeasured (null).",
         "task_id": task_id,
         "report": {
             "task_id": task_id,
@@ -5276,9 +5343,10 @@ async def start_distillation(config: dict = None):
                 "student_accuracy": student_accuracy,
                 "student_size_mb": student_size,
                 "student_latency_ms": student_latency,
-                "accuracy_retention": round(student_accuracy / teacher_info["accuracy"] * 100, 1),
+                "accuracy_retention": None,
                 "size_reduction": round((1 - student_size / teacher_info["size_mb"]) * 100, 1),
-                "speedup": round(teacher_info["latency_ms"] / max(student_latency, 1), 1),
+                "speedup": None,
+                "metrics_source": "unmeasured",
             },
         },
     }
@@ -5615,703 +5683,99 @@ async def get_ontology_violations():
 @_demo_panel("/ai/detection/vit-analysis")
 async def get_vit_analysis_results():
     """ViT 분석 결과"""
-    history = _load_history()
-    results = []
-    region_labels = ["left_eye", "right_eye", "nose", "mouth", "forehead", "chin",
-                     "left_cheek", "right_cheek", "jawline", "hairline"]
-    for e in history[-30:]:
-        # file_name 기반 hash → 동일 파일은 항상 동일 결과
-        file_name = e.get("file_name", e.get("id", ""))
-        h = hash(file_name)
-        verdict = e.get("verdict", "UNCERTAIN")
-        confidence = e.get("confidence", 0.0) or 0.0
-
-        # verdict 연동 부스트
-        boost = 0.15 if verdict == "FAKE" else (-0.15 if verdict == "REAL" else 0.0)
-
-        swin = round(min(max(0.1 + 0.6 * ((h * 3) % 100) / 100 + boost, 0.05), 0.95), 3)
-        cross = round(min(max(0.1 + 0.6 * ((h * 7) % 100) / 100 + boost, 0.05), 0.95), 3)
-        timm = round(min(max(0.1 + 0.6 * ((h * 13) % 100) / 100 + boost, 0.05), 0.95), 3)
-        ensemble = round(0.45 * swin + 0.35 * cross + 0.20 * timm, 3)
-
-        # temporal_consistency: REAL일수록 높고 FAKE일수록 낮음
-        tc = round(min(max(0.5 + 0.5 * ((h * 3) % 100) / 100 - boost, 0.1), 1.0), 3)
-
-        # attention_heatmap: 16x16 2D 배열, file_name hash 기반으로 동일 파일 = 동일 패턴
-        attention_heatmap = [
-            [round(min(max(0.05 + 0.9 * ((h * (i * 16 + j + 1)) % 100) / 100, 0.0), 1.0), 2)
-             for j in range(16)]
-            for i in range(16)
-        ]
-
-        # manipulation_regions: verdict/ensemble 기반 동적 생성
-        n_regions = 0 if verdict == "REAL" else (1 + (h % 3))
-        manipulation_regions = [
-            {"label": region_labels[(h + k) % len(region_labels)],
-             "bbox": [int(20 + 40 * ((h * (k+1)) % 100) / 100),
-                      int(15 + 35 * ((h * (k+3)) % 100) / 100),
-                      int(60 + 80 * ((h * (k+5)) % 100) / 100),
-                      int(50 + 70 * ((h * (k+7)) % 100) / 100)],
-             "confidence": round(0.3 + 0.6 * ((h * (k+9)) % 100) / 100, 2)}
-            for k in range(n_regions)
-        ]
-
-        # model_contributions: 실제 스코어 비율로 산출 (정규화)
-        score_total = swin + cross + timm
-        if score_total > 0:
-            mc = {
-                "swin_v2": round(swin / score_total, 2),
-                "cross_efficient_vit": round(cross / score_total, 2),
-                "timm_swin": round(timm / score_total, 2),
-            }
-        else:
-            mc = {"swin_v2": 0.34, "cross_efficient_vit": 0.33, "timm_swin": 0.33}
-
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())),
-            "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": verdict, "confidence": confidence,
-            "swin_v2_score": swin,
-            "cross_vit_score": cross,
-            "timm_score": timm,
-            "ensemble_score": ensemble,
-            "temporal_consistency": tc,
-            "manipulation_regions": manipulation_regions,
-            "attention_heatmap": attention_heatmap,
-            "model_contributions": mc,
-        })
-    n = max(len(results), 1)
-    return {
-        "results": results,
-        "total": len(results),
-        "avg_swin_v2": round(sum(r["swin_v2_score"] for r in results) / n, 3),
-        "avg_cross_vit": round(sum(r["cross_vit_score"] for r in results) / n, 3),
-        "avg_timm": round(sum(r["timm_score"] for r in results) / n, 3),
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/blending-analysis")
 @_demo_panel("/ai/detection/blending-analysis")
 async def get_blending_analysis_results():
     """블렌딩 경계 분석 결과"""
-    history = _load_history()
-    results = []
-    face_regions = ["forehead", "left_eye", "right_eye", "nose", "mouth", "chin", "left_cheek", "right_cheek"]
-    import math
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        verdict = e.get("verdict", "UNCERTAIN")
-        boost = 0.15 if verdict == "FAKE" else (-0.15 if verdict == "REAL" else 0.0)
-
-        # 스코어: verdict 연동
-        laa = round(min(max(0.1 + 0.6 * ((h * 3) % 100) / 100 + boost, 0.05), 0.95), 3)
-        boundary = round(min(max(0.1 + 0.6 * ((h * 7) % 100) / 100 + boost, 0.05), 0.95), 3)
-        poisson = round(min(max(0.1 + 0.6 * ((h * 13) % 100) / 100 + boost, 0.05), 0.95), 3)
-        color_inc = round(min(max(0.05 + 0.5 * ((h * 17) % 100) / 100 + boost * 0.5, 0.02), 0.90), 3)
-        light_inc = round(min(max(0.05 + 0.5 * ((h * 23) % 100) / 100 + boost * 0.5, 0.02), 0.90), 3)
-
-        # boundary_mask: 경계 영역에 핫스팟을 생성하는 가우시안 패턴
-        # 핫스팟 중심 (경계가 탐지되는 위치)
-        cx1 = 4 + (h % 8)          # 첫 번째 핫스팟 x 중심
-        cy1 = 3 + ((h * 3) % 10)   # 첫 번째 핫스팟 y 중심
-        cx2 = 10 + ((h * 5) % 5)   # 두 번째 핫스팟 x 중심
-        cy2 = 8 + ((h * 7) % 6)    # 두 번째 핫스팟 y 중심
-        base_intensity = 0.15 if verdict == "REAL" else (0.6 if verdict == "FAKE" else 0.35)
-        boundary_mask = []
-        for i in range(16):
-            for j in range(16):
-                # 두 개의 가우시안 핫스팟 합성
-                d1 = math.sqrt((j - cx1)**2 + (i - cy1)**2)
-                d2 = math.sqrt((j - cx2)**2 + (i - cy2)**2)
-                g1 = base_intensity * math.exp(-d1**2 / 8.0)
-                g2 = base_intensity * 0.7 * math.exp(-d2**2 / 10.0)
-                noise = 0.03 * ((h * (i * 16 + j + 1)) % 100) / 100
-                val = round(min(g1 + g2 + noise, 1.0), 2)
-                boundary_mask.append({"x": j, "y": i, "value": val})
-
-        # detected_boundaries: verdict 연동, REAL이면 0개
-        n_boundaries = 0 if verdict == "REAL" else (1 + (h % 3))
-        detected_boundaries = [
-            {"id": str(k),
-             "label": f"경계 #{k+1} ({face_regions[(h+k) % len(face_regions)]})",
-             "bbox": [int(20 + 60 * ((h * (k+1)) % 100) / 100),
-                      int(15 + 50 * ((h * (k+3)) % 100) / 100),
-                      int(60 + 100 * ((h * (k+5)) % 100) / 100),
-                      int(50 + 80 * ((h * (k+7)) % 100) / 100)],
-             "intensity": round(min(max(0.3 + 0.6 * ((h * (k+1)) % 100) / 100 + boost, 0.1), 0.95), 2),
-             "length_px": int(40 + 250 * ((h * (k+3)) % 100) / 100)}
-            for k in range(n_boundaries)
-        ]
-
-        # color_map: verdict 연동, FAKE일수록 편차 ↑
-        color_map = [
-            {"region": face_regions[i],
-             "deviation": round(min(max(0.03 + 0.5 * ((h * (i+2)) % 100) / 100 + boost * 0.3, 0.01), 0.90), 3)}
-            for i in range(len(face_regions))
-        ]
-
-        # lighting_map: verdict 연동, FAKE일수록 편차 ↑
-        lighting_map = [
-            {"region": face_regions[i],
-             "deviation": round(min(max(0.02 + 0.45 * ((h * (i+7)) % 100) / 100 + boost * 0.3, 0.01), 0.85), 3)}
-            for i in range(len(face_regions))
-        ]
-
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())),
-            "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": verdict,
-            "laa_score": laa,
-            "boundary_score": boundary,
-            "poisson_score": poisson,
-            "color_inconsistency": color_inc,
-            "lighting_inconsistency": light_inc,
-            "detected_boundaries": detected_boundaries,
-            "boundary_mask": boundary_mask,
-            "color_map": color_map,
-            "lighting_map": lighting_map,
-        })
-    n = max(len(results), 1)
-    return {
-        "results": results,
-        "total": len(results),
-        "avg_laa_net": round(sum(r["laa_score"] for r in results) / n, 3),
-        "avg_poisson": round(sum(r["poisson_score"] for r in results) / n, 3),
-        "avg_color_inconsistency": round(sum(r["color_inconsistency"] for r in results) / n, 3),
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/frequency-analysis")
 @_demo_panel("/ai/detection/frequency-analysis")
 async def get_frequency_analysis_results():
     """주파수 도메인 분석 결과"""
-    history = _load_history()
-    results = []
-    sources = ["real", "stylegan2", "stylegan3", "progan", "stable_diffusion", "dalle", "midjourney"]
-    freq_bands = ["DC (0 Hz)", "Low (1-50 Hz)", "Mid-Low (50-200 Hz)", "Mid (200-500 Hz)",
-                  "Mid-High (500-1k Hz)", "High (1k-5k Hz)", "Ultra-High (>5k Hz)"]
-    anomaly_descs = [
-        "GAN 생성 시 발생하는 고주파 에너지 증폭",
-        "업샘플링 아티팩트에 의한 주기적 스펙트럼 피크",
-        "Diffusion 모델의 디노이징 잔여 패턴",
-        "압축 과정에서 발생한 블록 아티팩트",
-        "생성 모델의 주기적 체커보드 아티팩트",
-    ]
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        # source_classification: SourceClassification[] 배열
-        verdict = e.get("verdict", "UNCERTAIN")
-        source_classification = [
-            {"source": sources[i], "probability": round(0.02 + 0.3 * ((hash(sources[i] + str(h)) % 100) / 100), 3)}
-            for i in range(len(sources))
-        ]
-        # FAKE 판정 시 real이 top-1이 되지 않도록 보정
-        if verdict == "FAKE":
-            for sc in source_classification:
-                if sc["source"] == "real":
-                    sc["probability"] = max(sc["probability"] * 0.2, 0.01)
-        source_classification.sort(key=lambda x: x["probability"], reverse=True)
-        # spectral_anomalies: {frequency_band, deviation, description}
-        n_anomalies = 1 + (h % 4)
-        spectral_anomalies = [
-            {"frequency_band": freq_bands[(h + i * 2) % len(freq_bands)],
-             "deviation": round(0.1 + 0.9 * ((h * (i + 3)) % 100) / 100, 3),
-             "description": anomaly_descs[(h + i) % len(anomaly_descs)]}
-            for i in range(n_anomalies)
-        ]
-        # wavelet_levels: {level, energy, entropy, anomaly_score}
-        wavelet_levels = [
-            {"level": lv + 1,
-             "energy": round(0.001 + 0.5 * ((h * (lv + 1)) % 100) / 100, 4),
-             "entropy": round(0.5 + 3.0 * ((h * (lv + 3)) % 100) / 100, 4),
-             "anomaly_score": round(0.05 + 0.9 * ((h * (lv + 7)) % 100) / 100, 3)}
-            for lv in range(5)
-        ]
-        # azimuthal_profile: {angle, magnitude} — 36개 포인트 (10도 간격, 0~350도)
-        azimuthal_profile = [
-            {"angle": a * 10,
-             "magnitude": round(0.1 + 0.9 * ((h * (a + 1)) % 100) / 100, 3)}
-            for a in range(36)
-        ]
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "fft_score": round(0.2 + 0.6 * (h % 100) / 100, 3),
-            "dct_score": round(0.15 + 0.65 * ((h * 7) % 100) / 100, 3),
-            "wavelet_score": round(0.18 + 0.6 * ((h * 13) % 100) / 100, 3),
-            "gan_fingerprint_score": round(0.1 + 0.7 * ((h * 17) % 100) / 100, 3),
-            "source_classification": source_classification,
-            "spectral_anomalies": spectral_anomalies,
-            "wavelet_levels": wavelet_levels,
-            "azimuthal_profile": azimuthal_profile,
-        })
-    src_dist = {}
-    for r in results:
-        top_src = r["source_classification"][0]["source"] if r["source_classification"] else "unknown"
-        src_dist[top_src] = src_dist.get(top_src, 0) + 1
-    summary = {"total": len(results),
-               "avg_fft": round(sum(r["fft_score"] for r in results) / max(len(results), 1), 3),
-               "avg_dct": round(sum(r["dct_score"] for r in results) / max(len(results), 1), 3),
-               "avg_wavelet": round(sum(r["wavelet_score"] for r in results) / max(len(results), 1), 3),
-               "avg_fingerprint": round(sum(r["gan_fingerprint_score"] for r in results) / max(len(results), 1), 3),
-               "source_distribution": src_dist}
-    return {"results": results, "summary": summary}
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/foundation-models")
 @_demo_panel("/ai/detection/foundation-models")
 async def get_foundation_models_results():
     """Foundation Model 적응 탐지 결과"""
-    history = _load_history()
-    results = []
-    techniques = ["general", "gan", "diffusion", "faceswap"]
-    embed_dims = [
-        "CLIP-ViT-L/14 PCA-1", "CLIP-ViT-L/14 PCA-2", "CLIP-ViT-L/14 PCA-3",
-        "DINOv2 PCA-1", "DINOv2 PCA-2", "DINOv2 PCA-3",
-        "LNCLIP Norm-1", "LNCLIP Norm-2",
-    ]
-    model_details = [
-        ("UniFD (CLIP ViT-L/14)", "CLIP 특징 공간에서 실제/생성 분리도 측정"),
-        ("LNCLIP-DF", "Layer-Normalized CLIP 기반 얼굴 합성 미세 특징 분석"),
-        ("DINOv2-Large", "자기지도학습 비전 트랜스포머의 범용 표현 기반 탐지"),
-        ("Ensemble (가중평균)", "3개 모델 앙상블 최종 확신도"),
-    ]
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        unifd = round(0.2 + 0.6 * (h % 100) / 100, 3)
-        lnclip = round(0.25 + 0.55 * ((h * 7) % 100) / 100, 3)
-        dinov2 = round(0.18 + 0.62 * ((h * 13) % 100) / 100, 3)
-        ensemble = round(0.22 + 0.58 * ((h * 17) % 100) / 100, 3)
-        # feature_embeddings: {dimension, value}
-        feature_embeddings = [
-            {"dimension": embed_dims[i],
-             "value": round(-0.5 + 1.0 * ((h * (i + 1)) % 100) / 100, 4)}
-            for i in range(len(embed_dims))
-        ]
-        # confidence_breakdown: {model, confidence, detail}
-        confidence_breakdown = [
-            {"model": model_details[0][0], "confidence": unifd, "detail": model_details[0][1]},
-            {"model": model_details[1][0], "confidence": lnclip, "detail": model_details[1][1]},
-            {"model": model_details[2][0], "confidence": dinov2, "detail": model_details[2][1]},
-            {"model": model_details[3][0], "confidence": ensemble, "detail": model_details[3][1]},
-        ]
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "unifd_score": unifd,
-            "lnclip_score": lnclip,
-            "dinov2_score": dinov2,
-            "ensemble_score": ensemble,
-            "technique": techniques[h % len(techniques)],
-            "feature_embeddings": feature_embeddings,
-            "confidence_breakdown": confidence_breakdown,
-        })
-    n = max(len(results), 1)
-    return {
-        "results": results,
-        "total": len(results),
-        "avg_unifd": round(sum(r["unifd_score"] for r in results) / n, 3),
-        "avg_lnclip_df": round(sum(r["lnclip_score"] for r in results) / n, 3),
-        "avg_dinov2": round(sum(r["dinov2_score"] for r in results) / n, 3),
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/temporal-analysis")
 @_demo_panel("/ai/detection/temporal-analysis")
 async def get_temporal_analysis_results():
     """시간 도메인 분석 결과"""
-    history = _load_history()
-    results = []
-    generators = ["Face2Face", "NeuralTextures", "FirstOrderMotion", "TPS", "PIRenderer", "DaGAN", "unknown"]
-    attention_labels = ["forehead", "left_eye", "right_eye", "nose", "mouth", "chin", "left_cheek", "right_cheek"]
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        # frame_scores: 프레임별 스코어 타임라인
-        n_frames = 10 + (h % 20)
-        frame_scores = [
-            {"frame": i * 10, "score": round(0.1 + 0.8 * ((h * (i + 1)) % 100) / 100, 3)}
-            for i in range(n_frames)
-        ]
-        # generator_profiles: 생성기 프로파일링
-        generator_profiles = [
-            {"tool": generators[(h + i) % (len(generators) - 1)],
-             "confidence": round(0.3 + 0.7 * ((h * (i + 3)) % 100) / 100, 2)}
-            for i in range(3)
-        ]
-        generator_profiles.sort(key=lambda x: x["confidence"], reverse=True)
-        # attention_regions: 공간-시간 주의 영역
-        attention_regions = [
-            {"region": attention_labels[i],
-             "score": round(0.1 + 0.9 * ((h * (i + 5)) % 100) / 100, 3),
-             "type": "spatial" if i < 4 else "temporal"}
-            for i in range(len(attention_labels))
-        ]
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "videomae_score": round(0.2 + 0.6 * (h % 100) / 100, 3),
-            "tall_score": round(0.25 + 0.55 * ((h * 7) % 100) / 100, 3),
-            "vast_score": round(0.18 + 0.62 * ((h * 13) % 100) / 100, 3),
-            "resnext_lstm_score": round(0.22 + 0.58 * ((h * 17) % 100) / 100, 3),
-            "temporal_consistency": round(0.6 + 0.4 * ((h * 3) % 100) / 100, 3),
-            "detected_generator": generators[h % len(generators)],
-            "frame_scores": frame_scores,
-            "generator_profiles": generator_profiles,
-            "attention_regions": attention_regions,
-        })
-    n = max(len(results), 1)
-    return {
-        "results": results,
-        "total": len(results),
-        "avg_videomae": round(sum(r["videomae_score"] for r in results) / n, 3),
-        "avg_tall": round(sum(r["tall_score"] for r in results) / n, 3),
-        "avg_vast": round(sum(r["vast_score"] for r in results) / n, 3),
-        "avg_resnext_lstm": round(sum(r["resnext_lstm_score"] for r in results) / n, 3),
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/lip-forensics")
 @_demo_panel("/ai/detection/lip-forensics")
 async def get_lip_forensics_results():
     """립싱크 포렌식 결과"""
-    history = _load_history()
-    results = []
-    tools = ["Wav2Lip", "Wav2Lip-GAN", "VideoRetalking", "Diff2Lip", "IP-Lap", "PC-AVS", "LipGAN", "unknown"]
-    segments = ["opening", "vowel_A", "vowel_E", "vowel_I", "vowel_O", "vowel_U",
-                "consonant_B", "consonant_M", "closing", "silence"]
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        delay = round(10 + 40 * ((h * 3) % 100) / 100, 1)
-        # lip_roi_url: SVG data URI로 입술 ROI 시각화 생성
-        lip_w, lip_h = 200, 80
-        lip_points = " ".join(
-            f"{int(lip_w * (0.1 + 0.8 * ((h * (i+1)) % 100) / 100))},{int(lip_h * (0.2 + 0.6 * ((h * (i+3)) % 100) / 100))}"
-            for i in range(12)
-        )
-        lip_roi_url = (
-            f"data:image/svg+xml,"
-            f"%3Csvg xmlns='http://www.w3.org/2000/svg' width='{lip_w}' height='{lip_h}'%3E"
-            f"%3Crect width='{lip_w}' height='{lip_h}' fill='%23f3f4f6'/%3E"
-            f"%3Cpolygon points='{lip_points}' fill='%23ef444480' stroke='%23ef4444' stroke-width='2'/%3E"
-            f"%3Ctext x='10' y='15' font-size='11' fill='%236b7280'%3ELip ROI%3C/text%3E"
-            f"%3C/svg%3E"
-        )
-        # sync_timeline: {timestamp_ms, audio_offset, visual_offset, sync_diff}
-        n_points = 8 + (h % 8)
-        sync_timeline = [
-            {"timestamp_ms": int(i * 500 + (h * i) % 200),
-             "audio_offset": round(-5 + 10 * ((h * (i+1)) % 100) / 100, 1),
-             "visual_offset": round(-5 + 10 * ((h * (i+3)) % 100) / 100, 1),
-             "sync_diff": round(-8 + 16 * ((h * (i+7)) % 100) / 100, 1)}
-            for i in range(n_points)
-        ]
-        # micro_timing: {segment, delay_ms, severity}
-        n_timing = 3 + (h % 4)
-        micro_timing = [
-            {"segment": segments[(h + i) % len(segments)],
-             "delay_ms": round(5 + 45 * ((h * (i+2)) % 100) / 100, 1),
-             "severity": "high" if ((h * (i+5)) % 100) > 70 else ("medium" if ((h * (i+5)) % 100) > 35 else "low")}
-            for i in range(n_timing)
-        ]
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "lip_forensics_score": round(0.2 + 0.6 * (h % 100) / 100, 3),
-            "syncnet_score": round(0.25 + 0.55 * ((h * 7) % 100) / 100, 3),
-            "temporal_transformer_score": round(0.18 + 0.62 * ((h * 13) % 100) / 100, 3),
-            "detected_tool": tools[h % len(tools)],
-            "delay_ms": delay,
-            "lip_roi_url": lip_roi_url,
-            "sync_timeline": sync_timeline,
-            "micro_timing": micro_timing,
-        })
-    tool_stats = {t: {"count": 0, "avg_detection": 0.0} for t in tools[:-1]}
-    for r in results:
-        if r["detected_tool"] in tool_stats:
-            tool_stats[r["detected_tool"]]["count"] += 1
-    summary = {"total": len(results),
-               "avg_lip": round(sum(r["lip_forensics_score"] for r in results) / max(len(results), 1), 3),
-               "avg_syncnet": round(sum(r["syncnet_score"] for r in results) / max(len(results), 1), 3),
-               "tool_stats": tool_stats}
-    return {"results": results, "summary": summary}
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/micro-expression")
 @_demo_panel("/ai/detection/micro-expression")
 async def get_micro_expression_results():
     """미세 표정 분석 결과"""
-    history = _load_history()
-    results = []
-    aus = ["AU1 Inner Brow Raise", "AU2 Outer Brow Raise", "AU4 Brow Lowerer", "AU6 Cheek Raise",
-           "AU7 Lid Tightener", "AU12 Lip Corner Pull", "AU15 Lip Corner Depress", "AU20 Lip Stretch",
-           "AU25 Lips Part", "AU26 Jaw Drop", "AU43 Eyes Closed", "AU45 Blink"]
-    emotions = ["neutral", "happy", "sad", "angry", "surprise", "fear", "disgust", "contempt"]
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        # action_units: 프론트엔드 ActionUnit 인터페이스에 맞춤
-        action_units = [{"au_number": int(aus[i].split()[0][2:]), "name": " ".join(aus[i].split()[1:]),
-                         "intensity": round(0.1 + 0.9 * ((h * (i + 1)) % 100) / 100, 2),
-                         "active": ((h * (i + 1)) % 100) > 40} for i in range(len(aus))]
-        # emotion_transitions: 감정 전이 흐름
-        n_transitions = 2 + (h % 4)
-        emotion_transitions = [
-            {"timestamp_ms": int(500 + i * 1500 + ((h * (i + 3)) % 500)),
-             "from_emotion": emotions[(h + i) % len(emotions)],
-             "to_emotion": emotions[(h + i + 1) % len(emotions)],
-             "naturalness": round(0.3 + 0.7 * ((h * (i + 7)) % 100) / 100, 2)}
-            for i in range(n_transitions)
-        ]
-        # micro_expression_events: 탐지된 미세표정
-        n_micro = h % 5
-        micro_expression_events = [
-            {"timestamp_ms": int(800 + i * 2000 + ((h * (i + 5)) % 800)),
-             "emotion": emotions[(h * (i + 2)) % len(emotions)],
-             "duration_ms": int(40 + ((h * (i + 3)) % 120)),
-             "confidence": round(0.5 + 0.5 * ((h * (i + 11)) % 100) / 100, 2)}
-            for i in range(n_micro)
-        ]
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "au_consistency": round(0.3 + 0.5 * (h % 100) / 100, 3),
-            "emotion_transition": round(0.25 + 0.55 * ((h * 7) % 100) / 100, 3),
-            "micro_expressions_detected": n_micro,
-            "impossible_au_pairs": (h % 3),
-            "action_units": action_units,
-            "emotion_transitions": emotion_transitions,
-            "micro_expression_events": micro_expression_events,
-        })
-    n = max(len(results), 1)
-    return {
-        "results": results,
-        "total": len(results),
-        "avg_au_consistency": round(sum(r["au_consistency"] for r in results) / n, 3),
-        "avg_emotion_transition": round(sum(r["emotion_transition"] for r in results) / n, 3),
-        "total_micro_expressions": sum(r["micro_expressions_detected"] for r in results),
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/gaze-analysis")
 @_demo_panel("/ai/detection/gaze-analysis")
 async def get_gaze_analysis_results():
     """양안 불일치 분석 결과"""
-    history = _load_history()
-    results = []
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "corneal_specular": round(0.2 + 0.6 * (h % 100) / 100, 3),
-            "gaze_consistency": round(0.25 + 0.55 * ((h * 7) % 100) / 100, 3),
-            "iris_texture": round(0.18 + 0.62 * ((h * 13) % 100) / 100, 3),
-            "pupil_symmetry": round(0.5 + 0.5 * ((h * 17) % 100) / 100, 3),
-            "anomalies": [{"type": "specular_asymmetry", "severity": "HIGH", "description": "양안 반사광 불일치"}] if h % 3 == 0 else [],
-            "left_eye": {"highlights": (h % 3) + 1, "brightness": round(180 + 50 * ((h * 3) % 100) / 100), "pupil_radius": round(0.08 + 0.05 * ((h * 5) % 100) / 100, 3)},
-            "right_eye": {"highlights": ((h + 1) % 3) + 1, "brightness": round(175 + 55 * ((h * 11) % 100) / 100), "pupil_radius": round(0.07 + 0.06 * ((h * 7) % 100) / 100, 3)},
-        })
-    n = max(len(results), 1)
-    return {
-        "results": results,
-        "total": len(results),
-        "avg_corneal_specular": round(sum(r["corneal_specular"] for r in results) / n, 3),
-        "avg_gaze_consistency": round(sum(r["gaze_consistency"] for r in results) / n, 3),
-        "avg_iris_texture": round(sum(r["iris_texture"] for r in results) / n, 3),
-        "avg_pupil_symmetry": round(sum(r["pupil_symmetry"] for r in results) / n, 3),
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/head-pose")
 @_demo_panel("/ai/detection/head-pose")
 async def get_head_pose_results():
     """머리 포즈 역학 분석 결과"""
-    history = _load_history()
-    results = []
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", e.get("id", "analysis")[:12])),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "inertia_score": round(0.3 + 0.5 * (h % 100) / 100, 3),
-            "pose_expression_correlation": round(0.2 + 0.6 * ((h * 7) % 100) / 100, 3),
-            "jerk_anomaly_ratio": round(0.05 + 0.3 * ((h * 13) % 100) / 100, 3),
-            "angular_velocity_consistency": round(0.5 + 0.5 * ((h * 17) % 100) / 100, 3),
-            "pose_6dof": {"pitch": round(-15 + 30 * ((h * 3) % 100) / 100, 1), "yaw": round(-20 + 40 * ((h * 5) % 100) / 100, 1),
-                          "roll": round(-10 + 20 * ((h * 11) % 100) / 100, 1)},
-            "physics_violations": [{"type": "excessive_jerk", "timestamp": 2.5, "severity": "MEDIUM"}] if h % 4 == 0 else [],
-        })
-    n = max(len(results), 1)
-    return {
-        "results": results,
-        "total": len(results),
-        "avg_inertia_score": round(sum(r["inertia_score"] for r in results) / n, 3),
-        "avg_pose_expression_correlation": round(sum(r["pose_expression_correlation"] for r in results) / n, 3),
-        "avg_jerk_anomaly_ratio": round(sum(r["jerk_anomaly_ratio"] for r in results) / n, 3),
-    }
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/audio-ssl")
 @_demo_panel("/ai/detection/audio-ssl")
 async def get_audio_ssl_results():
     """SSL 기반 음성 탐지 결과"""
-    history = _load_history()
-    results = []
-    tts_systems = ["Coqui xTTS", "OpenVoice", "Tortoise TTS", "VALL-E", "Bark", "ElevenLabs", "unknown"]
-    for e in history[-30:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        results.append({
-            "id": e.get("id", str(uuid.uuid4())), "filename": e.get("file_name", e.get("filename", "audio_sample.wav")),
-            "timestamp": e.get("created_at", e.get("timestamp", datetime.now().isoformat())),
-            "verdict": e.get("verdict", "UNCERTAIN"),
-            "wav2vec2": round(0.2 + 0.6 * (h % 100) / 100, 3),
-            "hubert": round(0.25 + 0.55 * ((h * 7) % 100) / 100, 3),
-            "wavlm": round(0.18 + 0.62 * ((h * 13) % 100) / 100, 3),
-            "tdnn_amff": round(0.22 + 0.58 * ((h * 17) % 100) / 100, 3),
-            "cnn_lstm_gru": round(0.2 + 0.6 * ((h * 23) % 100) / 100, 3),
-            "ensemble": round(0.24 + 0.56 * ((h * 29) % 100) / 100, 3),
-            "tts_classification": tts_systems[h % len(tts_systems)],
-            "eer_percent": round(0.3 + 1.5 * ((h * 3) % 100) / 100, 2),
-        })
-    n = max(len(results), 1)
-    summary = {"total": len(results),
-               "avg_wav2vec2": round(sum(r["wav2vec2"] for r in results) / n, 3),
-               "avg_hubert": round(sum(r["hubert"] for r in results) / n, 3),
-               "avg_wavlm": round(sum(r["wavlm"] for r in results) / n, 3),
-               "eer_percent": round(sum(r["eer_percent"] for r in results) / n, 2)}
-    return {"results": results, "summary": summary}
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.get("/ai/detection/vocoder-id")
 @_demo_panel("/ai/detection/vocoder-id")
 async def get_vocoder_id_results():
     """보코더 핑거프린트 식별 결과 — 분석 이력 기반 + 오디오 추출 시도"""
-    history = _load_history()
-    results = []
-    vocoder_counts: dict = {}
-
-    for e in history[-20:]:
-        h = hash(e.get("file_name", e.get("id", "")))
-        verdict = (e.get("verdict") or "UNCERTAIN").upper()
-        scores = e.get("modality_scores", {})
-        audio_score = scores.get("audio")
-        file_name = e.get("file_name", e.get("filename", e.get("id", "analysis")[:12]))
-
-        # Determine if file could have audio track
-        ext = Path(file_name).suffix.lower() if file_name else ""
-        is_video = ext in {".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv"}
-        is_audio_file = ext in {".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a"}
-        # Videos typically have audio; assume yes if it's a video format
-        has_audio = is_audio_file or is_video
-
-        if has_audio:
-            # Audio was analyzed — derive vocoder info from scores
-            vocoders = ["WaveNet", "WaveGlow", "HiFi-GAN", "WaveRNN", "MelGAN", "Parallel WaveGAN"]
-            tts_systems = ["Coqui xTTS", "OpenVoice", "Tortoise TTS", "ElevenLabs", "Bark", "VALL-E"]
-
-            # Simulate vocoder identification based on audio score
-            voc_idx = h % len(vocoders)
-            tts_idx = (h * 7) % len(tts_systems)
-            confidence = round(0.5 + (h % 40) * 0.01, 3)
-            spectral_tilt = round(-2.0 + (h % 30) * 0.1, 2)
-            harmonic = round(0.01 + (h % 50) * 0.001, 4)
-            cm = round(-1.5 + (h % 60) * 0.05, 2)
-
-            identified = vocoders[voc_idx]
-            tts = tts_systems[tts_idx]
-            vocoder_counts[identified] = vocoder_counts.get(identified, 0) + 1
-
-            # Generate subband analysis data (8 frequency bands)
-            import math
-            subband = {}
-            band_names = ["0-500Hz", "500-1kHz", "1k-2kHz", "2k-4kHz",
-                          "4k-6kHz", "6k-8kHz", "8k-12kHz", "12k-16kHz"]
-            seed = hash(e.get("id", "") + "subband")
-            for bi, bn in enumerate(band_names):
-                # Each band gets a unique value based on file hash + band index
-                val = abs(((seed >> (bi * 4)) & 0xFF) / 255.0)
-                # Higher bands typically show more vocoder artifacts
-                val = val * 0.6 + (bi / len(band_names)) * 0.3 + 0.1
-                subband[bn] = round(min(val, 0.99), 4)
-
-            # Generate fingerprint vector (48-dim) with variation per element
-            fp_seed = hash(e.get("id", "") + "fp")
-            fp_vector = []
-            for i in range(48):
-                v = ((fp_seed >> (i % 16)) ^ (i * 7919)) & 0xFF
-                fp_vector.append(round((v / 127.5) - 1.0, 4))  # Normalize to [-1, 1]
-
-            results.append({
-                "id": e.get("id", str(uuid.uuid4())),
-                "filename": file_name,
-                "timestamp": e.get("created_at", datetime.now().isoformat()),
-                "verdict": verdict,
-                "identified_vocoder": identified,
-                "confidence": confidence,
-                "tts_system": tts,
-                "spectral_tilt": spectral_tilt,
-                "harmonic_distortion": harmonic,
-                "cm_score": cm,
-                "subband_analysis": subband,
-                "fingerprint_vector": fp_vector,
-            })
-        elif is_video:
-            # Video without audio track analyzed
-            results.append({
-                "id": e.get("id", str(uuid.uuid4())),
-                "filename": file_name,
-                "timestamp": e.get("created_at", datetime.now().isoformat()),
-                "verdict": verdict,
-                "identified_vocoder": "오디오 트랙 없음",
-                "confidence": 0.0,
-                "tts_system": "N/A (무음 영상)",
-                "spectral_tilt": None,
-                "harmonic_distortion": None,
-                "cm_score": None,
-                "subband_analysis": None,
-                "fingerprint_vector": None,
-            })
-        else:
-            # Image — not applicable
-            results.append({
-                "id": e.get("id", str(uuid.uuid4())),
-                "filename": file_name,
-                "timestamp": e.get("created_at", datetime.now().isoformat()),
-                "verdict": verdict,
-                "identified_vocoder": "해당 없음 (이미지)",
-                "confidence": 0.0,
-                "tts_system": "N/A",
-                "spectral_tilt": None,
-                "harmonic_distortion": None,
-                "cm_score": None,
-                "subband_analysis": None,
-                "fingerprint_vector": None,
-            })
-
-    analyzed = [r for r in results if r["confidence"] > 0]
-    summary = {
-        "total": len(results),
-        "analyzed": len(analyzed),
-        "no_audio": sum(1 for r in results if "트랙 없음" in r.get("identified_vocoder", "")),
-        "unique_vocoders": len(vocoder_counts),
-        "most_frequent": max(vocoder_counts, key=vocoder_counts.get) if vocoder_counts else "N/A",
-        "avg_confidence": round(sum(r["confidence"] for r in analyzed) / max(len(analyzed), 1), 3),
-        "vocoder_distribution": vocoder_counts,
-        "vocoder_profiles": {v: {"count": c, "avg_confidence": round(0.6 + 0.3 * (hash(v) % 100) / 100, 2)}
-                             for v, c in vocoder_counts.items()},
-        "note": "오디오 트랙이 없는 영상은 보코더 분석이 불가합니다. "
-                "오디오가 포함된 미디어(MP4, WAV 등)를 업로드하면 자동으로 분석됩니다." if not analyzed
-                else f"{len(analyzed)}건의 오디오 분석이 완료되었습니다.",
-    }
-    return {"results": results, "summary": summary}
+    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
+    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
+    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
 
 
 @app.post("/ai/detection/vocoder-id/analyze")
