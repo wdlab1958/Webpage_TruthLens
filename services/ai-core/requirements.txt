@@ -37,6 +37,8 @@ einops>=0.8.0
 opencv-python>=4.10.0
 opencv-contrib-python>=4.10.0
 mediapipe==0.10.18
+# Realtime monitor WebRTC (Phase 6) — BSD-3-Clause; av (PyAV) BSD-3-Clause
+aiortc==1.17.2
 # insightface: removed 2026-11-26 — never imported by the code; its pretrained model packs are licensed for
 # non-commercial research only (see THIRD_PARTY_LICENSES.md §4). Face landmarks use MediaPipe (Apache-2.0).
 dlib>=19.24.6

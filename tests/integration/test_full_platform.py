@@ -826,8 +826,10 @@ def test_m02_no_abs_path():
 def test_m07_no_fake_metrics():
     d = requests.get(f"{AI_CORE_URL}/ai/realtime/models", timeout=10).json()
     models = d.get("models", d) if isinstance(d, dict) else d
-    base = next((m for m in models if m.get("id") == "default"), None)
-    assert base is not None and base.get("accuracy") is None and base.get("metrics_source") == "unmeasured", f"{base}"
+    base = next((m for m in models if m.get("id") == "none"), None)   # Phase 6: 모델 없음 = 점수 미생성
+    assert base is not None and base.get("accuracy") is None, f"{base}"
+    for m in models:  # 정확도는 모델 카드에 실측값이 있을 때만
+        assert m.get("accuracy") is None or m.get("metrics_source") == "measured", f"{m}"
 
 @test("H-03/1-6: sync upload returns clipped fake_probability and confidence < 1")
 def test_h03_semantics():

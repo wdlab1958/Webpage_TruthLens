@@ -312,7 +312,7 @@ PERMISSION_RULES: List[Tuple[Tuple[str, ...], re.Pattern, str]] = [
     (("DELETE",), _R(r"^/ai/detect/history(/.*)?$"), "ADMIN"),
     (("POST",), _R(r"^/report/generate/.*$"), "ANALYST"),
     (("POST",), _R(r"^/compliance/report$"), "ANALYST"),
-    (("POST",), _R(r"^/ai/realtime/(select-model|start|stop|analyze-frame|landmarks)$"), "ANALYST"),
+    (("POST",), _R(r"^/ai/realtime/(select-model|start|stop|analyze-frame|landmarks|challenge|webrtc/offer)$"), "ANALYST"),
     (("POST",), _R(r"^/ai/fingerprinter/analyze$"), "ANALYST"),
     (("POST",), _R(r"^/ai/fingerprint-db/search$"), "ANALYST"),
     (("POST",), _R(r"^/ai/tgd/analyze-from-history/.*$"), "ANALYST"),

@@ -49,10 +49,12 @@ def test_excluded_get_is_501_by_default(path, default_config):
 @pytest.mark.parametrize("path", EXCLUDED_POSTS)
 def test_excluded_post_is_501_by_default_and_has_no_side_effect(path, default_config):
     from api import server
-    before = (len(server._distillation_history), dict(server._rt_session))
+    from realtime.session import sessions as rt_sessions
+    snap = lambda: (len(server._distillation_history), dict(rt_sessions._s), rt_sessions._latest)  # noqa: E731
+    before = snap()
     r = client.post(path, json={})
     assert r.status_code == 501 and r.json()["status"] == "FEATURE_NOT_IN_RELEASE"
-    assert (len(server._distillation_history), dict(server._rt_session)) == before
+    assert snap() == before
 
 
 @pytest.mark.parametrize("path", INCLUDED_GETS)

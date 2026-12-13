@@ -38,7 +38,6 @@ const RIGHT_EYEBROW = [300,293,334,296,336,285,295,282,283,276];
 const LIPS_OUTER = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
 const LIPS_INNER = [78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
 const NOSE_BRIDGE = [168,6,197,195,5,4,1,19];
-const NOSE_TIP = [1,2,98,327,168];
 const NOSE_BOTTOM = [98,60,75,59,166,219,218,237,44,1,274,457,438,439,399,327];
 // Triangulated mesh edges — MediaPipe canonical tesselation (key subset for performance)
 const MESH_EDGES: [number,number][] = [
@@ -145,18 +144,32 @@ function drawLandmarkMesh(ctx: CanvasRenderingContext2D, landmarks: {x:number;y:
 }
 
 /* ── Interfaces ──────────────────────────────────────────── */
+interface IadSignal { value: any; flagged: boolean; status: string; basis: string; threshold?: number; weak?: boolean }
+interface IadReport { status: 'suspicious' | 'watch' | 'clear' | 'insufficient'; flagged: string[]; frames: number; signals: Record<string, IadSignal> }
+interface ChallengeState {
+  id: string; phase: 'baseline' | 'challenge' | 'done'; instruction: string | null; step: number; total: number;
+  remaining_s: number | null; verdict: 'pass' | 'fail' | null;
+  results: { challenge: string; instruction: string; passed: boolean; response_ms: number | null; face_lost_ratio: number | null }[];
+}
 interface StreamStatus {
   connected: boolean;
   stream_id: string | null;
   fps: number;
   latency_ms: number;
   uptime_sec: number;
+  latency?: { p50_ms: number | null; p95_ms: number | null; samples: number };
+  iad?: IadReport;
+  challenge?: ChallengeState | null;
+  beauty_selftest?: { tp: number; fp: number; tn: number; fn: number; tpr: number | null; fpr: number | null };
 }
 
 interface DetectionPoint {
   timestamp: string;
-  score: number;
-  label: 'real' | 'fake' | 'uncertain';
+  score: number | null;
+  verdict?: string;
+  label?: 'real' | 'fake' | 'uncertain';
+  iad?: string;
+  beauty?: boolean | null;
   filter?: string | null;
 }
 
@@ -169,20 +182,43 @@ interface AlertRecord {
 }
 
 interface FrameResult {
-  score: number;
+  score: number | null;
   label: string;
+  session_id?: string;
+  iad?: IadReport;
+  challenge?: ChallengeState | null;
+  beauty?: { status: string; suspected: boolean | null; texture_drop?: number; baseline_progress?: string };
+  landmarks?: { x: number; y: number }[] | null;
+  num_faces?: number;
   latency_ms: number;
   frame_count: number;
   filter_type: string;
   filter_applied: boolean;
   filtered_frame: string | null;  // base64 JPEG
   metrics: {
-    laplacian_var: number;
-    edge_density: number;
     has_face: boolean;
     num_faces: number;
   };
 }
+
+const IAD_LABELS: Record<string, string> = {
+  virtual_device: '가상카메라 장치', timing_regularity: '프레임 타이밍', duplicate_frames: '동일 프레임 반복',
+  loop_replay: '루프 재생', sensor_noise: '센서 노이즈(약)', residual_corr: '잔차 상관(약)',
+};
+const IAD_STATUS: Record<string, { text: string; cls: string }> = {
+  suspicious: { text: '주입 의심', cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' },
+  watch: { text: '약한 신호', cls: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' },
+  clear: { text: '징후 없음', cls: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' },
+  insufficient: { text: '측정 중', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300' },
+};
+const EVAL_LABELS = [
+  { v: '', t: '평가 라벨 없음' },
+  { v: 'genuine', t: '정상 카메라 (FPR 측정용)' },
+  { v: 'attack:virtual_camera', t: '공격: 가상카메라' },
+  { v: 'attack:video_replay', t: '공격: 영상 재생' },
+  { v: 'attack:static_image', t: '공격: 정지 이미지' },
+  { v: 'attack:face_swap', t: '공격: 실시간 얼굴 교체' },
+];
 
 /* ── Beauty Filter Definitions ──────────────────────────── */
 type FilterKey = 'none' | 'mesh_warp' | 'freq_separation' | 'semantic_seg' | 'gan_lite';
@@ -265,8 +301,17 @@ export default function RealtimeMonitorPage() {
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>('none');
   const [filterIntensity, setFilterIntensity] = useState(0.5);
   const [detectionModels, setDetectionModels] = useState<any[]>([]);
-  const [selectedModel, setSelectedModel] = useState('default');
+  const [selectedModel, setSelectedModel] = useState('none');
   const [filteredFrameSrc, setFilteredFrameSrc] = useState<string | null>(null);
+  const [transport, setTransport] = useState<'http' | 'webrtc'>('http');
+  const [evalLabel, setEvalLabel] = useState('');
+  const [deviceLabel, setDeviceLabel] = useState<string | null>(null);
+  const [evalReport, setEvalReport] = useState<any>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const dcRef = useRef<RTCDataChannel | null>(null);
+  const frameIntervalsRef = useRef<number[]>([]);
+  const rvfcActiveRef = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -284,12 +329,20 @@ export default function RealtimeMonitorPage() {
 
   useEffect(() => { selectedFilterRef.current = selectedFilter; }, [selectedFilter]);
   useEffect(() => { filterIntensityRef.current = filterIntensity; }, [filterIntensity]);
+  // WebRTC 경로: 필터 변경을 데이터채널로 서버에 전달
+  useEffect(() => {
+    const dc = dcRef.current;
+    if (dc && dc.readyState === 'open') {
+      dc.send(JSON.stringify({ type: 'options', filter_type: selectedFilter, filter_intensity: filterIntensity }));
+    }
+  }, [selectedFilter, filterIntensity]);
 
   /* ── Detect devices + load models on mount ── */
   useEffect(() => {
     detectDevices();
     loadDetectionModels();
-    return () => stopStream();
+    api.get('/realtime/eval/report').then(r => setEvalReport(r.data?.available ? r.data.report : null)).catch(() => {});
+    return () => { void stopStream(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -308,7 +361,7 @@ export default function RealtimeMonitorPage() {
     try {
       const res = await api.get('/realtime/models');
       setDetectionModels(res.data.models || []);
-      setSelectedModel(res.data.current_model || 'default');
+      setSelectedModel(res.data.current_model || 'none');
     } catch { /* silent */ }
   };
 
@@ -350,20 +403,79 @@ export default function RealtimeMonitorPage() {
         await videoRef.current.play();
       }
 
-      // 2) 백엔드 세션 시작
-      await api.post('/realtime/start', { mode: 'camera' });
+      // 2) 백엔드 세션 시작 — 장치 라벨·트랙 설정은 주입공격탐지(IAD) 입력
+      const vtrack = stream.getVideoTracks()[0];
+      const settings: any = vtrack?.getSettings?.() ?? {};
+      setDeviceLabel(vtrack?.label ?? null);
+      const startRes = await api.post('/realtime/start', {
+        mode: 'camera',
+        client_meta: {
+          device_label: vtrack?.label ?? '', eval_label: evalLabel || null, transport,
+          width: settings.width, height: settings.height, frame_rate: settings.frameRate,
+          user_agent: navigator.userAgent,
+        },
+      });
+      sessionIdRef.current = startRes.data.session_id;
+
+      // 카메라 프레임 간격 측정 (requestVideoFrameCallback — 모든 카메라 프레임)
+      frameIntervalsRef.current = [];
+      const v: any = videoRef.current;
+      if (v && typeof v.requestVideoFrameCallback === 'function') {
+        rvfcActiveRef.current = true;
+        let last: number | null = null;
+        const onFrame = (_now: number, meta: any) => {
+          const t = meta?.captureTime ?? meta?.expectedDisplayTime;
+          if (last !== null && t) frameIntervalsRef.current.push(t - last);
+          if (t) last = t;
+          if (frameIntervalsRef.current.length > 240) frameIntervalsRef.current.splice(0, 120);
+          if (rvfcActiveRef.current) v.requestVideoFrameCallback(onFrame);
+        };
+        v.requestVideoFrameCallback(onFrame);
+      }
 
       setStreaming(true);
 
-      // 3) 주기적 프레임 분석 (4초마다 — 이전 요청 미완료 시 자동 스킵)
-      analyzeIntervalRef.current = setInterval(() => captureAndAnalyze(), 4000);
+      // 3) 프레임 분석 — WebRTC(서버가 5fps 샘플링, 데이터채널 push) 또는 HTTP 업로드(2fps)
+      if (transport === 'webrtc' && vtrack) {
+        const pc = new RTCPeerConnection({ iceServers: [] });
+        pcRef.current = pc;
+        const dc = pc.createDataChannel('results');
+        dcRef.current = dc;
+        dc.onopen = () => dc.send(JSON.stringify({
+          type: 'options', filter_type: selectedFilterRef.current, filter_intensity: filterIntensityRef.current }));
+        dc.onmessage = (ev) => {
+          try {
+            const m = JSON.parse(ev.data);
+            if (m.type === 'result') handleResult({ ...m.data, score: m.data.window?.mean_score ?? null,
+              label: m.data.window?.verdict ?? 'no_model', metrics: { has_face: m.data.num_faces > 0, num_faces: m.data.num_faces } });
+          } catch { /* ignore */ }
+        };
+        pc.addTrack(vtrack, stream);
+        await pc.setLocalDescription(await pc.createOffer());
+        // ICE 수집 완료 대기 (호스트 후보만 — 외부 STUN 미사용)
+        await new Promise<void>(resolve => {
+          if (pc.iceGatheringState === 'complete') return resolve();
+          const t = setTimeout(resolve, 2000);
+          pc.addEventListener('icegatheringstatechange', () => {
+            if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
+          });
+        });
+        const ans = await api.post('/realtime/webrtc/offer', {
+          session_id: sessionIdRef.current, sdp: pc.localDescription?.sdp, type: 'offer', target_fps: 5,
+          options: { filter_type: selectedFilterRef.current, filter_intensity: filterIntensityRef.current, landmarks: true },
+        });
+        await pc.setRemoteDescription(ans.data);
+      } else {
+        analyzeIntervalRef.current = setInterval(() => captureAndAnalyze(), 500);
+      }
 
-      // 4) 상태 폴링 (5초마다 — 프레임 분석과 시간 간격 분리)
-      pollIntervalRef.current = setInterval(() => pollStatus(), 5000);
+      // 4) 상태 폴링 (2초마다)
+      pollIntervalRef.current = setInterval(() => pollStatus(), 2000);
 
       // 5) 랜드마크 오버레이 루프 (500ms마다)
       setLockedFaceCount(null);
       const landmarkLoop = async () => {
+        if (pcRef.current) return;  // WebRTC 경로는 서버 결과의 랜드마크로 오버레이
         if (!videoRef.current || !overlayCanvasRef.current || !canvasRef.current) {
           landmarkLoopRef.current = window.setTimeout(landmarkLoop, 500);
           return;
@@ -385,7 +497,7 @@ export default function RealtimeMonitorPage() {
           const form = new FormData();
           form.append('file', blob, 'frame.jpg');
           const res = await api.post('/realtime/landmarks', form, { timeout: 3000 });
-          const { landmarks, num_faces, filter_artifacts } = res.data;
+          const { landmarks, num_faces } = res.data;
 
           // Lock face count on first detection
           setLockedFaceCount(prev => {
@@ -404,16 +516,6 @@ export default function RealtimeMonitorPage() {
             }
           }
 
-          // Beauty filter alert
-          if (filter_artifacts?.beauty_filter_suspected) {
-            setAlerts(prev => [{
-              id: Date.now().toString(),
-              timestamp: new Date().toISOString(),
-              severity: 'high' as const,
-              message: `뷰티필터 감지 (blur=${filter_artifacts.blur_score}, skin=${filter_artifacts.skin_uniformity})`,
-              score: Math.max(filter_artifacts.blur_score, filter_artifacts.skin_uniformity),
-            }, ...prev].slice(0, 100));
-          }
         } catch { /* silent */ }
         landmarkLoopRef.current = window.setTimeout(landmarkLoop, 500);
       };
@@ -432,7 +534,8 @@ export default function RealtimeMonitorPage() {
     } finally {
       setLoading(false);
     }
-  }, [hasCamera, hasMic]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasCamera, hasMic, transport, evalLabel]);
 
   /* ── Stop stream ── */
   const stopStream = useCallback(async () => {
@@ -450,6 +553,9 @@ export default function RealtimeMonitorPage() {
       landmarkLoopRef.current = null;
     }
     setLockedFaceCount(null);
+    rvfcActiveRef.current = false;
+    if (pcRef.current) { pcRef.current.close(); pcRef.current = null; }
+    dcRef.current = null;
 
     // 미디어 스트림 정리
     if (streamRef.current) {
@@ -462,12 +568,42 @@ export default function RealtimeMonitorPage() {
 
     // 백엔드 세션 중지
     try {
-      await api.post('/realtime/stop');
+      await api.post('/realtime/stop', { session_id: sessionIdRef.current });
     } catch { /* ignore */ }
 
+    sessionIdRef.current = null;
     setStreaming(false);
     setFilteredFrameSrc(null);
   }, []);
+
+  /* ── 결과 반영 (HTTP · WebRTC 공통) ── */
+  const handleResult = (data: FrameResult) => {
+    setLastResult(data);
+    if (data.filtered_frame) setFilteredFrameSrc(`data:image/jpeg;base64,${data.filtered_frame}`);
+    else if (!data.filter_applied) setFilteredFrameSrc(null);
+    if (data.challenge) setStatus(prev => (prev ? { ...prev, challenge: data.challenge } : prev));
+    // WebRTC 경로: 서버가 보낸 랜드마크로 오버레이
+    if (pcRef.current && overlayCanvasRef.current && videoRef.current) {
+      const overlay = overlayCanvasRef.current;
+      overlay.width = videoRef.current.videoWidth;
+      overlay.height = videoRef.current.videoHeight;
+      const ctx = overlay.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+        if (data.landmarks && showMesh) drawLandmarkMesh(ctx, data.landmarks, overlay.width, overlay.height);
+      }
+    }
+  };
+
+  /* ── 챌린지-응답 시작 ── */
+  const startChallenge = async () => {
+    try {
+      const res = await api.post('/realtime/challenge', { session_id: sessionIdRef.current, steps: 3 });
+      setStatus(prev => (prev ? { ...prev, challenge: res.data.challenge } : prev));
+    } catch (err) {
+      toast.error(getErrorMessage(err, '챌린지 시작 실패'));
+    }
+  };
 
   /* ── Capture frame & send to backend ── */
   // Guard: prevent overlapping requests that cause frame tearing
@@ -512,34 +648,14 @@ export default function RealtimeMonitorPage() {
       formData.append('file', blob, 'frame.jpg');
       formData.append('filter_type', currentFilter);
       formData.append('filter_intensity', currentIntensity.toString());
+      if (sessionIdRef.current) formData.append('session_id', sessionIdRef.current);
+      const intervals = frameIntervalsRef.current.splice(0);
+      if (intervals.length) formData.append('frame_intervals', JSON.stringify(intervals.map(x => Math.round(x * 100) / 100)));
 
       const res = await api.post('/realtime/analyze-frame', formData, {
         timeout: 10000,
       });
-      setLastResult(res.data);
-
-      // 경보 이력에 분석 결과 반영
-      const score = res.data.score ?? 0;
-      const label = res.data.label ?? 'unknown';
-      const faces = res.data.metrics?.num_faces ?? 0;
-      const filterType = res.data.filter_type ?? 'none';
-      if (score >= 0.3) { // 모든 의미 있는 분석 결과 기록
-        const severity = score >= 0.7 ? 'high' : score >= 0.4 ? 'medium' : 'low';
-        const filterMsg = filterType !== 'none' ? ` [필터: ${filterType}]` : '';
-        setAlerts(prev => [{
-          id: `local-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          severity: severity as 'high' | 'medium' | 'low',
-          message: `${label.toUpperCase()} (${(score*100).toFixed(0)}%)${filterMsg} · 얼굴 ${faces}명`,
-          score,
-        }, ...prev].slice(0, 100));
-      }
-
-      if (res.data.filtered_frame) {
-        setFilteredFrameSrc(`data:image/jpeg;base64,${res.data.filtered_frame}`);
-      } else {
-        setFilteredFrameSrc(null);
-      }
+      handleResult(res.data);
     } catch {
       // 분석 실패 시 무시 (다음 프레임에서 재시도)
     } finally {
@@ -550,7 +666,7 @@ export default function RealtimeMonitorPage() {
   /* ── Poll status ── */
   const pollStatus = async () => {
     try {
-      const res = await api.get('/realtime/status');
+      const res = await api.get('/realtime/status', { params: { session_id: sessionIdRef.current ?? undefined } });
       setStatus(res.data.status);
       setTimeline(res.data.timeline ?? []);
       // 백엔드 alerts와 프론트엔드 로컬 alerts 병합 (중복 제거)
@@ -582,6 +698,31 @@ export default function RealtimeMonitorPage() {
     if (s === 'high') return 'text-red-500 bg-red-50 dark:bg-red-900/20';
     if (s === 'medium') return 'text-yellow-500 bg-yellow-50 dark:bg-yellow-900/20';
     return 'text-blue-500 bg-blue-50 dark:bg-blue-900/20';
+  };
+
+  const renderScore = (r: FrameResult) => {
+    const iad = r.iad ? IAD_STATUS[r.iad.status] : null;
+    return (
+      <>
+        {r.score == null ? (
+          <div className="text-sm font-bold text-gray-300" title="학습된 프레임 분류 모델이 선택되지 않아 딥페이크 점수를 만들지 않습니다">
+            점수 없음 (모델 미선택)
+          </div>
+        ) : (
+          <>
+            <div className={clsx('text-2xl font-bold', scoreColor(r.score))}>{(r.score * 100).toFixed(0)}%</div>
+            <div className="mt-1">{labelBadge(r.label)}</div>
+          </>
+        )}
+        {iad && <div className="mt-1"><span className={clsx('px-2 py-0.5 rounded-full text-[10px] font-bold', iad.cls)}>IAD · {iad.text}</span></div>}
+        {r.beauty && r.beauty.suspected !== null && (
+          <div className={clsx('text-[10px] mt-1', r.beauty.suspected ? 'text-amber-300' : 'text-gray-400')}>
+            뷰티필터 {r.beauty.suspected ? '의심' : '미관측'}{r.beauty.texture_drop != null ? ` (질감 ${(r.beauty.texture_drop * 100).toFixed(0)}%)` : ''}
+          </div>
+        )}
+        {r.beauty?.status === 'baseline' && <div className="text-[10px] mt-1 text-gray-400">필터 기준선 측정 {r.beauty.baseline_progress}</div>}
+      </>
+    );
   };
 
   const labelBadge = (label: string) => {
@@ -713,15 +854,14 @@ export default function RealtimeMonitorPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    <span>{m.size_mb}MB</span>
-                    <span>{m.latency_ms != null ? `${m.latency_ms}ms` : '지연 미측정'}</span>
+                    {m.size_mb != null && <span>{m.size_mb}MB</span>}
                     <span>{typeof m.accuracy === 'number' ? `정확도 ${(m.accuracy * 100).toFixed(0)}%` : '정확도 미측정'}</span>
                   </div>
                 </button>
               ))}
             </div>
             <p className="text-xs text-gray-400 mt-2">
-              증류된 경량 모델을 선택하면 추론 속도가 최대 12배 빨라집니다. 증류 모델은 모델 증류 메뉴에서 생성할 수 있습니다.
+              학습된 프레임 분류 모델(ONNX + 모델 카드)이 설치된 경우에만 딥페이크 점수를 냅니다. 정확도는 모델 카드의 실측값만 표시합니다.
             </p>
           </div>
         )}
@@ -847,6 +987,141 @@ export default function RealtimeMonitorPage() {
           })()}
         </div>
 
+        {/* ── 주입공격탐지 · 챌린지-응답 · 전송 방식 ── */}
+        <div className="mb-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-5">
+            <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
+              <Wifi className="w-4 h-4 text-indigo-500" /> 전송 · 평가 설정
+            </h2>
+            <label className="block text-xs text-gray-500 mb-1">전송 방식</label>
+            <div className="flex gap-2 mb-3">
+              {(['http', 'webrtc'] as const).map(t => (
+                <button key={t} disabled={streaming} onClick={() => setTransport(t)}
+                  className={clsx('px-3 py-1.5 rounded-lg border text-sm', transport === t
+                    ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
+                    : 'border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300', streaming && 'opacity-50')}>
+                  {t === 'http' ? 'HTTP 프레임 (2fps)' : 'WebRTC (5fps)'}
+                </button>
+              ))}
+            </div>
+            <label className="block text-xs text-gray-500 mb-1">평가 라벨 (세션 종료 시 실측 로그에 기록)</label>
+            <select value={evalLabel} disabled={streaming} onChange={e => setEvalLabel(e.target.value)}
+              className="w-full text-sm rounded-lg border border-gray-200 dark:border-gray-600 dark:bg-gray-700 px-2 py-1.5">
+              {EVAL_LABELS.map(o => <option key={o.v} value={o.v}>{o.t}</option>)}
+            </select>
+            <p className="text-[11px] text-gray-400 mt-2">
+              카메라: {deviceLabel || '-'}<br />
+              WebRTC 는 같은 LAN 에서 호스트 후보로 직결합니다(외부 STUN 미사용). 카메라는 HTTPS 또는 localhost 에서만 허용됩니다.
+            </p>
+          </div>
+
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-red-500" /> 주입공격탐지 (IAD)
+              </h2>
+              {status?.iad && (
+                <span className={clsx('px-2 py-0.5 rounded-full text-xs font-bold', IAD_STATUS[status.iad.status]?.cls)}>
+                  {IAD_STATUS[status.iad.status]?.text}
+                </span>
+              )}
+            </div>
+            {status?.iad ? (
+              <table className="w-full text-xs">
+                <tbody>
+                  {Object.entries(status.iad.signals).map(([k, v]) => (
+                    <tr key={k} className="border-b border-gray-100 dark:border-gray-700" title={v.basis}>
+                      <td className="py-1 text-gray-600 dark:text-gray-300">{IAD_LABELS[k] ?? k}</td>
+                      <td className="py-1 font-mono text-right text-gray-500">
+                        {v.status === 'measured' ? (typeof v.value === 'number' ? v.value : String(v.value ?? '-')) : '측정 중'}
+                      </td>
+                      <td className="py-1 pl-2 text-right">
+                        {v.status !== 'measured' ? <span className="text-gray-400">…</span>
+                          : v.flagged ? <span className="text-red-500 font-bold">의심</span>
+                          : <span className="text-green-500">정상</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <p className="text-sm text-gray-400">스트림을 시작하면 신호를 측정합니다.</p>}
+            <p className="text-[11px] text-gray-400 mt-2">측정값이며 확률이 아닙니다. (약) 신호는 단독으로 판정하지 않습니다.</p>
+          </div>
+
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
+                <Activity className="w-4 h-4 text-emerald-500" /> 챌린지-응답 (라이브니스)
+              </h2>
+              <button onClick={startChallenge} disabled={!streaming || status?.challenge?.phase === 'challenge' || status?.challenge?.phase === 'baseline'}
+                className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs disabled:opacity-40">무작위 챌린지</button>
+            </div>
+            {status?.challenge ? (
+              <div className="text-sm">
+                {status.challenge.phase !== 'done' ? (
+                  <div className="mb-2 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-800 dark:text-emerald-300 font-semibold text-center">
+                    {status.challenge.instruction}
+                    {status.challenge.remaining_s != null && <span className="ml-2 text-xs font-normal">({status.challenge.remaining_s}s)</span>}
+                    <div className="text-[11px] font-normal mt-1">단계 {status.challenge.step}/{status.challenge.total}</div>
+                  </div>
+                ) : (
+                  <div className={clsx('mb-2 p-2 rounded-lg text-center font-bold',
+                    status.challenge.verdict === 'pass' ? 'bg-green-50 text-green-700 dark:bg-green-900/20' : 'bg-red-50 text-red-700 dark:bg-red-900/20')}>
+                    {status.challenge.verdict === 'pass' ? '통과' : '실패'}
+                  </div>
+                )}
+                <ul className="text-xs space-y-1">
+                  {status.challenge.results.map((r, i) => (
+                    <li key={i} className="flex justify-between">
+                      <span>{r.instruction}</span>
+                      <span className={r.passed ? 'text-green-600' : 'text-red-500'}>
+                        {r.passed ? `통과 ${r.response_ms}ms` : '시간 초과'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : <p className="text-sm text-gray-400">스트림 시작 후 버튼을 누르면 무작위 동작을 지시하고 FaceMesh 로 검증합니다.</p>}
+            {status?.beauty_selftest && (status.beauty_selftest.tp + status.beauty_selftest.fn + status.beauty_selftest.tn + status.beauty_selftest.fp) > 0 && (
+              <p className="text-[11px] text-gray-500 mt-3 border-t border-gray-100 dark:border-gray-700 pt-2">
+                이번 세션 필터 자가시험: 탐지율 {status.beauty_selftest.tpr ?? '-'} · 오탐률 {status.beauty_selftest.fpr ?? '-'}
+                {' '}(TP {status.beauty_selftest.tp} / FN {status.beauty_selftest.fn} / FP {status.beauty_selftest.fp} / TN {status.beauty_selftest.tn})
+              </p>
+            )}
+          </div>
+        </div>
+
+        {evalReport && (
+          <div className="mb-6 bg-white dark:bg-gray-800 rounded-xl shadow p-5 text-xs text-gray-600 dark:text-gray-300">
+            <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
+              오프라인 실측 리포트 ({evalReport.generated_at}, 원천 {evalReport.source_videos?.length}구간)
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <div className="font-semibold mb-1">주입 시나리오 탐지율 (지터 2ms)</div>
+                {Object.entries(evalReport.attacks ?? {}).map(([k, v]: any) => (
+                  <div key={k} className="flex justify-between"><span>{k}</span><span className="font-mono">{v.jitter_2ms?.detection_rate ?? '-'}</span></div>
+                ))}
+              </div>
+              <div>
+                <div className="font-semibold mb-1">챌린지 통과율 (낮을수록 좋음)</div>
+                {Object.entries(evalReport.challenge_response ?? {}).map(([k, v]: any) => (
+                  <div key={k} className="flex justify-between"><span>{k}</span><span className="font-mono">{v.pass_rate ?? '-'}</span></div>
+                ))}
+                <div className="mt-2">정상 카메라 FPR: {evalReport.genuine?.measured ? JSON.stringify(evalReport.genuine.sessions ?? evalReport.genuine.clips) : '미측정'}</div>
+              </div>
+              <div>
+                <div className="font-semibold mb-1">뷰티필터 탐지율 (held-out)</div>
+                {Object.entries(evalReport.beauty_and_latency?.held_out?.filters ?? {}).map(([k, v]: any) => (
+                  <div key={k} className="flex justify-between"><span>{k}</span><span className="font-mono">{v.tpr ?? '-'}</span></div>
+                ))}
+                <div className="flex justify-between"><span>오탐률(무필터)</span><span className="font-mono">{evalReport.beauty_and_latency?.held_out?.unfiltered?.fpr ?? '-'}</span></div>
+                <div className="mt-1">서버 처리 p95: {evalReport.beauty_and_latency?.latency?.p95_ms}ms</div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Status Cards */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
           <StatusCard
@@ -856,7 +1131,8 @@ export default function RealtimeMonitorPage() {
             valueClass={status?.connected ? 'text-green-500' : 'text-gray-400'}
           />
           <StatusCard icon={<MonitorPlay className="w-5 h-5 text-blue-500" />} label="FPS" value={`${(status?.fps ?? 0).toFixed(1)}`} />
-          <StatusCard icon={<Gauge className="w-5 h-5 text-orange-500" />} label="레이턴시" value={`${status?.latency_ms ?? 0}ms`} />
+          <StatusCard icon={<Gauge className="w-5 h-5 text-orange-500" />} label="처리 지연 p50 / p95"
+            value={status?.latency?.p50_ms != null ? `${status.latency.p50_ms} / ${status.latency.p95_ms}ms` : '-'} />
           <StatusCard icon={<Clock className="w-5 h-5 text-purple-500" />} label="업타임"
             value={status?.uptime_sec ? `${Math.floor(status.uptime_sec / 60)}m ${status.uptime_sec % 60}s` : '-'} />
           <StatusCard icon={<VideoIcon className="w-5 h-5 text-cyan-500" />} label="분석 프레임"
@@ -898,10 +1174,7 @@ export default function RealtimeMonitorPage() {
                       <Activity className="w-4 h-4" />
                       <span className="text-xs font-medium">실시간 스코어</span>
                     </div>
-                    <div className={clsx('text-2xl font-bold', scoreColor(lastResult.score))}>
-                      {(lastResult.score * 100).toFixed(0)}%
-                    </div>
-                    <div className="mt-1">{labelBadge(lastResult.label)}</div>
+                    {renderScore(lastResult)}
                     <div className="text-xs text-gray-400 mt-1">
                       얼굴: {lockedFaceCount ?? lastResult.metrics.num_faces}명{lockedFaceCount !== null ? ' (고정)' : ''} · {lastResult.latency_ms}ms
                     </div>
@@ -938,10 +1211,7 @@ export default function RealtimeMonitorPage() {
                         <Activity className="w-4 h-4" />
                         <span className="text-xs font-medium">탐지 결과</span>
                       </div>
-                      <div className={clsx('text-2xl font-bold', scoreColor(lastResult.score))}>
-                        {(lastResult.score * 100).toFixed(0)}%
-                      </div>
-                      <div className="mt-1">{labelBadge(lastResult.label)}</div>
+                      {renderScore(lastResult)}
                       <div className="text-xs text-gray-400 mt-1">
                         얼굴: {lockedFaceCount ?? lastResult.metrics.num_faces}명{lockedFaceCount !== null ? ' (고정)' : ''} · {lastResult.latency_ms}ms
                       </div>
@@ -960,7 +1230,7 @@ export default function RealtimeMonitorPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-5">
               <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
                 <Activity className="w-4 h-4 text-blue-500" />
-                탐지 스코어 타임라인
+                탐지 타임라인 (점수 · 주입공격 · 필터)
               </h2>
               <div className="space-y-1 max-h-[300px] overflow-y-auto">
                 {timeline.length > 0 ? (
@@ -969,16 +1239,32 @@ export default function RealtimeMonitorPage() {
                       <span className="text-xs text-gray-400 w-16 shrink-0">
                         {new Date(p.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                       </span>
-                      <div className="flex-1 bg-gray-100 dark:bg-gray-700 rounded-full h-3">
-                        <div
-                          className={clsx('h-3 rounded-full transition-all', scoreBarColor(p.score))}
-                          style={{ width: `${(p.score ?? 0) * 100}%` }}
-                        />
-                      </div>
-                      <span className={clsx('text-xs font-mono w-10 text-right', scoreColor(p.score))}>
-                        {((p.score ?? 0) * 100).toFixed(0)}%
-                      </span>
-                      {labelBadge(p.label)}
+                      {p.score != null ? (
+                        <>
+                          <div className="flex-1 bg-gray-100 dark:bg-gray-700 rounded-full h-3">
+                            <div
+                              className={clsx('h-3 rounded-full transition-all', scoreBarColor(p.score))}
+                              style={{ width: `${p.score * 100}%` }}
+                            />
+                          </div>
+                          <span className={clsx('text-xs font-mono w-10 text-right', scoreColor(p.score))}>
+                            {(p.score * 100).toFixed(0)}%
+                          </span>
+                          {labelBadge(p.verdict ?? p.label ?? 'uncertain')}
+                        </>
+                      ) : (
+                        <span className="flex-1 text-xs text-gray-400">점수 없음</span>
+                      )}
+                      {p.iad && IAD_STATUS[p.iad] && (
+                        <span className={clsx('px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0', IAD_STATUS[p.iad].cls)}>
+                          IAD {IAD_STATUS[p.iad].text}
+                        </span>
+                      )}
+                      {p.beauty && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 shrink-0">
+                          필터 의심
+                        </span>
+                      )}
                       {p.filter && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 shrink-0">
                           {BEAUTY_FILTERS.find(f => f.key === p.filter)?.shortLabel ?? p.filter}

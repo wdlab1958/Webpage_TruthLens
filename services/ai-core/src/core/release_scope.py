@@ -64,7 +64,8 @@ FEATURES: List[Dict[str, Any]] = [
      "reason": "실제 Grad-CAM/어텐션 계산 미구현. 합성 히트맵·분산은 제거되었고 모듈 기여도만 제공."},
     {"id": "realtime_monitor", "title": "실시간 모니터(카메라/스트림)",
      "in_release": False, "phase": "Phase 6", "api_prefixes": ["/ai/realtime/"], "pages": ["/realtime-monitor"],
-     "reason": "WebRTC·주입공격 탐지·실시간 모델 미구현, 정확도 미측정."},
+     "reason": "WebRTC·주입공격탐지(IAD)·챌린지-응답은 구현·시뮬레이션 실측 완료(2026-12-13, docs/REALTIME_MONITOR.md). "
+               "남은 조건: 학습된 실시간 프레임 분류 모델 미설치(점수 미생성), 정상 카메라 오탐률(FPR) 미측정."},
     {"id": "model_distillation", "title": "모델 증류/ONNX·TensorRT 내보내기 화면",
      "in_release": False, "phase": "Phase 3/7", "api_prefixes": ["/ai/distillation/"], "pages": ["/model-distillation"],
      "reason": "실제 학습을 수행하지 않는 추정(projection) 화면."},

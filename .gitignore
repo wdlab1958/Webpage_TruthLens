@@ -38,3 +38,7 @@ logs/admin_db.json
 logs/.bootstrap_token
 # local evaluation outputs (reports that should be kept are copied to docs/eval/ explicitly)
 eval/results/
+
+# realtime monitor: 평가 출력·세션 로그(실측 원본은 로컬 보관)
+services/ai-core/logs/realtime_eval/
+services/ai-core/logs/realtime_sessions/

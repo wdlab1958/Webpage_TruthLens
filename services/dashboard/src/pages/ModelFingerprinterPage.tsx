@@ -18,11 +18,6 @@ import api, { getErrorMessage } from '../services/api';
 import clsx from 'clsx';
 
 /* ── Interfaces ──────────────────────────────────────────── */
-interface ModelScore {
-  model: string;
-  score: number;
-}
-
 interface AttributionResult {
   attributed_model: string;
   confidence: number;
