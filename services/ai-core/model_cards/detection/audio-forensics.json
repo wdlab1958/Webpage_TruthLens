@@ -1,0 +1,76 @@
+{
+ "panel": "audio-forensics",
+ "title": "오디오 포렌식",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {
+  "audio": {
+   "dataset": "garystafford/deepfake-audio-detection (v4)",
+   "license": "CC-BY-4.0",
+   "note": "garystafford/wav2vec2-deepfake-voice-detector 의 학습 데이터 — 해당 모델 수치는 in-distribution"
+  }
+ },
+ "components": [],
+ "separability": {
+  "n": 300,
+  "measurements": {
+   "bandwidth_cutoff_hz": {
+    "heldout_auc": 0.7498,
+    "direction": "높을수록 가짜 쪽",
+    "separation": 0.4996,
+    "real_median": 7609.0,
+    "fake_median": 7953.0
+   },
+   "rolloff99_hz": {
+    "heldout_auc": 0.5047,
+    "direction": "높을수록 가짜 쪽",
+    "separation": 0.0093,
+    "real_median": 1718.5,
+    "fake_median": 1805.0
+   },
+   "spectral_flatness": {
+    "heldout_auc": 0.491,
+    "direction": "낮을수록 가짜 쪽",
+    "separation": 0.018,
+    "real_median": 0.0,
+    "fake_median": 0.0
+   },
+   "noise_floor_db": {
+    "heldout_auc": 0.1354,
+    "direction": "낮을수록 가짜 쪽",
+    "separation": 0.7293,
+    "real_median": -45.6,
+    "fake_median": -62.7
+   },
+   "digital_silence_ratio": {
+    "heldout_auc": 0.8092,
+    "direction": "높을수록 가짜 쪽",
+    "separation": 0.6183,
+    "real_median": 0.0844,
+    "fake_median": 0.1503
+   },
+   "f0_jitter": {
+    "heldout_auc": 0.6552,
+    "direction": "높을수록 가짜 쪽",
+    "separation": 0.3104,
+    "real_median": 0.0272,
+    "fake_median": 0.0315
+   },
+   "f0_std_hz": {
+    "heldout_auc": 0.4748,
+    "direction": "낮을수록 가짜 쪽",
+    "separation": 0.0504,
+    "real_median": 25.15,
+    "fake_median": 23.6
+   }
+  }
+ },
+ "verdict_enabled": false,
+ "verdict_disabled_reason": "측정 전용 패널 — 확률·판정을 만들지 않음",
+ "limitations": [
+  "측정 전용 — 분리도는 참고 정보이며 판정 기준이 아님",
+  "영어 음성·TTS 6종에서만 측정"
+ ]
+}

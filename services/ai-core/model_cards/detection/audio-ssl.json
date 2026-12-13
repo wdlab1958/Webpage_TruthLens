@@ -1,0 +1,205 @@
+{
+ "panel": "audio-ssl",
+ "title": "SSL 음성 딥페이크 탐지",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {
+  "audio": {
+   "dataset": "garystafford/deepfake-audio-detection (v4)",
+   "license": "CC-BY-4.0",
+   "note": "garystafford/wav2vec2-deepfake-voice-detector 의 학습 데이터 — 해당 모델 수치는 in-distribution"
+  }
+ },
+ "components": [
+  {
+   "id": "audio_w2v2_melody",
+   "repo": "MelodyMachine/Deepfake-audio-detection-V2",
+   "revision": "de3cde5a29c4",
+   "license": "Apache-2.0",
+   "arch": "wav2vec2-base",
+   "input": "audio",
+   "installed": true
+  },
+  {
+   "id": "audio_w2v2_mo",
+   "repo": "mo-thecreator/Deepfake-audio-detection",
+   "revision": "e4d9874b4933",
+   "license": "Apache-2.0",
+   "arch": "wav2vec2-base",
+   "input": "audio",
+   "installed": true
+  },
+  {
+   "id": "audio_xlsr_gustking",
+   "repo": "Gustking/wav2vec2-large-xlsr-deepfake-audio-classification",
+   "revision": "f7050b586236",
+   "license": "Apache-2.0",
+   "arch": "wav2vec2-large-xlsr-53",
+   "input": "audio",
+   "installed": true
+  },
+  {
+   "id": "audio_w2v2_gary",
+   "repo": "garystafford/wav2vec2-deepfake-voice-detector",
+   "revision": "c66306024a7e",
+   "license": "Apache-2.0",
+   "arch": "wav2vec2-base",
+   "input": "audio",
+   "installed": true
+  }
+ ],
+ "per_component": {
+  "audio_w2v2_melody": {
+   "tune": {
+    "n": 149,
+    "auc": 0.4557,
+    "eer": 0.5261,
+    "acc_at_0.5": 0.5101
+   },
+   "heldout": {
+    "n": 151,
+    "auc": 0.4406,
+    "eer": 0.5496,
+    "acc_at_0.5": 0.4371
+   },
+   "coverage_input": 1.0
+  },
+  "audio_w2v2_mo": {
+   "tune": {
+    "n": 149,
+    "auc": 0.8506,
+    "eer": 0.2689,
+    "acc_at_0.5": 0.7383
+   },
+   "heldout": {
+    "n": 151,
+    "auc": 0.8392,
+    "eer": 0.2325,
+    "acc_at_0.5": 0.7748
+   },
+   "coverage_input": 1.0
+  },
+  "audio_xlsr_gustking": {
+   "tune": {
+    "n": 149,
+    "auc": 0.8899,
+    "eer": 0.2014,
+    "acc_at_0.5": 0.7785
+   },
+   "heldout": {
+    "n": 151,
+    "auc": 0.8952,
+    "eer": 0.1916,
+    "acc_at_0.5": 0.8013
+   },
+   "coverage_input": 1.0
+  },
+  "audio_w2v2_gary": {
+   "tune": {
+    "n": 149,
+    "auc": 0.9955,
+    "eer": 0.027,
+    "acc_at_0.5": 0.9732
+   },
+   "heldout": {
+    "n": 151,
+    "auc": 0.9998,
+    "eer": 0.0133,
+    "acc_at_0.5": 0.9868
+   },
+   "coverage_input": 1.0
+  }
+ },
+ "ensemble": [
+  "audio_w2v2_mo",
+  "audio_xlsr_gustking"
+ ],
+ "excluded_from_ensemble": [
+  "audio_w2v2_gary"
+ ],
+ "thresholds": {
+  "fake_at": 0.5659,
+  "real_at": 0.0758
+ },
+ "heldout": {
+  "n": 151,
+  "n_real": 70,
+  "n_fake": 81,
+  "auc": 0.8898,
+  "eer": 0.2345,
+  "coverage": 0.7483,
+  "decided_accuracy": 0.8938,
+  "fake_precision": 0.8553,
+  "real_npv": 0.973,
+  "real_fpr": 0.1571,
+  "fake_detect_rate": 0.8025,
+  "fake_missed_as_real": 0.0123
+ },
+ "heldout_by_subset": {
+  "real_speech": {
+   "n": 70,
+   "label": "real",
+   "mean_score": 0.2479,
+   "flagged_fake": 0.1571,
+   "called_real": 0.5143
+  },
+  "tts_el": {
+   "n": 18,
+   "label": "fake",
+   "mean_score": 0.7024,
+   "flagged_fake": 0.6667,
+   "called_real": 0.0
+  },
+  "tts_hg": {
+   "n": 12,
+   "label": "fake",
+   "mean_score": 0.6866,
+   "flagged_fake": 0.75,
+   "called_real": 0.0833
+  },
+  "tts_hu": {
+   "n": 13,
+   "label": "fake",
+   "mean_score": 0.742,
+   "flagged_fake": 0.8462,
+   "called_real": 0.0
+  },
+  "tts_lv": {
+   "n": 17,
+   "label": "fake",
+   "mean_score": 0.7335,
+   "flagged_fake": 0.8235,
+   "called_real": 0.0
+  },
+  "tts_po": {
+   "n": 9,
+   "label": "fake",
+   "mean_score": 0.8149,
+   "flagged_fake": 0.8889,
+   "called_real": 0.0
+  },
+  "tts_sp": {
+   "n": 12,
+   "label": "fake",
+   "mean_score": 0.8502,
+   "flagged_fake": 0.9167,
+   "called_real": 0.0
+  }
+ },
+ "verdict_enabled": false,
+ "verdict_disabled_reason": "held-out 실측 기준 미달: 실제→FAKE 오탐률 0.1571 > 0.1",
+ "acceptance_bar": {
+  "auc": 0.85,
+  "fake_precision": 0.85,
+  "real_fpr": 0.1,
+  "coverage": 0.3
+ },
+ "verdict_rule": "앙상블 점수 ≥ fake_at → FAKE, ≤ real_at → REAL, 사이 → UNCERTAIN",
+ "limitations": [
+  "영어 음성만 평가 — 한국어 음성 미평가",
+  "garystafford 모델은 이 평가 데이터로 학습되어 해당 모델 수치는 in-distribution(과대평가)",
+  "TTS 6종(Polly·ElevenLabs·Kokoro·Hume·Luvvoice·Speechify)만 평가 — 음성 변환(VC)·실시간 클로닝 미평가"
+ ]
+}

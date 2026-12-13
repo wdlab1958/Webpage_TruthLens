@@ -1,0 +1,48 @@
+{
+ "panel": "vocoder-id",
+ "title": "보코더 흔적 측정",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {
+  "audio": {
+   "dataset": "garystafford/deepfake-audio-detection (v4)",
+   "license": "CC-BY-4.0",
+   "note": "garystafford/wav2vec2-deepfake-voice-detector 의 학습 데이터 — 해당 모델 수치는 in-distribution"
+  }
+ },
+ "components": [],
+ "separability": {
+  "n": 300,
+  "measurements": {
+   "high_band_energy_ratio": {
+    "heldout_auc": 0.5057,
+    "direction": "높을수록 가짜 쪽",
+    "separation": 0.0115,
+    "real_median": 0.0031,
+    "fake_median": 0.0027
+   },
+   "spectral_ripple_peak": {
+    "heldout_auc": 0.3347,
+    "direction": "낮을수록 가짜 쪽",
+    "separation": 0.3305,
+    "real_median": 10.2745,
+    "fake_median": 8.3208
+   },
+   "phase_coherence": {
+    "heldout_auc": 0.3508,
+    "direction": "낮을수록 가짜 쪽",
+    "separation": 0.2984,
+    "real_median": 0.4662,
+    "fake_median": 0.4571
+   }
+  }
+ },
+ "verdict_enabled": false,
+ "verdict_disabled_reason": "측정 전용 패널 — 확률·판정을 만들지 않음",
+ "limitations": [
+  "측정 전용 — 보코더 종류 귀속은 하지 않음",
+  "영어 음성·TTS 6종에서만 측정"
+ ]
+}

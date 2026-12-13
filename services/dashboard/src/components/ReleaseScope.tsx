@@ -18,12 +18,13 @@ export const EXCLUDED_PAGES_FALLBACK = [
   '/proactive-defense', '/tgd-attribution',
 ];
 
-/** Panels whose detector model is not installed: they never show numbers, experimental mode or not. */
-export const MODEL_NOT_INSTALLED_PAGES = [
-  '/dm-detection', '/vit-analysis', '/blending-analysis', '/frequency-analysis', '/foundation-models',
-  '/temporal-analysis', '/lip-forensics', '/micro-expression', '/gaze-analysis', '/head-pose',
-  '/audio-forensics', '/audio-ssl', '/vocoder-id', '/three-class',
-];
+/**
+ * Pages blocked client-side because their detector model is not installed.
+ * 2026-12-13: empty — the 14 detection panels are real analysis tools now and report their own install
+ * state from the server (GET /ai/detection/{panel} → state MODEL_NOT_INSTALLED shows the abstention in-page).
+ * They remain excluded from the sellable release (hidden unless experimental), via excludedPages.
+ */
+export const MODEL_NOT_INSTALLED_PAGES: string[] = [];
 
 export interface ReleaseScopeState {
   hiddenPages: string[];

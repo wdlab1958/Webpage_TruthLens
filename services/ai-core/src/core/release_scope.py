@@ -59,9 +59,9 @@ FEATURES: List[Dict[str, Any]] = [
      "pages": ["/dm-detection", "/vit-analysis", "/blending-analysis", "/frequency-analysis", "/foundation-models",
                "/temporal-analysis", "/lip-forensics", "/micro-expression", "/gaze-analysis", "/head-pose",
                "/audio-forensics", "/audio-ssl", "/vocoder-id", "/three-class"],
-     "reason": "공개 사전학습 모델(고정 리비전) 5종 패널 + 측정 전용 9종 구현·공개 데이터 실측 완료(2026-12-13, "
-               "docs/DETECTION_PANELS.md). 남은 조건: 얼굴 딥페이크·3-Class 실측 성능 미달(판정 꺼짐), "
-               "판정 융합(VerdictV2) 미연결, 한국어 음성·최신 생성모델 미평가."},
+     "reason": "14종 구현·공개 데이터 실측 완료(2026-12-13, docs/DETECTION_PANELS.md). 판정 허용은 DM 생성 탐지 1종"
+               "(held-out AUC 0.895, 실제→FAKE 오탐 5.3%). 얼굴 딥페이크(AUC 0.54)·3-Class·UnivFD(0.757)·음성(오탐 15.7%)은 "
+               "기준 미달로 점수만, 신호 9종은 측정 전용. 판정 융합(VerdictV2) 미연결, 한국어 음성·최신 생성모델 미평가."},
     {"id": "xai_deep_dive", "title": "XAI 심층 분석(Grad-CAM 히트맵, Bayesian 불확실성)",
      "in_release": False, "phase": "Phase 4", "api_prefixes": ["/ai/xai/"], "pages": ["/xai-deep-dive"],
      "reason": "실제 Grad-CAM/어텐션 계산 미구현. 합성 히트맵·분산은 제거되었고 모듈 기여도만 제공."},

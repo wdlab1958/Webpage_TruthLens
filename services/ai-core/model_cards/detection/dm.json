@@ -1,0 +1,146 @@
+{
+ "panel": "dm",
+ "title": "확산모델(DM) 생성 이미지 탐지",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {
+  "commons": {
+   "source": "Wikimedia Commons Category:Quality_images (JPEG, taken before 2020)"
+  },
+  "dff": {
+   "dataset": "OpenRL/DeepFakeFace",
+   "license": "OpenRAIL",
+   "parts": {
+    "wiki": "real (IMDB-WIKI)",
+    "insight": "face swap (InsightFace)",
+    "inpainting": "face inpainting (SD inpainting)",
+    "text2img": "fully synthetic (SD text2img)"
+   }
+  },
+  "ddb": {
+   "dataset": "poloclub/diffusiondb images/part-000001",
+   "license": "CC0-1.0",
+   "generator": "Stable Diffusion 1.x"
+  }
+ },
+ "components": [
+  {
+   "id": "aigen_swin_umm",
+   "repo": "umm-maybe/AI-image-detector",
+   "revision": "c7e223baf11b",
+   "license": "CC-BY-4.0",
+   "arch": "Swin-B",
+   "input": "full",
+   "installed": true
+  },
+  {
+   "id": "aigen_swinv2_hs",
+   "repo": "haywoodsloan/ai-image-detector-deploy",
+   "revision": "4ae1822603cb",
+   "license": "Apache-2.0",
+   "arch": "SwinV2",
+   "input": "full",
+   "installed": true
+  }
+ ],
+ "per_component": {
+  "aigen_swin_umm": {
+   "tune": {
+    "n": 448,
+    "auc": 0.7081,
+    "eer": 0.3571,
+    "acc_at_0.5": 0.6496
+   },
+   "heldout": {
+    "n": 452,
+    "auc": 0.7042,
+    "eer": 0.3319,
+    "acc_at_0.5": 0.6571
+   },
+   "coverage_input": 1.0
+  },
+  "aigen_swinv2_hs": {
+   "tune": {
+    "n": 448,
+    "auc": 0.9381,
+    "eer": 0.1406,
+    "acc_at_0.5": 0.8571
+   },
+   "heldout": {
+    "n": 452,
+    "auc": 0.9184,
+    "eer": 0.1637,
+    "acc_at_0.5": 0.8296
+   },
+   "coverage_input": 1.0
+  }
+ },
+ "ensemble": [
+  "aigen_swin_umm",
+  "aigen_swinv2_hs"
+ ],
+ "excluded_from_ensemble": [],
+ "thresholds": {
+  "fake_at": 0.4257,
+  "real_at": 0.1275
+ },
+ "heldout": {
+  "n": 452,
+  "n_real": 226,
+  "n_fake": 226,
+  "auc": 0.8952,
+  "eer": 0.1925,
+  "coverage": 0.7345,
+  "decided_accuracy": 0.9036,
+  "fake_precision": 0.9341,
+  "real_npv": 0.8667,
+  "real_fpr": 0.0531,
+  "fake_detect_rate": 0.7522,
+  "fake_missed_as_real": 0.0885
+ },
+ "heldout_by_subset": {
+  "commons_photo": {
+   "n": 149,
+   "label": "real",
+   "mean_score": 0.1094,
+   "flagged_fake": 0.0336,
+   "called_real": 0.7315
+  },
+  "dff_text2img": {
+   "n": 83,
+   "label": "fake",
+   "mean_score": 0.4616,
+   "flagged_fake": 0.5422,
+   "called_real": 0.1325
+  },
+  "dff_wiki_real": {
+   "n": 77,
+   "label": "real",
+   "mean_score": 0.2341,
+   "flagged_fake": 0.0909,
+   "called_real": 0.2727
+  },
+  "diffusiondb_sd1": {
+   "n": 143,
+   "label": "fake",
+   "mean_score": 0.6722,
+   "flagged_fake": 0.8741,
+   "called_real": 0.0629
+  }
+ },
+ "verdict_enabled": true,
+ "verdict_disabled_reason": null,
+ "acceptance_bar": {
+  "auc": 0.85,
+  "fake_precision": 0.85,
+  "real_fpr": 0.1,
+  "coverage": 0.3
+ },
+ "verdict_rule": "앙상블 점수 ≥ fake_at → FAKE, ≤ real_at → REAL, 사이 → UNCERTAIN",
+ "limitations": [
+  "생성 이미지는 Stable Diffusion 1.x 계열(DiffusionDB, DeepFakeFace text2img)만 평가 — SDXL·Flux·Midjourney·GPT 이미지 등은 미평가",
+  "모든 이미지를 512 크롭 + JPEG q90 로 맞춘 조건의 수치 — SNS 재압축·리사이즈 조건은 미평가"
+ ]
+}

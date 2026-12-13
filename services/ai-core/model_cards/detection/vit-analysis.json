@@ -5,7 +5,18 @@
  "evaluated_at": "2026-12-13",
  "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
  "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
- "dataset": {},
+ "dataset": {
+  "dff": {
+   "dataset": "OpenRL/DeepFakeFace",
+   "license": "OpenRAIL",
+   "parts": {
+    "wiki": "real (IMDB-WIKI)",
+    "insight": "face swap (InsightFace)",
+    "inpainting": "face inpainting (SD inpainting)",
+    "text2img": "fully synthetic (SD text2img)"
+   }
+  }
+ },
  "components": [
   {
    "id": "deepfake_vit_v2",

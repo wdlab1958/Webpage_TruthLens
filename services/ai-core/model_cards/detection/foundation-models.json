@@ -1,0 +1,103 @@
+{
+ "panel": "foundation-models",
+ "title": "파운데이션 모델(UnivFD) 탐지",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {
+  "commons": {
+   "source": "Wikimedia Commons Category:Quality_images (JPEG, taken before 2020)"
+  },
+  "dff": {
+   "dataset": "OpenRL/DeepFakeFace",
+   "license": "OpenRAIL",
+   "parts": {
+    "wiki": "real (IMDB-WIKI)",
+    "insight": "face swap (InsightFace)",
+    "inpainting": "face inpainting (SD inpainting)",
+    "text2img": "fully synthetic (SD text2img)"
+   }
+  },
+  "ddb": {
+   "dataset": "poloclub/diffusiondb images/part-000001",
+   "license": "CC0-1.0",
+   "generator": "Stable Diffusion 1.x"
+  }
+ },
+ "components": [
+  {
+   "id": "univfd_clip_l14",
+   "repo": "openai/clip-vit-large-patch14",
+   "revision": "32bd64288804",
+   "license": "MIT (CLIP) + MIT (UnivFD 선형 헤드, Ojha et al. CVPR 2023)",
+   "arch": "CLIP ViT-L/14 고정 특징 + 선형 분류기",
+   "input": "full",
+   "installed": true
+  }
+ ],
+ "per_component": {
+  "univfd_clip_l14": {
+   "tune": {
+    "n": 448,
+    "auc": 0.7854,
+    "eer": 0.2723,
+    "acc_at_0.5": 0.5513
+   },
+   "heldout": {
+    "n": 452,
+    "auc": 0.757,
+    "eer": 0.292,
+    "acc_at_0.5": 0.5265
+   },
+   "coverage_input": 1.0
+  }
+ },
+ "ensemble": [
+  "univfd_clip_l14"
+ ],
+ "excluded_from_ensemble": [],
+ "thresholds": null,
+ "heldout": {
+  "n": 452,
+  "n_real": 226,
+  "n_fake": 226,
+  "auc": 0.757,
+  "eer": 0.292
+ },
+ "heldout_by_subset": {
+  "commons_photo": {
+   "n": 149,
+   "label": "real",
+   "mean_score": 0.0393
+  },
+  "dff_text2img": {
+   "n": 83,
+   "label": "fake",
+   "mean_score": 0.0569
+  },
+  "dff_wiki_real": {
+   "n": 77,
+   "label": "real",
+   "mean_score": 0.0048
+  },
+  "diffusiondb_sd1": {
+   "n": 143,
+   "label": "fake",
+   "mean_score": 0.1358
+  }
+ },
+ "verdict_enabled": false,
+ "verdict_disabled_reason": "tune 분할에서 정밀도 0.90 을 만족하는 임계값을 찾지 못함",
+ "acceptance_bar": {
+  "auc": 0.85,
+  "fake_precision": 0.85,
+  "real_fpr": 0.1,
+  "coverage": 0.3
+ },
+ "verdict_rule": "앙상블 점수 ≥ fake_at → FAKE, ≤ real_at → REAL, 사이 → UNCERTAIN",
+ "limitations": [
+  "UnivFD 선형 헤드는 ProGAN 학습 — 확산모델 일반화는 원 논문에서도 제한적",
+  "평가 조건은 dm 패널과 동일"
+ ]
+}
