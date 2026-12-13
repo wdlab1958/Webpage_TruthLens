@@ -42,3 +42,6 @@ eval/results/
 # realtime monitor: 평가 출력·세션 로그(실측 원본은 로컬 보관)
 services/ai-core/logs/realtime_eval/
 services/ai-core/logs/realtime_sessions/
+
+# detection panel analysis results (runtime data, 2026-12-13)
+logs/panel_results/

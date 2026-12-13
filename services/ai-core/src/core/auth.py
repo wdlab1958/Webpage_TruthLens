@@ -320,7 +320,7 @@ PERMISSION_RULES: List[Tuple[Tuple[str, ...], re.Pattern, str]] = [
     (("POST",), _R(r"^/ai/mc-fusion/simulate$"), "ANALYST"),
     (("POST",), _R(r"^/ai/agents/benchmark$"), "ANALYST"),
     (("POST",), _R(r"^/ai/multi-agent/rag/query$"), "ANALYST"),
-    (("POST",), _R(r"^/ai/detection/vocoder-id/analyze$"), "ANALYST"),
+    (("POST",), _R(r"^/ai/detection/[a-z0-9-]+/analyze$"), "ANALYST"),
     (("POST",), _R(r"^/ai/defense/protect$"), "ANALYST"),
 
     # --- data retention / deletion (ADMIN) ---

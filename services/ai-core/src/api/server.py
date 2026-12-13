@@ -72,7 +72,7 @@ from core.ollama_client import get_ollama_manager
 from core.inference_client import get_inference_provider, get_current_engine, switch_inference_engine
 from core import auth as _auth
 from core.media_validator import validate_media_file, InvalidMediaError
-from core.module_registry import run_self_test as _module_self_test, demo_panel as _demo_panel, demo_panel_mode as _demo_panel_mode
+from core.module_registry import run_self_test as _module_self_test, demo_panel_mode as _demo_panel_mode
 from core import result_cache as _result_cache
 from core.versioning import PIPELINE_VERSION, config_hash as _config_hash
 from core.version import __version__ as PRODUCT_VERSION
@@ -1200,6 +1200,12 @@ def _run_retention_purge() -> dict:
                                    cache_purge=_result_cache.purge, storage_purge=_storage_purge_fn())
     if rep.get("history_removed"):
         _save_history(_analysis_history)
+    try:  # 2026-12-13: detection panel results follow the history retention period
+        from detectors.panels import runner as _pr
+        days = _retention.history_retention_days()
+        rep["panel_results_removed"] = _pr.purge_older_than(days) if days > 0 else 0
+    except Exception as e:  # noqa: BLE001
+        rep["panel_results_error"] = str(e)[:200]
     _last_retention_report = rep
     return rep
 
@@ -2793,7 +2799,19 @@ async def health_models(force: bool = False):
         "vlm": _vlm_capability,
         "abstain_message": _model_inventory.ABSTAIN_MESSAGE_KO,
         **inv,
+        # 2026-12-13: 개별 탐지 패널 14종 — 공개 사전학습 모델(고정 리비전) / 측정 전용. 판정 융합 미연결.
+        "detection_panels": _panel_summary(),
     }
+
+
+def _panel_summary() -> list:
+    try:
+        from detectors.panels import runner as _pr
+        return [{k: st[k] for k in ("panel", "kind", "state", "missing")}
+                | {"verdict_enabled": bool((st.get("model_card") or {}).get("verdict_enabled"))}
+                for st in (_pr.panel_status(p) for p in _pr.PANELS)]
+    except Exception as e:  # noqa: BLE001
+        return [{"error": str(e)[:200]}]
 
 
 @app.get("/release/scope")
@@ -3686,42 +3704,6 @@ async def verify_audit_chain(
 # ============================================================================
 
 
-@app.get("/ai/detection/dm")
-@_demo_panel("/ai/detection/dm")
-async def get_dm_detection_results():
-    """DM 탐지 센터 — Diffusion Model 탐지 결과 목록"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/dm/{job_id}")
-@_demo_panel("/ai/detection/dm")
-async def get_dm_detection_detail(job_id: str):
-    """DM 탐지 상세 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/audio-forensics")
-@_demo_panel("/ai/detection/audio-forensics")
-async def get_audio_forensics_results():
-    """오디오 포렌식 결과 목록"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/audio-forensics/{job_id}")
-@_demo_panel("/ai/detection/audio-forensics")
-async def get_audio_forensics_detail(job_id: str):
-    """오디오 포렌식 상세 — v4.4.1: mock 데이터 제거, 미분석 상태 반환"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
 def _build_xai_analysis(job_id: str, result: dict, created_at: str = None) -> dict:
     """Build XAI analysis object from a completed detection result."""
     fusion = result.get("fusion_scores", {})
@@ -3893,6 +3875,12 @@ async def get_xai_bayesian(job_id: str):
 from api.realtime_routes import router as _realtime_router  # noqa: E402
 
 app.include_router(_realtime_router)
+
+# ── 개별 탐지 패널 14종 (/ai/detection/*) — 공개 사전학습 모델 + 측정 전용 신호 (detectors/panels/) ──
+from api.panel_routes import router as _panel_router, configure as _panel_configure  # noqa: E402
+
+_panel_configure(UPLOAD_DIR, UPLOAD_MAX_SIZE, _reject_invalid_media)
+app.include_router(_panel_router)
 
 
 # ── Module #39: Model Fingerprinter API ──────────────────────────────
@@ -4624,24 +4612,6 @@ async def search_fingerprint_api(file: UploadFile = File(...)):
         return {"query_filename": file.filename, "matches": [], "total_matches": 0}
 
 
-@app.get("/ai/detection/three-class")
-@_demo_panel("/ai/detection/three-class")
-async def get_three_class_results():
-    """3-Class 분류 결과 — 분석 이력 기반 REAL/FAKE/ANTI_FORENSIC 통계"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/three-class/{job_id}")
-@_demo_panel("/ai/detection/three-class")
-async def get_three_class_detail(job_id: str):
-    """3-Class 상세 — 개별 분석의 3분류 확률"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
 @app.post("/ai/defense/protect")
 async def protect_image(
     file: UploadFile = File(...),
@@ -5313,156 +5283,6 @@ async def get_ontology_violations():
 # ============================================================================
 # Rev 3.0 — 개별 탐지기 전용 API 엔드포인트
 # ============================================================================
-
-
-@app.get("/ai/detection/vit-analysis")
-@_demo_panel("/ai/detection/vit-analysis")
-async def get_vit_analysis_results():
-    """ViT 분석 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/blending-analysis")
-@_demo_panel("/ai/detection/blending-analysis")
-async def get_blending_analysis_results():
-    """블렌딩 경계 분석 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/frequency-analysis")
-@_demo_panel("/ai/detection/frequency-analysis")
-async def get_frequency_analysis_results():
-    """주파수 도메인 분석 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/foundation-models")
-@_demo_panel("/ai/detection/foundation-models")
-async def get_foundation_models_results():
-    """Foundation Model 적응 탐지 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/temporal-analysis")
-@_demo_panel("/ai/detection/temporal-analysis")
-async def get_temporal_analysis_results():
-    """시간 도메인 분석 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/lip-forensics")
-@_demo_panel("/ai/detection/lip-forensics")
-async def get_lip_forensics_results():
-    """립싱크 포렌식 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/micro-expression")
-@_demo_panel("/ai/detection/micro-expression")
-async def get_micro_expression_results():
-    """미세 표정 분석 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/gaze-analysis")
-@_demo_panel("/ai/detection/gaze-analysis")
-async def get_gaze_analysis_results():
-    """양안 불일치 분석 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/head-pose")
-@_demo_panel("/ai/detection/head-pose")
-async def get_head_pose_results():
-    """머리 포즈 역학 분석 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/audio-ssl")
-@_demo_panel("/ai/detection/audio-ssl")
-async def get_audio_ssl_results():
-    """SSL 기반 음성 탐지 결과"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.get("/ai/detection/vocoder-id")
-@_demo_panel("/ai/detection/vocoder-id")
-async def get_vocoder_id_results():
-    """보코더 핑거프린트 식별 결과 — 분석 이력 기반 + 오디오 추출 시도"""
-    # 2026-11-26: the hash-derived synthetic body was removed. The decorator answers with the
-    # explicit abstention ("모델 미설치 — 판정 불가"); this function is never called.
-    raise HTTPException(status_code=501, detail="not implemented")  # pragma: no cover
-
-
-@app.post("/ai/detection/vocoder-id/analyze")
-@_demo_panel("/ai/detection/vocoder-id")
-async def analyze_vocoder_from_file(file: UploadFile = File(...)):
-    """파일 업로드 → 보코더 핑거프린트 실시간 분석"""
-    import cv2 as _cv2
-
-    tmp_path = UPLOAD_DIR / f"voc_{uuid.uuid4().hex[:8]}_{file.filename}"
-    content = await file.read()
-    with open(tmp_path, "wb") as f:
-        f.write(content)
-
-    try:
-        # Try to extract audio
-        waveform = None
-        sr = 16000
-        try:
-            import librosa
-            waveform, sr = librosa.load(str(tmp_path), sr=16000)
-        except Exception as e:
-            # Try ffmpeg fallback
-            import subprocess
-            wav_path = tmp_path.with_suffix('.wav')
-            subprocess.run(['ffmpeg', '-i', str(tmp_path), '-ar', '16000', '-ac', '1',
-                          str(wav_path), '-y'], capture_output=True, timeout=30)
-            if wav_path.exists():
-                try:
-                    import librosa
-                    waveform, sr = librosa.load(str(wav_path), sr=16000)
-                except Exception:
-                    pass
-                wav_path.unlink(missing_ok=True)
-
-        if waveform is None or len(waveform) < sr:  # less than 1 second
-            tmp_path.unlink(missing_ok=True)
-            return {"status": "no_audio", "filename": file.filename,
-                    "message": "오디오 트랙이 없거나 너무 짧습니다 (최소 1초 필요)."}
-
-        # Run actual vocoder detector
-        from detectors.vocoder_fingerprint_detector import VocoderFingerprintDetector
-        detector = VocoderFingerprintDetector()
-        result = await detector.analyze(waveform=waveform, sample_rate=sr)
-
-        tmp_path.unlink(missing_ok=True)
-        return {"status": "analyzed", "filename": file.filename, "result": result}
-
-    except Exception as e:
-        tmp_path.unlink(missing_ok=True)
-        logger.error(f"Vocoder analysis failed: {e}")
-        return {"status": "error", "filename": file.filename, "error": str(e)}
 
 
 def _detect_file_type(content_type: str) -> str:

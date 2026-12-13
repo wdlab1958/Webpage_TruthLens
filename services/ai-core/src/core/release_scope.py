@@ -8,7 +8,8 @@ core/release_scope.py — 판매 릴리스 범위 게이트 (2026-11-26, 상용�
   TRUTHLENS_ENABLE_EXPERIMENTAL=1   개발·시연용으로 제외 기능을 연다 (기동 시와 요청마다 경고 로그,
                                     응답 헤더 X-TruthLens-Experimental: true). 운영 배포에서는 설정 금지.
 
-주의: `/ai/detection/*` 패널은 experimental 을 켜도 점수를 만들지 않는다 — 항상 "모델 미설치 — 판정 불가".
+주의: `/ai/detection/*` 패널(2026-12-13)은 experimental 에서 공개 사전학습 모델 점수·신호 측정값을 낸다.
+     판정(REAL/FAKE)은 모델 카드(model_cards/detection)의 held-out 실측이 기준을 넘을 때만 낸다.
 상세 설명은 docs/RELEASE_SCOPE.md.
 """
 from __future__ import annotations
@@ -58,7 +59,9 @@ FEATURES: List[Dict[str, Any]] = [
      "pages": ["/dm-detection", "/vit-analysis", "/blending-analysis", "/frequency-analysis", "/foundation-models",
                "/temporal-analysis", "/lip-forensics", "/micro-expression", "/gaze-analysis", "/head-pose",
                "/audio-forensics", "/audio-ssl", "/vocoder-id", "/three-class"],
-     "reason": "학습된 탐지 체크포인트 미설치·판정 경로 미연결. experimental 을 켜도 '모델 미설치 — 판정 불가'만 반환."},
+     "reason": "공개 사전학습 모델(고정 리비전) 5종 패널 + 측정 전용 9종 구현·공개 데이터 실측 완료(2026-12-13, "
+               "docs/DETECTION_PANELS.md). 남은 조건: 얼굴 딥페이크·3-Class 실측 성능 미달(판정 꺼짐), "
+               "판정 융합(VerdictV2) 미연결, 한국어 음성·최신 생성모델 미평가."},
     {"id": "xai_deep_dive", "title": "XAI 심층 분석(Grad-CAM 히트맵, Bayesian 불확실성)",
      "in_release": False, "phase": "Phase 4", "api_prefixes": ["/ai/xai/"], "pages": ["/xai-deep-dive"],
      "reason": "실제 Grad-CAM/어텐션 계산 미구현. 합성 히트맵·분산은 제거되었고 모듈 기여도만 제공."},

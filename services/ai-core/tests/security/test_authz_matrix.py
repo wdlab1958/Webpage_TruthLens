@@ -46,7 +46,8 @@ def _protected_routes():
 
 
 PROTECTED = _protected_routes()
-assert len(PROTECTED) >= 140, f"route discovery returned only {len(PROTECTED)} routes"
+# 2026-12-13: 18 per-panel /ai/detection routes were consolidated into 4 parameterised ones (api/panel_routes.py)
+assert len(PROTECTED) >= 130, f"route discovery returned only {len(PROTECTED)} routes"
 
 
 def _req(method, path, token=None, api_key=None):

@@ -1,0 +1,105 @@
+{
+ "panel": "vit-analysis",
+ "title": "ViT 얼굴 딥페이크 분석",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {},
+ "components": [
+  {
+   "id": "deepfake_vit_v2",
+   "repo": "prithivMLmods/Deep-Fake-Detector-v2-Model",
+   "revision": "3a99ae26f52c",
+   "license": "Apache-2.0",
+   "arch": "ViT-B/16 (google/vit-base-patch16-224-in21k 미세조정)",
+   "input": "face",
+   "installed": true
+  },
+  {
+   "id": "deepfake_vit_dima",
+   "repo": "dima806/deepfake_vs_real_image_detection",
+   "revision": "29e4cf9efc54",
+   "license": "Apache-2.0",
+   "arch": "ViT-B/16",
+   "input": "face",
+   "installed": true
+  }
+ ],
+ "per_component": {
+  "deepfake_vit_v2": {
+   "tune": {
+    "n": 169,
+    "auc": 0.4812,
+    "eer": 0.4977,
+    "acc_at_0.5": 0.4615
+   },
+   "heldout": {
+    "n": 177,
+    "auc": 0.5613,
+    "eer": 0.4928,
+    "acc_at_0.5": 0.4746
+   },
+   "coverage_input": 0.7689
+  },
+  "deepfake_vit_dima": {
+   "tune": {
+    "n": 169,
+    "auc": 0.5564,
+    "eer": 0.401,
+    "acc_at_0.5": 0.6095
+   },
+   "heldout": {
+    "n": 177,
+    "auc": 0.4776,
+    "eer": 0.5194,
+    "acc_at_0.5": 0.6215
+   },
+   "coverage_input": 0.7689
+  }
+ },
+ "ensemble": [
+  "deepfake_vit_v2",
+  "deepfake_vit_dima"
+ ],
+ "excluded_from_ensemble": [],
+ "thresholds": null,
+ "heldout": {
+  "n": 177,
+  "n_real": 54,
+  "n_fake": 123,
+  "auc": 0.5437,
+  "eer": 0.4754
+ },
+ "heldout_by_subset": {
+  "dff_inpainting": {
+   "n": 55,
+   "label": "fake",
+   "mean_score": 0.6293
+  },
+  "dff_insight_swap": {
+   "n": 68,
+   "label": "fake",
+   "mean_score": 0.5522
+  },
+  "dff_wiki_real": {
+   "n": 54,
+   "label": "real",
+   "mean_score": 0.5566
+  }
+ },
+ "verdict_enabled": false,
+ "verdict_disabled_reason": "tune 분할에서 정밀도 0.90 을 만족하는 임계값을 찾지 못함",
+ "acceptance_bar": {
+  "auc": 0.85,
+  "fake_precision": 0.85,
+  "real_fpr": 0.1,
+  "coverage": 0.3
+ },
+ "verdict_rule": "앙상블 점수 ≥ fake_at → FAKE, ≤ real_at → REAL, 사이 → UNCERTAIN",
+ "limitations": [
+  "DeepFakeFace(얼굴 교체·인페인팅, SD 기반) 한 종류의 조작만 평가 — FaceForensics++/Celeb-DF/DFDC 계열 미평가",
+  "얼굴을 찾지 못한 이미지는 점수 없음(커버리지 참조)",
+  "영상은 프레임 8장 평균이며 영상 단위 실측은 아님"
+ ]
+}

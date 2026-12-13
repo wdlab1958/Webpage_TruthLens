@@ -45,6 +45,7 @@ os.environ["TRUTHLENS_HISTORY_PATH"] = _TMP_HISTORY
 os.environ["UPLOAD_DIR"] = os.path.join(_TMP_ADMIN_DIR, "uploads")
 os.environ["PDF_REPORT_DIR"] = os.path.join(_TMP_ADMIN_DIR, "pdf-reports")
 os.environ["LOCAL_STORAGE_PATH"] = os.path.join(_TMP_ADMIN_DIR, "storage")
+os.environ["TRUTHLENS_PANEL_RESULTS_DIR"] = os.path.join(_TMP_ADMIN_DIR, "panel_results")  # detection panels
 os.environ["TRUTHLENS_ADAG_DATA_DIR"] = os.path.join(_TMP_ADMIN_DIR, "adag")   # traces / results / attack outputs
 for _k in ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD", "DATABASE_URL"):
     os.environ.pop(_k, None)   # never talk to a live object store / database from unit tests

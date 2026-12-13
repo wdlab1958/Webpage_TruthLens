@@ -1,0 +1,63 @@
+{
+ "panel": "head-pose",
+ "title": "머리 자세 역학",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {},
+ "components": [],
+ "real_baseline": {
+  "n_clips": 23,
+  "source": "Wikimedia Commons 공개 인물 발화 영상 구간 (realtime_src/segments, 실제 영상만)",
+  "measurements": {
+   "face_coverage": {
+    "p5": 1.0,
+    "p50": 1.0,
+    "p95": 1.0,
+    "n": 23
+   },
+   "yaw_range": {
+    "p5": 0.7501,
+    "p50": 4.0446,
+    "p95": 15.6083,
+    "n": 23
+   },
+   "pitch_range": {
+    "p5": 1.681,
+    "p50": 8.6231,
+    "p95": 19.3639,
+    "n": 23
+   },
+   "roll_range": {
+    "p5": 0.4851,
+    "p50": 4.8499,
+    "p95": 18.9644,
+    "n": 23
+   },
+   "mean_angular_speed": {
+    "p5": 1.991,
+    "p50": 13.5828,
+    "p95": 19.0973,
+    "n": 23
+   },
+   "p95_angular_accel": {
+    "p5": 73.8246,
+    "p50": 321.0854,
+    "p95": 522.054,
+    "n": 23
+   },
+   "jitter_deg": {
+    "p5": 0.1633,
+    "p50": 0.8344,
+    "p95": 1.3785,
+    "n": 23
+   }
+  }
+ },
+ "verdict_enabled": false,
+ "verdict_disabled_reason": "측정 전용 패널 — 확률·판정을 만들지 않음 (공개 가짜 영상 비교 데이터 없음)",
+ "limitations": [
+  "측정 전용 — 실제 영상 기준 범위만 제공(가짜 영상 비교 없음)"
+ ]
+}

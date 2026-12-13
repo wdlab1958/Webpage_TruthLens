@@ -74,9 +74,10 @@ def test_experimental_flag_opens_and_labels(monkeypatch):
     monkeypatch.setenv("TRUTHLENS_ENABLE_EXPERIMENTAL", "1")
     r = client.get("/ai/distillation/status")
     assert r.status_code == 200 and r.headers["x-truthlens-experimental"] == "true"
-    # detection panels never produce numbers, experimental or not
+    # detection panels (2026-12-13): real analysis tools, opened only by the experimental flag
     r = client.get("/ai/detection/vit-analysis")
-    assert r.status_code == 200 and r.json()["status"] == "MODEL_NOT_INSTALLED"
+    assert r.status_code == 200 and r.headers["x-truthlens-experimental"] == "true"
+    assert r.json()["state"] in ("MODEL_NOT_INSTALLED", "SCORE_ONLY", "READY")
 
 
 def test_scope_document(default_config, monkeypatch):

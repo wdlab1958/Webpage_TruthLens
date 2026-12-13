@@ -22,15 +22,6 @@ from core import module_registry as reg  # noqa: E402
 
 client = TestClient(app)
 
-PANEL_ENDPOINTS = [
-    "/ai/detection/dm", "/ai/detection/dm/job-1",
-    "/ai/detection/audio-forensics", "/ai/detection/audio-forensics/job-1",
-    "/ai/detection/three-class", "/ai/detection/three-class/job-1",
-    "/ai/detection/vit-analysis", "/ai/detection/blending-analysis", "/ai/detection/frequency-analysis",
-    "/ai/detection/foundation-models", "/ai/detection/temporal-analysis", "/ai/detection/lip-forensics",
-    "/ai/detection/micro-expression", "/ai/detection/gaze-analysis", "/ai/detection/head-pose",
-    "/ai/detection/audio-ssl", "/ai/detection/vocoder-id",
-]
 
 
 def _numbers(obj, path=""):
@@ -61,41 +52,8 @@ def history_with_entries(monkeypatch):
     return entries
 
 
-@pytest.mark.parametrize("mode", [None, "badge", "abstain", "garbage"])
-@pytest.mark.parametrize("path", PANEL_ENDPOINTS)
-def test_panels_abstain_and_carry_no_score(path, mode, monkeypatch, history_with_entries):
-    if mode is None:
-        monkeypatch.delenv("TRUTHLENS_DEMO_PANELS", raising=False)
-    else:
-        monkeypatch.setenv("TRUTHLENS_DEMO_PANELS", mode)     # "badge" used to enable synthetic numbers
-    r = client.get(path)
-    assert r.status_code == 200, r.text
-    d = r.json()
-    assert d["status"] == "MODEL_NOT_INSTALLED" and d["abstain"] is True and d["verdict"] is None
-    assert d["message"] == "모델 미설치 — 판정 불가"
-    assert d["results"] == [] and d["total"] == 0 and d["summary"] is None
-    assert d["demo"] is False and d["implemented"] is False and d["data_source"] == "NONE"
-    # the only numbers allowed in the body are identifiers / counters — never a score
-    allowed = ("total", "module_ids", "modules")
-    leaked = [(p, v) for p, v in _numbers(d) if not any(a in p for a in allowed)]
-    assert leaked == [], f"{path} leaked numeric values: {leaked[:5]}"
-    text = json.dumps(d, ensure_ascii=False)
-    for key in ("_score", "probab", "heatmap", "fingerprint_vector", "class_probabilities", "confidence"):
-        assert key not in text, f"{path} still exposes '{key}'"
-
-
-def test_panels_off_mode_is_501_with_the_same_abstention(monkeypatch):
-    monkeypatch.setenv("TRUTHLENS_DEMO_PANELS", "off")
-    r = client.get("/ai/detection/vit-analysis")
-    assert r.status_code == 501
-    assert r.json()["message"]["status"] == "MODEL_NOT_INSTALLED"
-
-
-def test_vocoder_upload_analysis_does_not_run_an_untrained_classifier(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "UPLOAD_DIR", tmp_path)
-    r = client.post("/ai/detection/vocoder-id/analyze", files={"file": ("a.wav", b"RIFF....WAVEfmt ", "audio/wav")})
-    assert r.status_code == 200 and r.json()["status"] == "MODEL_NOT_INSTALLED"
-    assert list(tmp_path.iterdir()) == [], "nothing may be written for an abstained request"
+# 2026-12-13: the `/ai/detection/*` panels are real analysis tools now (detectors/panels/). Their contract —
+# no score without an actual analysis, no verdict without a measured model card — is in test_detection_panels.py.
 
 
 def test_synthetic_score_code_is_gone_from_the_server_source():

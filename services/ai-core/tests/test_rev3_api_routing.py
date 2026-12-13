@@ -46,15 +46,9 @@ class TestDMDetection:
         assert "total" in data
 
     def test_dm_detail(self):
-        # 2026-11-26: the fixed synthetic detail (dire 0.78 / sedid 0.72 / heatmap) was removed —
-        # the panel abstains explicitly instead of returning any score.
+        # 2026-12-13: panels return only stored analysis results — an unknown id is 404, never a score.
         r = client.get("/ai/detection/dm/test-job-123")
-        assert r.status_code == 200
-        data = r.json()
-        assert data["status"] == "MODEL_NOT_INSTALLED" and data["abstain"] is True
-        assert data["job_id"] == "test-job-123"
-        for fabricated in ("dire", "sedid", "diffusion_fake", "heatmap"):
-            assert fabricated not in data
+        assert r.status_code == 404
 
 
 # ============================================================================
@@ -70,11 +64,7 @@ class TestAudioForensics:
 
     def test_audio_detail(self):
         r = client.get("/ai/detection/audio-forensics/test-job-456")
-        assert r.status_code == 200
-        data = r.json()
-        assert data["status"] == "MODEL_NOT_INSTALLED" and data["message"] == "모델 미설치 — 판정 불가"
-        for fabricated in ("ssl_scores", "e2e_scores", "vocoder"):
-            assert fabricated not in data
+        assert r.status_code == 404
 
 
 # ============================================================================
@@ -222,15 +212,13 @@ class TestThreeClass:
         r = client.get("/ai/detection/three-class")
         assert r.status_code == 200
         data = r.json()
-        assert data["status"] == "MODEL_NOT_INSTALLED" and data["results"] == []
-        assert "classes" not in data and data["summary"] is None
+        assert data["kind"] == "composite" and data["state"] in ("MODEL_NOT_INSTALLED", "SCORE_ONLY", "READY")
+        assert all(row.get("probs") is None or set(row["probs"]) == {"real", "manipulated", "synthetic"}
+                   for row in data["results"])
 
     def test_three_class_detail(self):
         r = client.get("/ai/detection/three-class/test-job")
-        assert r.status_code == 200
-        data = r.json()
-        assert data["status"] == "MODEL_NOT_INSTALLED"
-        assert "class_probabilities" not in data and "predicted_class" not in data
+        assert r.status_code == 404
 
 
 # ============================================================================
@@ -320,13 +308,13 @@ class TestProxyPathMapping:
         "/ai/adag/results": 200,
         # Rev 3.0 Phase 2: DM Detection
         "/ai/detection/dm": 200,
-        "/ai/detection/dm/test-job": 200,
+        "/ai/detection/dm/test-job": 404,  # 2026-12-13: stored results only
         # Rev 3.0 Phase 4: Audio Forensics
         "/ai/detection/audio-forensics": 200,
-        "/ai/detection/audio-forensics/test-job": 200,
+        "/ai/detection/audio-forensics/test-job": 404,
         # Rev 3.0 Phase 5: Three-Class
         "/ai/detection/three-class": 200,
-        "/ai/detection/three-class/test-job": 200,  # 2026-11-26: 명시적 판정 보류(MODEL_NOT_INSTALLED) 본문
+        "/ai/detection/three-class/test-job": 404,
         # Rev 3.0 Phase 6: XAI
         "/ai/xai/deep-dive": 200,
         "/ai/xai/shap/test-job": 200,

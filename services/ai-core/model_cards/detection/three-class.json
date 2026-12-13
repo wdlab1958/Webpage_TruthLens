@@ -1,0 +1,107 @@
+{
+ "panel": "three-class",
+ "title": "3-Class 분류 (실제 / 얼굴 조작 / 완전 합성)",
+ "version": "2026-12-13.1",
+ "evaluated_at": "2026-12-13",
+ "split": "sha1(파일 이름) 짝수 = tune(임계값·앙상블 결정), 홀수 = heldout(보고) — heldout 수치만 인용",
+ "preprocess": "images: short side 512 → center crop 512 → JPEG q90; split = sha1(filename) % 2",
+ "dataset": {},
+ "components": [
+  {
+   "id": "aigen_swin_umm",
+   "repo": "umm-maybe/AI-image-detector",
+   "revision": "c7e223baf11b",
+   "license": "CC-BY-4.0",
+   "arch": "Swin-B",
+   "input": "full",
+   "installed": true
+  },
+  {
+   "id": "aigen_swinv2_hs",
+   "repo": "haywoodsloan/ai-image-detector-deploy",
+   "revision": "4ae1822603cb",
+   "license": "Apache-2.0",
+   "arch": "SwinV2",
+   "input": "full",
+   "installed": true
+  },
+  {
+   "id": "deepfake_vit_v2",
+   "repo": "prithivMLmods/Deep-Fake-Detector-v2-Model",
+   "revision": "3a99ae26f52c",
+   "license": "Apache-2.0",
+   "arch": "ViT-B/16 (google/vit-base-patch16-224-in21k 미세조정)",
+   "input": "face",
+   "installed": true
+  },
+  {
+   "id": "deepfake_vit_dima",
+   "repo": "dima806/deepfake_vs_real_image_detection",
+   "revision": "29e4cf9efc54",
+   "license": "Apache-2.0",
+   "arch": "ViT-B/16",
+   "input": "face",
+   "installed": true
+  }
+ ],
+ "three_class": {
+  "tune": {
+   "n": 292,
+   "argmax_accuracy": 0.4795,
+   "confusion_rows_true_cols_pred[real,manipulated,synthetic]": [
+    [
+     21,
+     40,
+     12
+    ],
+    [
+     56,
+     78,
+     18
+    ],
+    [
+     4,
+     22,
+     41
+    ]
+   ],
+   "auc_synthetic_vs_rest": 0.7782,
+   "auc_manipulated_vs_real": 0.469
+  },
+  "heldout": {
+   "n": 308,
+   "argmax_accuracy": 0.5292,
+   "confusion_rows_true_cols_pred[real,manipulated,synthetic]": [
+    [
+     35,
+     34,
+     8
+    ],
+    [
+     46,
+     84,
+     18
+    ],
+    [
+     8,
+     31,
+     44
+    ]
+   ],
+   "auc_synthetic_vs_rest": 0.7549,
+   "auc_manipulated_vs_real": 0.5903
+  }
+ },
+ "verdict_enabled": false,
+ "verdict_disabled_reason": "3-Class 판정 임계값은 아직 정하지 않음 — heldout argmax 정확도 0.5292, 합성 AUC 0.7549, 조작 AUC 0.5903. 확률만 표시.",
+ "heldout": {
+  "argmax_accuracy": 0.5292,
+  "auc_synthetic_vs_rest": 0.7549,
+  "auc_manipulated_vs_real": 0.5903,
+  "n": 308
+ },
+ "limitations": [
+  "DeepFakeFace 4개 부분만으로 평가",
+  "확률은 두 탐지기 점수를 곱으로 합친 값이며 보정(calibration)된 확률이 아님"
+ ]
+}
