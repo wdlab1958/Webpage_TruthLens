@@ -208,9 +208,9 @@ handoff_router:
 langgraph:
   enable_checkpoint: true
   fusion_weights:
-    audio: 0.73
-    biological: 0.13
-    visual: 0.14
+    audio: 0.3
+    biological: 0.3
+    visual: 0.4
   human_review: true
   human_review_threshold: 0.4
   total_crewai_experts: 12
