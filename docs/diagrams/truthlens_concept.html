@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>TruthLens 딥페이크 판별 플랫폼 운영 개념도</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1288px;height:858px;overflow:hidden;font-family:"Noto Sans CJK KR","NanumSquare_ac",sans-serif;color:#e8eefc;
+ background:radial-gradient(ellipse at 50% 30%,#10214a 0%,#08132e 55%,#050c1f 100%)}
+.hdr{position:absolute;left:26px;top:14px}
+.hdr h1{font-size:33px;font-weight:900;letter-spacing:-.5px}
+.hdr h1 b{color:#38b6ff}
+.hdr p{font-size:14.5px;color:#d6def0;margin-top:4px;font-weight:500}
+.legend{position:absolute;right:22px;top:22px;border:1px solid #2a3c6e;border-radius:20px;padding:6px 14px;font-size:11.5px;display:flex;gap:14px;background:#0b1838}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.g{background:#22d36b;box-shadow:0 0 6px #22d36b}.o{background:#ffa21a;box-shadow:0 0 6px #ffa21a}.r{background:#ff4d6a;box-shadow:0 0 6px #ff4d6a}
+.col{position:absolute;top:102px;height:672px;border:1.5px solid #2a5fb8;border-radius:14px;background:rgba(10,26,64,.75);box-shadow:0 0 18px rgba(40,110,255,.18) inset}
+.colh{text-align:center;font-size:22px;font-weight:900;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px}
+.pill{margin:8px 11px 7px;border-radius:7px;background:linear-gradient(#cfe6ff,#9ccaff);color:#0b2350;text-align:center;font-size:12.5px;font-weight:700;padding:5px 4px;line-height:1.35}
+.inner{margin:0 11px;border:1px solid #1f3566;border-radius:9px;padding:6px 7px;background:rgba(7,18,46,.6)}
+.inner h3{text-align:center;font-size:13.5px;margin:2px 0 6px}
+.item{position:relative;display:flex;gap:9px;align-items:center;border:1px solid #2a4580;border-radius:8px;padding:5px 8px;margin-bottom:5px;background:linear-gradient(90deg,#10275a,#0c1e48)}
+.item .t{font-size:12.6px;font-weight:800;line-height:1.2}
+.item .s{font-size:9.4px;color:#b8c4e0;line-height:1.28;margin-top:1px}
+.item .dot{position:absolute;right:7px;top:7px;margin:0}
+svg.ic{width:19px;height:19px;flex:none;stroke:#e8eefc;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.arrowbox{position:absolute;width:62px;text-align:center}
+.arrowbox .lab{border:1.5px solid #2a5fb8;border-radius:8px;background:#0b1a40;font-size:12px;font-weight:800;padding:5px 2px;line-height:1.3}
+.arrowbox svg{margin-top:4px}
+/* center */
+.policy{position:absolute;left:304px;top:102px;width:720px;height:138px;border:1.5px solid #8a5cff;border-radius:14px;background:linear-gradient(#2a1866,#1b1150);box-shadow:0 0 22px rgba(140,90,255,.35)}
+.policy .ph{display:flex;align-items:center;gap:8px;margin:9px 14px 0}
+.policy .ph h2{font-size:19px;font-weight:900}
+.policy .ph h2 small{font-size:12px;font-weight:700}
+.policy .ph .tag{margin-left:auto;border:1px solid #6d5bd0;border-radius:14px;padding:3px 10px;font-size:10.5px;color:#ddd6ff}
+.prow{display:flex;gap:6px;margin:9px 14px 0;align-items:center}
+.pk{position:relative;width:85px;height:78px;border:1px solid #5a49b8;border-radius:7px;background:#20154f;text-align:center;padding-top:6px}
+.pk svg.ic{width:16px;height:16px}
+.pk .t{font-size:10.5px;font-weight:800;margin-top:1px}
+.pk .s{font-size:8.6px;color:#c9c0ef}
+.pk .dot{position:absolute;right:5px;top:5px;margin:0;width:7px;height:7px}
+.loader{width:150px;height:78px;padding-top:10px;border:1.5px solid #a98bff;border-radius:9px;background:#3a1f8f;text-align:center;padding-top:6px}
+.loader .t{font-size:15px;font-weight:900}.loader .s{font-size:9.3px;color:#ddd3ff;line-height:1.35;margin-top:2px}
+.core{position:absolute;left:332px;top:262px;width:650px;height:512px;border:1.5px solid #2a5fb8;border-radius:14px;background:rgba(10,26,64,.75)}
+.coreh{position:absolute;left:404px;top:247px;border:1.5px solid #2a5fb8;border-radius:20px;background:#0b1a40;padding:3px 16px;font-size:18px;font-weight:900;display:flex;gap:7px;align-items:center}
+.coreh small{font-size:12px;font-weight:700}
+.downarr{position:absolute;left:870px;top:240px;text-align:center}
+.downarr .lab{position:absolute;left:38px;top:2px;width:auto;border:1px solid #6d5bd0;border-radius:4px;background:#1b1150;font-size:9.5px;font-weight:700;padding:2px 4px;white-space:nowrap}
+.proc{position:absolute;left:347px;top:290px;width:620px;height:162px;border:1px solid #1f3566;border-radius:9px;background:rgba(7,18,46,.55)}
+.proc h3{text-align:center;font-size:13px;margin-top:6px}
+.guard{margin:5px auto 0;width:440px;border:1.5px solid #7d5cff;border-radius:7px;background:#28176a;text-align:center;padding:3px}
+.guard .t{font-size:13px;font-weight:900}.guard .s{font-size:9px;color:#d9d0ff}
+.steps{display:flex;gap:9px;margin:8px 8px 0;}
+.st{position:relative;flex:1;height:78px;border-radius:7px;text-align:center;color:#0b1d45;padding-top:6px}
+.st svg.ic{stroke:#0b1d45;width:16px;height:16px}
+.st .t{font-size:12.5px;font-weight:900;line-height:1.12}
+.st .s{font-size:8.6px;font-weight:700;line-height:1.25;margin-top:2px;color:#22356a}
+.st:not(:last-child):after{content:"";position:absolute;right:-8px;top:34px;border-left:6px solid #9fb8ff;border-top:5px solid transparent;border-bottom:5px solid transparent}
+.s1{background:linear-gradient(#cfe8ff,#a5d2ff)}.s2{background:linear-gradient(#cbe5ff,#9ec9ff)}.s3{background:linear-gradient(#ddd4ff,#bcaeff)}
+.s4{background:linear-gradient(#d8ceff,#b3a2ff)}.s5{background:linear-gradient(#e4d2ff,#c4a6ff)}.s6{background:linear-gradient(#ffd6f6,#f0a8e6)}
+.subs{position:absolute;left:347px;top:458px;width:620px;display:flex;gap:7px}
+.sub{flex:1;height:76px;border:1px solid #1f3566;border-radius:9px;background:rgba(7,18,46,.55);padding:5px 8px}
+.sub .t{font-size:12.2px;font-weight:900;display:flex;gap:5px;align-items:center}
+.sub .t svg.ic{width:15px;height:15px}
+.sub .s{font-size:9.2px;color:#c3cde6;line-height:1.38;margin-top:3px}
+.chips{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.chip{font-size:8.8px;font-weight:700;border-radius:3px;padding:1px 5px;background:#1d4ea8;border:1px solid #3a73d6}
+.chip.p{background:#3b2192;border-color:#6b4fd6}
+.statsh{position:absolute;left:574px;top:658px;border:1.5px solid #2a5fb8;border-radius:14px;background:#0b1a40;padding:1px 14px;font-size:12px;font-weight:900}
+.stats{position:absolute;left:347px;top:668px;width:620px;height:70px;border:1px solid #1f3566;border-radius:9px;background:rgba(7,18,46,.55);display:flex;gap:6px;padding:9px 6px 5px}
+.kp{flex:1;border:1px solid #23407a;border-radius:6px;background:#0d1f4a;padding:3px 7px;position:relative}
+.kp .l{font-size:8.8px;color:#c8d2ea;font-weight:700}
+.kp .v{font-size:15.5px;font-weight:900;line-height:1.15}
+.kp .s{font-size:8px;color:#aab6d4;line-height:1.3}
+.bars{position:absolute;right:6px;top:7px;display:flex;gap:2px;align-items:flex-end;height:20px}
+.bars i{display:block;width:4px;border-radius:1px}
+.decide{position:absolute;left:340px;top:748px;width:634px;font-size:8.9px;color:#ffc3cd;text-align:center}
+.decide .dot{width:6px;height:6px}
+.subs2{top:542px}
+.subs2 .sub{height:92px}
+.item{padding-right:17px}
+.sub.n{border-color:#6b4fd6;background:rgba(40,22,110,.45)}
+/* right */
+.ritem .t{font-size:13px}
+/* bottom */
+.bottom{position:absolute;left:10px;top:786px;width:1268px;height:62px;border:1px solid #23407a;border-radius:10px;background:rgba(10,26,64,.75);display:flex;gap:9px;padding:5px 9px 5px 0;align-items:center}
+.btitle{width:170px;height:62px;margin:-5px 0;background:linear-gradient(90deg,#1747b8,#2160d6);clip-path:polygon(0 0,88% 0,100% 50%,88% 100%,0 100%);border-radius:10px 0 0 10px;font-size:19px;font-weight:900;display:flex;align-items:center;padding-left:18px}
+.bx{flex:1;height:50px;border:1px solid #2a4580;border-radius:7px;background:#0d1f4a;text-align:center;padding-top:4px}
+.bx.p{border:1.5px solid #8a5cff;background:#1f1356}
+.bx .t{font-size:13.5px;font-weight:900;display:flex;gap:5px;justify-content:center;align-items:center}
+.bx .t svg.ic{width:15px;height:15px}
+.bx .s{font-size:11px;color:#d4dcf0;margin-top:3px}
+</style></head><body>
+
+<div class="hdr"><h1><b>TruthLens</b> 딥페이크 판별 플랫폼 운영 개념도</h1>
+<p>입력 채널 · 판정 정의망 · 분석 엔진 · 활용 접점을 잇는 미디어 위변조 판별(판정 보조) 데이터 흐름 — v4.5.0 + 실시간 모니터·탐지 패널 반영, 2026-12-13 구현 기준</p></div>
+<div class="legend"><span><span class="dot g"></span>기본 동작</span><span><span class="dot o"></span>구현 완료 · 설정(opt-in) 필요</span><span><span class="dot r"></span>미적용 · 사용자 조치·결정 필요</span></div>
+
+<!-- LEFT -->
+<div class="col" style="left:10px;width:248px">
+ <div class="colh"><i data-i="inbox" class="big"></i>입력 채널</div>
+ <div class="pill">영상·이미지·음성·URL·실시간 화면을<br>한 분석 엔진으로 모으는 입력 경로</div>
+ <div class="inner"><h3>Media 입력원 (모두 인증 후 수신)</h3>
+  <div class="item"><i data-i="upload"></i><div><div class="t">파일 업로드</div><div class="s">영상·이미지·음성 · /detect/*</div></div><span class="dot g"></span></div>
+  <div class="item"><i data-i="globe"></i><div><div class="t">URL · YouTube</div><div class="s">SSRF 차단 · yt-dlp 허용 호스트 목록</div></div><span class="dot g"></span></div>
+  <div class="item"><i data-i="term"></i><div><div class="t">REST API · SDK</div><div class="s">JWT · API 키 · Python·JS SDK</div></div><span class="dot g"></span></div>
+  <div class="item"><i data-i="activity"></i><div><div class="t">WebSocket 진행 상황</div><div class="s">/ws/task · /ws/stream · JWT 필요</div></div><span class="dot g"></span></div>
+  <div class="item"><i data-i="layers"></i><div><div class="t">비동기 작업 큐</div><div class="s">내장 큐 기본 · Celery는 인프라</div></div><span class="dot o"></span></div>
+  <div class="item"><i data-i="video"></i><div><div class="t">실시간 모니터 (WebRTC)</div><div class="s">IAD · 챌린지-응답 · 실험 기능 opt-in</div></div><span class="dot o"></span></div>
+  <div class="item"><i data-i="chart"></i><div><div class="t">탐지 패널 14종 분석</div><div class="s">/ai/detection · 실험 opt-in</div></div><span class="dot o"></span></div>
+  <div class="item"><i data-i="search"></i><div><div class="t">지문 DB · 위협 인텔</div><div class="s">재등장 미디어 매칭 · 지문 누적</div></div><span class="dot g"></span></div>
+  <div class="item"><i data-i="clip"></i><div><div class="t">평가 CLI</div><div class="s">run_eval.py · truthlens-eval</div></div><span class="dot g"></span></div>
+  <div class="item"><i data-i="tag"></i><div><div class="t">C2PA · SynthID 메타</div><div class="s">파싱·휴리스틱만 · 서명 검증 미구현</div></div><span class="dot r"></span></div>
+  <div class="item" style="margin-bottom:0"><i data-i="flask"></i><div><div class="t">ADAG 적대 생성</div><div class="s">레드팀 연구 전용 · 출시 범위 제외</div></div><span class="dot r"></span></div>
+ </div>
+</div>
+
+<div class="arrowbox" style="left:262px;top:410px"><div class="lab">미디어 ·<br>분석 요청</div>
+ <svg width="62" height="46"><defs><linearGradient id="ga" x1="0" x2="1"><stop offset="0" stop-color="#1e5fd6"/><stop offset="1" stop-color="#3fb6ff"/></linearGradient></defs><polygon points="2,14 36,14 36,2 60,23 36,44 36,32 2,32" fill="url(#ga)"/></svg></div>
+
+<!-- POLICY -->
+<div class="policy">
+ <div class="ph"><i data-i="box"></i><h2>판정 정의망 <small>(Rules &amp; Config)</small></h2><span class="tag">판정 규칙을 코드·파일로 고정 — LLM은 판정을 바꾸지 않음</span></div>
+ <div class="prow">
+  <div class="pk"><i data-i="sliders"></i><div class="t">versioning</div><div class="s">융합 가중치 6종<br>판정 임계 5단계</div><span class="dot g"></span></div>
+  <div class="pk"><i data-i="key"></i><div class="t">authz matrix</div><div class="s">3단계 역할<br>규칙 없으면 거부</div><span class="dot g"></span></div>
+  <div class="pk"><i data-i="lock"></i><div class="t">release scope</div><div class="s">제외 기능 501<br>/release/scope</div><span class="dot g"></span></div>
+  <div class="pk"><i data-i="cpu"></i><div class="t">model cfg</div><div class="s">Ollama·모델 카드<br>온톨로지 OWL</div><span class="dot g"></span></div>
+  <div class="pk"><i data-i="db"></i><div class="t">retention</div><div class="s">30·365·1095일<br>60분 주기 정리</div><span class="dot o"></span></div>
+  <div class="pk"><i data-i="card"></i><div class="t">agents cfg</div><div class="s">fusion_weights<br>판정 미반영</div><span class="dot r"></span></div>
+  <svg width="26" height="20"><path d="M3 10h17M14 4l6 6-6 6" stroke="#b9a4ff" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+  <div class="loader"><div class="t">기동 검사</div><div class="s">약한 JWT 비밀·CORS=* 거부<br>(fail-closed) · strict 모드<br>탐지기 로드 실패 시 중단</div></div>
+ </div>
+</div>
+
+<div class="downarr"><svg width="34" height="14"><polygon points="9,0 25,0 25,3 33,3 17,14 1,3 9,3" fill="#8a5cff"/></svg><div class="lab">기동 시 적용</div></div>
+
+<!-- CORE -->
+<div class="core"></div>
+<div class="coreh"><i data-i="shield"></i>TruthLens 분석 엔진 <small>(ai-core :8000 · LangGraph · 게이트웨이 :7000)</small></div>
+
+<div class="proc">
+ <h3>판정 처리 흐름 (검증 → 모달리티 분석 → 융합 → 판정 → 사람 검토 → 감사)</h3>
+ <div class="guard"><div class="t">인증 · 권한 게이트 (JWT · RBAC)</div><div class="s">VIEWER‹ANALYST‹ADMIN · fail-closed · API 키 · WS JWT · 게이트웨이 CORS·비밀값 검사</div></div>
+ <div class="steps">
+  <div class="st s1"><i data-i="file"></i><div class="t">입력 검증</div><div class="s">media_validator<br>SHA-256 · 결정적 캐시</div></div>
+  <div class="st s2"><i data-i="eye"></i><div class="t">모달리티 분석</div><div class="s">VLM·rPPG·AV 동기<br>few-shot·OCR·교차</div></div>
+  <div class="st s3"><i data-i="scale"></i><div class="t">융합</div><div class="s">동적 재정규화<br>커버리지 · 온톨로지</div></div>
+  <div class="st s4"><i data-i="check"></i><div class="t">판정 (V2)</div><div class="s">5단계 · p_fake와<br>불확실성 분리</div></div>
+  <div class="st s5"><i data-i="user"></i><div class="t">사람 검토</div><div class="s">신뢰 ‹0.7 · 커버리지<br>부족 · LLM 이견</div></div>
+  <div class="st s6"><i data-i="list"></i><div class="t">보고 · 감사</div><div class="s">해시 체인 감사<br>PDF·HTML·Excel</div></div>
+ </div>
+</div>
+
+<div class="subs">
+ <div class="sub"><div class="t"><i data-i="cpu"></i>모듈 레지스트리 (ADR-014)</div>
+  <div class="chips"><span class="chip">VLM(Ollama)</span><span class="chip">rPPG</span><span class="chip">AV 동기</span><span class="chip">CLIP</span></div>
+  <div class="s">탐지 모듈 40종 · 설치된 것만 판정<br>/health/models로 가용성 확인</div></div>
+ <div class="sub"><div class="t"><i data-i="msg"></i>LLM 의견 (ADR-005·011)</div>
+  <div class="chips"><span class="chip p">Ollama 기본</span><span class="chip p">vLLM 전환</span><span class="chip p">CrewAI</span></div>
+  <div class="s">토론은 의견일 뿐 판정 불변<br>LLM_DECIDES=0 기본</div></div>
+ <div class="sub"><div class="t"><i data-i="db"></i>감사 · 보존 (ADR-007)</div>
+  <div class="chips"><span class="chip">해시 체인</span><span class="chip">보존 기한</span><span class="chip">Prometheus</span></div>
+  <div class="s">판정 이력 변조 탐지 · 60분 정리<br>감사 로그·지문 DB 자동 삭제 없음</div></div>
+</div>
+
+<div class="subs subs2">
+ <div class="sub n"><div class="t"><i data-i="chart"></i>탐지 패널 14종 (실험)</div>
+  <div class="chips"><span class="chip p">공개 HF 모델</span><span class="chip p">모델 카드</span><span class="chip p">실측 보고서</span></div>
+  <div class="s">합격선 통과는 dm 1종 (AUC 0.895)<br>판정에는 아직 연결 안 함</div></div>
+ <div class="sub n"><div class="t"><i data-i="video"></i>실시간 모니터 (Phase 6)</div>
+  <div class="chips"><span class="chip p">WebRTC</span><span class="chip p">IAD</span><span class="chip p">챌린지-응답</span></div>
+  <div class="s">프레임 모델 없음 → 점수 미산출<br>일반 카메라 오탐률 미측정</div></div>
+ <div class="sub n"><div class="t"><i data-i="tag"></i>출처 · 적대 검증</div>
+  <div class="chips"><span class="chip">C2PA</span><span class="chip">SynthID</span><span class="chip">ADAG</span><span class="chip">T-GD·XAI</span></div>
+  <div class="s">메타데이터 파싱만 · 서명 검증 미구현<br>ADAG 연구 전용 (ADR-032·037)</div></div>
+</div>
+
+<div class="stats">
+ <div class="kp"><div class="l">구성 요소</div><div class="v" style="color:#4fb3ff">40 모듈</div><div class="s">탐지 패널 14 · 대시보드 화면 40</div><div class="bars"><i style="height:9px;background:#4f8dff"></i><i style="height:14px;background:#4f8dff"></i><i style="height:11px;background:#4f8dff"></i><i style="height:19px;background:#4f8dff"></i></div></div>
+ <div class="kp"><div class="l">테스트 (12-13 실행)</div><div class="v" style="color:#4fb3ff">899 통과</div><div class="s">ai-core · 실패 0 · skip 1 (PDF)</div><div class="bars"><i style="height:16px;background:#3b82f6"></i><i style="height:10px;background:#3b82f6"></i><i style="height:19px;background:#3b82f6"></i><i style="height:13px;background:#3b82f6"></i></div></div>
+ <div class="kp"><div class="l">형식 검증</div><div class="v" style="color:#b48cff">8 설정</div><div class="s">TLA+ 캐시·모델 교체 · F2–F4 수정</div><div class="bars"><i style="height:8px;background:#9b6bff"></i><i style="height:13px;background:#9b6bff"></i><i style="height:17px;background:#9b6bff"></i><i style="height:19px;background:#9b6bff"></i></div></div>
+ <div class="kp"><div class="l">설계 기록</div><div class="v" style="color:#3ddc84">37 ADR</div><div class="s">ADR-001~037 · Phase 0–2 완료</div><div class="bars"><i style="height:19px;background:#22c55e"></i><i style="height:19px;background:#22c55e"></i><i style="height:19px;background:#22c55e"></i><i style="height:19px;background:#22c55e"></i></div></div>
+</div>
+<div class="statsh">구현 · 검증 현황</div>
+<div class="decide"><span class="dot r"></span>결정 대기: 정확도 미검증 상태 판매 여부 · 제3자 라이선스 법률 검토 · F2 속성 변경 승인 · 보존 기간 확정 · 패널 판정 연결 · 융합 가중치 단일화</div>
+
+<div class="arrowbox" style="left:992px;top:410px"><div class="lab" style="font-size:11px">판정 ·<br>보고서</div>
+ <svg width="62" height="46"><polygon points="2,14 36,14 36,2 60,23 36,44 36,32 2,32" fill="url(#ga)"/></svg></div>
+
+<!-- RIGHT -->
+<div class="col" style="left:1060px;width:218px">
+ <div class="colh"><i data-i="users"></i>활용 접점</div>
+ <div class="pill">판정 결과와 근거를 보고·검토하고<br>보고서로 남기는 사용 채널</div>
+ <div class="inner">
+  <div class="item ritem"><i data-i="home"></i><div><div class="t">대시보드 (React)</div><div class="s">:7001 · 화면 40 · 한국어</div></div><span class="dot g"></span></div>
+  <div class="item ritem"><i data-i="check"></i><div><div class="t">판정 결과 · 근거</div><div class="s">5단계 판정 · 모달리티 점수</div></div><span class="dot g"></span></div>
+  <div class="item ritem"><i data-i="file"></i><div><div class="t">판정 보조 보고서</div><div class="s">PDF·HTML·Excel · 포렌식</div></div><span class="dot g"></span></div>
+  <div class="item ritem"><i data-i="user"></i><div><div class="t">사람 검토 표시</div><div class="s">human_review_required</div></div><span class="dot o"></span></div>
+  <div class="item ritem"><i data-i="book"></i><div><div class="t">분석 이력 · 감사</div><div class="s">해시 체인 · 이력 1095일</div></div><span class="dot g"></span></div>
+  <div class="item ritem"><i data-i="link"></i><div><div class="t">온톨로지 파이프라인</div><div class="s">OWL 검증 · 단계 시각화</div></div><span class="dot g"></span></div>
+  <div class="item ritem"><i data-i="chart"></i><div><div class="t">탐지 패널 화면</div><div class="s">14종 · 모델 카드 · 실측</div></div><span class="dot o"></span></div>
+  <div class="item ritem"><i data-i="video"></i><div><div class="t">실시간 모니터 화면</div><div class="s">실험 opt-in · 점수 미산출</div></div><span class="dot o"></span></div>
+  <div class="item ritem"><i data-i="shield"></i><div><div class="t">관리 › 사용자·보존</div><div class="s">권한 · /admin/retention</div></div><span class="dot g"></span></div>
+  <div class="item ritem"><i data-i="activity"></i><div><div class="t">운영 지표</div><div class="s">/metrics · /health/models</div></div><span class="dot g"></span></div>
+  <div class="item ritem" style="margin-bottom:0"><i data-i="term"></i><div><div class="t">API · Postman</div><div class="s">Swagger · SDK · 가이드 v2.0</div></div><span class="dot g"></span></div>
+ </div>
+</div>
+
+<!-- BOTTOM -->
+<div class="bottom">
+ <div class="btitle">전체 흐름 요약</div>
+ <div class="bx"><div class="t"><i data-i="inbox"></i>입력 채널</div><div class="s">업로드·URL·API·WebSocket·큐·실시간 → 검증·캐시 → 분석 엔진</div></div>
+ <div class="bx p"><div class="t"><i data-i="box"></i>판정 정의망 → 분석 엔진</div><div class="s">가중치·임계값 → 기동 검사 → 분석 → 융합 → 판정 → 사람 검토 → 감사</div></div>
+ <div class="bx"><div class="t"><i data-i="users"></i>활용 접점</div><div class="s">대시보드 · 판정 보조 보고서 · 이력·감사 · 패널 · 모니터 · API</div></div>
+</div>
+
+<script>
+const P={
+inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
+mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
+hand:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/>',
+stop:'<polygon points="7.9 2 16.1 2 22 7.9 22 16.1 16.1 22 7.9 22 2 16.1 2 7.9"/><path d="M8 12h8"/>',
+mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 6 10 7 10-7"/>',
+cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+home:'<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+send:'<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+box:'<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M15 8l2 2"/>',
+lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+cpu:'<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/>',
+globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
+shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+msg:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+drop:'<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/>',
+scale:'<path d="M12 3v18M7 21h10M3 7h18M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z"/>',
+user:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="m16 11 2 2 4-4"/>',
+play:'<polygon points="6 3 20 12 6 21"/>',
+undo:'<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+db:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
+users:'<circle cx="9" cy="7" r="4"/><path d="M1 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M23 21v-2a4 4 0 0 0-3-3.9"/>',
+check:'<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+wallet:'<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2M6 6l10-4 2 4"/>',
+contact:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 18a5 5 0 0 1 10 0"/>',
+phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+clip:'<rect x="6" y="4" width="12" height="18" rx="2"/><path d="M9 2h6v4H9zM9 11h6M9 15h4"/>',
+term:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M12 15h5"/>'};
+Object.assign(P,{
+upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+layers:'<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+video:'<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/>',
+chart:'<path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16v-7"/>',
+search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+tag:'<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+flask:'<path d="M9 3h6M10 3v6L4 19a2 2 0 0 0 1.7 3h12.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/>',
+file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'});
+document.querySelectorAll('i[data-i]').forEach(e=>{const big=e.classList.contains('big')||e.closest('.colh');
+ e.outerHTML=`<svg class="ic" viewBox="0 0 24 24"${big?' style="width:24px;height:24px"':''}>${P[e.dataset.i]||''}</svg>`});
+</script>
+</body></html>
