@@ -679,7 +679,10 @@ class DetectionStateValidator(BaseModel):
         for key, value in scores.items():
             try:
                 v = float(value)
-                if not (0.0 <= v <= 1.0):
+                if key == "_active_modality_count":  # a count stored next to the scores
+                    if v < 0 or not v.is_integer():
+                        errors.append(f"Fusion score '{key}' is not a count: {v}")
+                elif not (0.0 <= v <= 1.0):
                     errors.append(f"Fusion score '{key}' out of range [0,1]: {v}")
             except (TypeError, ValueError):
                 errors.append(f"Fusion score '{key}' is not numeric: {value}")

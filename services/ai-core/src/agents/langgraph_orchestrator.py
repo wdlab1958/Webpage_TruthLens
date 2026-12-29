@@ -1627,6 +1627,8 @@ async def verdict_node(state: DetectionState) -> Dict:
                 guardrail_sys = get_guardrail_system()
                 gr_result = guardrail_sys.validate_verdict_output({
                     "verdict": verdict, "confidence": confidence, "evidence": evidence,
+                    # written by xai_node, which runs before this node
+                    **({"explanation": state["explanation"]} if state.get("explanation") else {}),
                 })
                 if not getattr(gr_result, 'passed', True):
                     logger.warning(f"Guardrail post-verdict: {getattr(gr_result, 'violations', [])}")
